@@ -38,8 +38,9 @@ The installed systemd service is omniobserve-cd.service. It runs cd-poller.py
 with a private config at /home/ubuntu/omniobserve-cd/config.json. The project-scoped
 API key and state file are not committed. Inspect progress using
 `journalctl -u omniobserve-cd.service`; pause automatic deploys for one environment
-with its Dokploy Autodeploy switch. Failed commits retry at most three times with
-a five-minute delay. Successful deployment requires frontend/API HTTPS checks.
+with its Dokploy Autodeploy switch. Each target gets up to three deployment
+attempts per commit, including the first, with at least five minutes between a
+failure and the next attempt. Successful deployment requires frontend/API HTTPS checks.
 
 Run `python3 deploy/test_cd_poller.py` for polling and retry behavior tests.
 The host-installed poller is upgraded explicitly; application pushes do not
