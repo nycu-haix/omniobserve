@@ -4,6 +4,7 @@
 <script>
 const params=new URLSearchParams(location.search), relay=params.get('relay')==='1';
 const pcs=[],connections=[],rooms=[],tracks=[],timers=[];const NativePC=window.RTCPeerConnection;
+const mediaSamples = new Map();
 window.RTCPeerConnection=class extends NativePC{constructor(config,...args){super({...config,...(relay?{iceTransportPolicy:'relay'}:{})},...args);pcs.push(this);this.addEventListener('icecandidateerror',e=>log('ICE ERROR '+e.errorCode+' '+e.errorText+' '+e.url))} setConfiguration(config){super.setConfiguration({...config,...(relay?{iceTransportPolicy:'relay'}:{})})}};
 const output=document.getElementById('status');const log=t=>output.textContent+='\n'+t;
 window.onerror=(m)=>log('ERROR '+m);window.onunhandledrejection=e=>log('ERROR '+e.reason);
@@ -25,6 +26,105 @@ async function peer(n){
   for(const t of local)await room.addTrack(t);room.join();
  });connection.connect();
 }
-document.getElementById('start').onclick=async()=>{document.getElementById('start').disabled=true;JitsiMeetJS.init({disableAudioLevels:true});JitsiMeetJS.setLogLevel(JitsiMeetJS.logLevels.ERROR);await peer(Number(params.get('peer')||1));timers.push(setInterval(async()=>{let received=[];for(const pc of pcs){if(pc.connectionState==='closed')continue;const stats=await pc.getStats();let a=0,v=0,f=0,pair='',localType='',relayProtocol='';stats.forEach(s=>{if(s.type==='inbound-rtp'){if(s.kind==='audio')a+=s.bytesReceived||0;if(s.kind==='video'){v+=s.bytesReceived||0;f+=s.framesDecoded||0}}if(s.type==='candidate-pair'&&s.nominated&&s.state==='succeeded'){const remote=stats.get(s.remoteCandidateId);pair=remote?.address+':'+remote?.port;const local=stats.get(s.localCandidateId);localType=local?.candidateType;relayProtocol=local?.relayProtocol}});received.push({state:pc.connectionState,gathering:pc.iceGatheringState,signaling:pc.signalingState,localDescription:!!pc.localDescription,remoteDescription:!!pc.remoteDescription,policy:pc.getConfiguration().iceTransportPolicy,servers:pc.getConfiguration().iceServers?.map(x=>({urls:x.urls,credentialPresent:!!x.credential})),audioBytes:a,videoBytes:v,framesDecoded:f,remote:pair,localType,relayProtocol})}let el=document.getElementById('stats');if(!el){el=document.createElement('pre');el.id='stats';document.body.appendChild(el)}el.textContent=JSON.stringify(received,null,2);if(received.filter(s=>s.audioBytes>0&&s.videoBytes>0&&s.framesDecoded>0).length>=1)el.textContent='PASS: this peer received real audio and decoded video through JVB\n'+el.textContent},2000))};
-document.getElementById('stop').onclick=async()=>{timers.forEach(clearInterval);for(const r of rooms)await r.leave();for(const t of tracks)await t.dispose();connections.forEach(c=>c.disconnect());log('Stopped')};
+function selectedPath(stats, transportId) {
+ const transport = stats?.get(transportId);
+ const pair = stats?.get(transport?.selectedCandidatePairId);
+ if (pair?.state !== 'succeeded') return;
+ const local = stats.get(pair.localCandidateId);
+ const remote = stats.get(pair.remoteCandidateId);
+ return {id: pair.id, changes: transport.selectedCandidatePairChanges,
+  localType: local?.candidateType, relayProtocol: local?.relayProtocol,
+  remote: remote?.address ? remote.address + ':' + remote.port : undefined};
+}
+function renderMediaStats() {
+ const received = pcs.filter(pc => pc.connectionState !== 'closed').map(pc => ({
+  ...mediaSamples.get(pc)?.result,
+  state: pc.connectionState, gathering: pc.iceGatheringState, signaling: pc.signalingState,
+  localDescription: !!pc.localDescription, remoteDescription: !!pc.remoteDescription,
+  policy: pc.getConfiguration().iceTransportPolicy,
+  servers: pc.getConfiguration().iceServers?.map(x => ({urls: x.urls, credentialPresent: !!x.credential}))
+ }));
+ let el = document.getElementById('stats');
+ if (!el) {
+  el = document.createElement('pre');
+  el.id = 'stats';
+  document.body.appendChild(el);
+ }
+ const pass = received.some(s => s.state === 'connected' && s.audioAdvancing && s.videoAdvancing);
+ el.textContent = (pass ? 'PASS: this peer is receiving audio and decoding video through JVB\n' : '') +
+  JSON.stringify(received, null, 2);
+}
+async function samplePeerMedia(pc) {
+ let sample = mediaSamples.get(pc);
+ if (!sample) {
+  sample = {};
+  mediaSamples.set(pc, sample);
+  pc.addEventListener('connectionstatechange', () => {
+   sample.stats = undefined;
+   sample.result = undefined;
+   sample.pending = undefined;
+   renderMediaStats();
+  });
+ }
+ if (pc.connectionState !== 'connected') {
+  sample.stats = undefined;
+  sample.result = undefined;
+  sample.pending = undefined;
+  return;
+ }
+ if (sample.pending) {
+  sample.pending.expired = true;
+  sample.stats = undefined;
+  sample.result = {error: 'Media stats sample timed out'};
+  return;
+ }
+ const request = {expired: false};
+ sample.pending = request;
+ let stats;
+ let failure;
+ try {
+  stats = await pc.getStats();
+ } catch (error) {
+  failure = String(error);
+ }
+ if (mediaSamples.get(pc) !== sample || sample.pending !== request) return;
+ sample.pending = undefined;
+ if (request.expired || pc.connectionState !== 'connected') return;
+ if (!stats) {
+  sample.stats = undefined;
+  sample.result = {error: failure};
+  return;
+ }
+ const result = {audioBytes: 0, videoBytes: 0, framesDecoded: 0, audioAdvancing: false, videoAdvancing: false};
+ const paths = new Map();
+ for (const s of stats.values()) {
+  if (s.type !== 'inbound-rtp' || (s.kind !== 'audio' && s.kind !== 'video')) continue;
+  const bytes = s.bytesReceived ?? 0;
+  const frames = s.framesDecoded ?? 0;
+  if (s.kind === 'audio') result.audioBytes += bytes;
+  else {
+   result.videoBytes += bytes;
+   result.framesDecoded += frames;
+  }
+  const path = selectedPath(stats, s.transportId);
+  if (path) paths.set(s.transportId, path);
+  const previous = sample.stats?.get(s.id);
+  if (!previous || previous.transportId !== s.transportId || !(bytes > previous.bytesReceived)) continue;
+  if (relay) {
+   const before = selectedPath(sample.stats, previous.transportId);
+   if (path?.localType !== 'relay' || before?.localType !== 'relay' ||
+       path.id !== before.id || path.changes !== before.changes) continue;
+  }
+  if (s.kind === 'audio') result.audioAdvancing = true;
+  else if (frames > (previous.framesDecoded ?? 0)) result.videoAdvancing = true;
+ }
+ sample.stats = stats;
+ sample.result = {...result, paths: [...paths.values()]};
+}
+function sampleMedia() {
+ return Promise.all(pcs.filter(pc => pc.connectionState !== 'closed')
+  .map(pc => samplePeerMedia(pc).then(renderMediaStats)));
+}
+document.getElementById('start').onclick=async()=>{document.getElementById('start').disabled=true;JitsiMeetJS.init({disableAudioLevels:true});JitsiMeetJS.setLogLevel(JitsiMeetJS.logLevels.ERROR);await peer(Number(params.get('peer')||1));timers.push(setInterval(sampleMedia,2000))};
+document.getElementById('stop').onclick=async()=>{timers.forEach(clearInterval);mediaSamples.clear();renderMediaStats();for(const r of rooms)await r.leave();for(const t of tracks)await t.dispose();connections.forEach(c=>c.disconnect());log('Stopped')};
 </script>

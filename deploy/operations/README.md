@@ -29,9 +29,13 @@ application-branch CD does not automatically update this separate service.
 
 SQLite persists queue state and recovers interrupted processing after restart.
 One CPU worker processes recordings sequentially, capped at 64 MiB and 60 minutes
-per recording. Storage is capped at 1 GiB. Transient failures retry three times;
-invalid audio fails immediately. Queued work can be cancelled, failed work
-retried, and completed text downloaded. The shared team can see all jobs.
+per recording. Storage is capped at 1 GiB. After a transient failure, the worker
+waits 60 seconds before attempt two and 120 seconds before attempt three. A
+transient failure on attempt three or later marks the job failed. Restart
+requeues interrupted work even if it had already reached attempt three.
+Invalid audio fails on the first attempt.
+Queued work can be cancelled, failed work retried, and completed text downloaded.
+The shared team can see all jobs.
 The operations volume needs its own backup; existing Postgres backups do not
 include these files. Manual retention cleanup is currently required.
 

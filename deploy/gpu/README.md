@@ -236,9 +236,12 @@ configuration before starting services. Never run a test restore over production
 
 Reproduce media verification with `acceptance-media.html` served on localhost.
 Open two tabs with the same `room` query and different `peer=1` / `peer=2`; add
-`relay=1` to both to require TURN. Press Start in each and inspect inbound RTP,
-frames and relay candidates; press Stop when finished. It creates canvas video
-and tone audio, uses real Jitsi/TURN, and never accesses a physical microphone.
+`relay=1` to both to require TURN. Press Start in each. Each tab displays PASS
+once two consecutive samples show advancing inbound audio, video and decoded
+frames on a connected peer. With `relay=1`, the selected local ICE candidate
+must be a relay for both media streams. Press Stop when finished. The page
+creates canvas video and tone audio, uses real Jitsi/TURN, and never accesses a
+physical microphone.
 
 The first isolated test's evidence is `/srv/omni-migration/restore-evidence.json`;
 final migration comparisons are under `/srv/omni-migration/final/`. These contain
