@@ -20,6 +20,7 @@ import {
 	X
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { refreshAdminData, upsertById } from "../lib/adminData";
 import {
 	getInitialLatestTranscriptIdeaBlockStatus,
 	getLatestTranscriptIdeaBlockStatusAfterUpdate,
@@ -629,14 +630,6 @@ function normalizeWsIdeaBlock(item: unknown, fallbackParticipantId: string | num
 	};
 }
 
-function upsertById<T extends { id: string | number }>(current: T[], nextItems: T[]) {
-	const byId = new Map(current.map(item => [item.id, item]));
-	nextItems.forEach(item => {
-		byId.set(item.id, { ...byId.get(item.id), ...item });
-	});
-	return Array.from(byId.values());
-}
-
 function isOwnTranscriptUser(userId: string | number | null | undefined, participantId: string): boolean {
 	if (userId == null) {
 		return false;
@@ -1012,6 +1005,7 @@ export function AdminPage() {
 	const publicChatMessagesRef = useRef<PublicChatMessage[]>([]);
 	const ideaBlockRefs = useRef(new Map<number, HTMLElement>());
 	const jumpHighlightTimerRef = useRef<number | null>(null);
+	const adminDataRequestRef = useRef<AbortController | null>(null);
 	const rankingLabels = useMemo(() => Object.fromEntries(taskItems.map(item => [item.id, item.label])), [taskItems]);
 	const defaultRankingItemIds = useMemo(() => taskItems.map(item => item.id), [taskItems]);
 	const phase1ComponentById = useMemo(() => new Map(phase1Components.map(component => [component.id, component])), [phase1Components]);
@@ -1082,49 +1076,44 @@ export function AdminPage() {
 		"--admin-right-sidebar-width": `${rightSidebarWidth}px`
 	} as CSSProperties;
 
-	const loadAdminApiData = useCallback(async () => {
-		setIsApiLoading(true);
-		setApiError(null);
+	const loadAdminApiData = useCallback(
+		async ({ supersede = false } = {}) => {
+			if (adminDataRequestRef.current && !supersede) return;
+			adminDataRequestRef.current?.abort();
+			const controller = new AbortController();
+			adminDataRequestRef.current = controller;
+			setIsApiLoading(true);
+			setApiError(null);
 
-		try {
-			const [transcriptsResponse, ideaBlocksResponse, similaritiesResponse] = await Promise.all([
-				fetch(buildSessionApiUrl(roomName, "/transcripts")),
-				fetch(buildSessionApiUrl(roomName, "/idea-blocks")),
-				fetch(buildSessionApiUrl(roomName, "/similarities"))
-			]);
-
-			if (!transcriptsResponse.ok) {
-				throw new Error(`Failed to load transcripts (${transcriptsResponse.status})`);
+			try {
+				const errors = await refreshAdminData<TranscriptRecord, IdeaBlockRecord, SimilarityRecord>(
+					path => buildSessionApiUrl(roomName, path),
+					{
+						transcripts: rows => setTranscripts(current => upsertById(current, rows)),
+						ideaBlocks: rows => setIdeaBlocks(current => upsertById(current, rows)),
+						similarities: rows => {
+							setSimilarities(rows);
+							setLastApiLoadedAt(formatApiTime(Date.now()));
+						}
+					},
+					controller.signal
+				);
+				if (!controller.signal.aborted && errors.length > 0) {
+					setApiError(errors.join(". "));
+				}
+			} catch (error) {
+				if (!controller.signal.aborted) {
+					setApiError(error instanceof Error ? error.message : String(error));
+				}
+			} finally {
+				if (adminDataRequestRef.current === controller) {
+					adminDataRequestRef.current = null;
+					setIsApiLoading(false);
+				}
 			}
-			if (!ideaBlocksResponse.ok) {
-				throw new Error(`Failed to load idea blocks (${ideaBlocksResponse.status})`);
-			}
-			if (!similaritiesResponse.ok) {
-				throw new Error(`Failed to load similarities (${similaritiesResponse.status})`);
-			}
-
-			const [nextTranscripts, nextIdeaBlocks, nextSimilarities] = (await Promise.all([transcriptsResponse.json(), ideaBlocksResponse.json(), similaritiesResponse.json()])) as [
-				TranscriptRecord[],
-				IdeaBlockRecord[],
-				SimilarityRecord[]
-			];
-			setTranscripts(current => upsertById(current, nextTranscripts));
-			setIdeaBlocks(current => upsertById(current, nextIdeaBlocks));
-			setSimilarities(nextSimilarities);
-			setLastApiLoadedAt(
-				new Intl.DateTimeFormat("zh-TW", {
-					hour: "2-digit",
-					minute: "2-digit",
-					second: "2-digit",
-					hour12: false
-				}).format(new Date())
-			);
-		} catch (error) {
-			setApiError(error instanceof Error ? error.message : String(error));
-		} finally {
-			setIsApiLoading(false);
-		}
-	}, [roomName]);
+		},
+		[roomName]
+	);
 
 	const loadChatHistory = useCallback(async () => {
 		try {
@@ -1385,6 +1374,8 @@ export function AdminPage() {
 		return () => {
 			window.clearTimeout(initialTimer);
 			window.clearInterval(timer);
+			adminDataRequestRef.current?.abort();
+			adminDataRequestRef.current = null;
 		};
 	}, [loadAdminApiData, loadChatHistory]);
 
@@ -1903,7 +1894,7 @@ export function AdminPage() {
 			} else {
 				setSelectedCueBlockIds([]);
 			}
-			void loadAdminApiData();
+			void loadAdminApiData({ supersede: true });
 		} catch (error) {
 			setManualCueError(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -1979,7 +1970,7 @@ export function AdminPage() {
 				)
 			);
 			// Removed recordEvent call for local state since events are not tracked anymore
-			void loadAdminApiData();
+			void loadAdminApiData({ supersede: true });
 		} catch (error) {
 			setManualCueError(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -2347,7 +2338,7 @@ export function AdminPage() {
 							</div>
 							<Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void loadAdminApiData()} disabled={isApiLoading}>
 								<RefreshCw className={cn("h-3.5 w-3.5", isApiLoading && "animate-spin")} aria-hidden="true" />
-								Refresh similarities
+								{apiError ? "Retry data refresh" : "Refresh session data"}
 							</Button>
 							{apiError && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-xs leading-5 text-destructive">{apiError}</p>}
 						</div>
