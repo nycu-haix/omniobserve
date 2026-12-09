@@ -88,3 +88,49 @@
 		background-color: hsl(var(--muted-foreground) / 0.28);
 	}
 }
+
+/* /prototype meeting shell */
+@keyframes meet-voice {
+	0%,
+	100% {
+		height: 4px;
+	}
+	50% {
+		height: 12px;
+	}
+}
+
+.meet-voice-bar {
+	display: block;
+	width: 3px;
+	height: 4px;
+	border-radius: 2px;
+	background: #fff;
+	animation: meet-voice 0.9s ease-in-out infinite;
+}
+
+@keyframes meet-card-in {
+	from {
+		opacity: 0;
+		transform: translateY(-8px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.meet-card-in {
+	animation: meet-card-in 0.22s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.meet-voice-bar,
+	.meet-card-in {
+		animation: none;
+	}
+
+	.meet-voice-bar {
+		height: 8px;
+	}
+}
