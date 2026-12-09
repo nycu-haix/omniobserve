@@ -1,8 +1,9 @@
-import { Lock, Mic, Plus, Send, Sparkles } from "lucide-react";
+import { Lock, Mic, MicOff, Plus, Send, Sparkles } from "lucide-react";
 import { useState, type ReactNode, type RefObject } from "react";
 import { cn } from "../../lib/utils";
 
-// Side-panel contents: the shared proposal/reason structure and the private channel to the AI.
+// Side-panel contents on the light panel surface: the shared proposal/reason structure,
+// the private channel to the AI, and the participant list.
 
 export interface PanelReason {
 	id: string;
@@ -29,6 +30,15 @@ interface ProposalsPanelProps {
 	onAddReason: (target: NoteTarget) => void;
 }
 
+function PanelInfo({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
+	return (
+		<p className="flex items-start justify-center gap-1.5 rounded-lg bg-[#f0f4f9] px-3 py-2.5 text-center text-xs leading-[18px] text-[#444746]">
+			{icon}
+			<span>{children}</span>
+		</p>
+	);
+}
+
 function ReasonList({ reasons, stance }: { reasons: PanelReason[]; stance: "support" | "oppose" }) {
 	const items = reasons.filter(reason => reason.stance === stance);
 	if (items.length === 0) {
@@ -36,14 +46,14 @@ function ReasonList({ reasons, stance }: { reasons: PanelReason[]; stance: "supp
 	}
 	return (
 		<div>
-			<p className={cn("text-xs font-medium", stance === "support" ? "text-emerald-300" : "text-rose-300")}>{stance === "support" ? "支持的理由" : "反對的理由"}</p>
-			<ul className="mt-1 space-y-1.5">
+			<p className={cn("text-[11px] font-medium", stance === "support" ? "text-[#146c2e]" : "text-[#b3261e]")}>{stance === "support" ? "支持的理由" : "反對的理由"}</p>
+			<ul className="mt-0.5 space-y-1">
 				{items.map(reason => (
-					<li key={reason.id} className="flex items-start gap-2 text-sm leading-snug text-zinc-200">
-						<span className={cn("mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full", stance === "support" ? "bg-emerald-400" : "bg-rose-400")} />
+					<li key={reason.id} className="flex items-start gap-2 text-[13px] leading-5 text-[#1f1f1f]">
+						<span className={cn("mt-2 h-1 w-1 shrink-0 rounded-full", stance === "support" ? "bg-[#146c2e]" : "bg-[#b3261e]")} />
 						<span>
 							{reason.text}
-							<span className="ml-1.5 whitespace-nowrap text-xs text-zinc-500">
+							<span className="ml-1.5 whitespace-nowrap text-[11px] text-[#5f6368]">
 								{reason.isPrivate && <Lock className="mr-0.5 inline h-3 w-3 -translate-y-px" />}
 								{reason.author}
 							</span>
@@ -57,33 +67,29 @@ function ReasonList({ reasons, stance }: { reasons: PanelReason[]; stance: "supp
 
 export function ProposalsPanel({ proposals, onAddReason }: ProposalsPanelProps) {
 	return (
-		<div className="space-y-3">
-			<p className="text-sm leading-relaxed text-zinc-400">AI 把討論整理成「提案」和「支持或反對它的理由」。同一個提案可以有不同理由；不同意時也可以另外提案。</p>
-			{proposals.length === 0 && <p className="rounded-xl border border-dashed border-white/15 px-4 py-6 text-center text-sm text-zinc-500">還沒有人提出提案。</p>}
+		<div className="space-y-4">
+			<PanelInfo>AI 把討論整理成提案，以及支持或反對它的理由。</PanelInfo>
+			{proposals.length === 0 && <p className="py-8 text-center text-[13px] text-[#5f6368]">還沒有人提出提案。</p>}
 			{proposals.map(proposal => (
-				<article
-					key={proposal.id}
-					className={cn("rounded-xl border p-4", proposal.isPrivate ? "border-violet-300/40 bg-violet-400/[0.07]" : "border-white/10 bg-white/[0.04]")}
-					data-testid={`proposal-${proposal.id}`}
-				>
-					<p className="flex items-center gap-1.5 text-xs text-zinc-400">
-						{proposal.isPrivate && <Lock className="h-3 w-3 text-violet-300" />}
-						<span className={proposal.isPrivate ? "text-violet-200" : undefined}>{proposal.attribution}</span>
+				<article key={proposal.id} className={cn("rounded-xl px-4 py-3", proposal.isPrivate ? "bg-[#f6edff]" : "border border-[#e1e3e1]")} data-testid={`proposal-${proposal.id}`}>
+					<p className={cn("flex items-center gap-1 text-[11px]", proposal.isPrivate ? "text-[#6b2fa0]" : "text-[#5f6368]")}>
+						{proposal.isPrivate && <Lock className="h-3 w-3" />}
+						{proposal.attribution}
 					</p>
-					<h3 className="mt-1 text-base font-medium text-zinc-50">{proposal.title}</h3>
-					<div className="mt-3 space-y-3">
+					<h3 className="mt-0.5 text-[15px] font-medium leading-5 text-[#1f1f1f]">{proposal.title}</h3>
+					<div className="mt-2 space-y-2">
 						<ReasonList reasons={proposal.reasons} stance="support" />
 						<ReasonList reasons={proposal.reasons} stance="oppose" />
 					</div>
 					{proposal.reactions && (
-						<p className="mt-3 rounded-lg bg-amber-300/10 px-3 py-2 text-xs leading-relaxed text-amber-100">
+						<p className="mt-2 rounded-md bg-[#fef7e0] px-2.5 py-1.5 text-[11px] leading-4 text-[#5f4500]">
 							即時反應：{proposal.reactions.map(reaction => `${reaction.label} ${reaction.count}`).join(" · ")}
 						</p>
 					)}
 					{!proposal.isPrivate && (
-						<div className="mt-3 flex flex-wrap gap-2">
-							<PanelChip onClick={() => onAddReason({ kind: "support", proposalId: proposal.id })}>同意，補充我的理由</PanelChip>
-							<PanelChip onClick={() => onAddReason({ kind: "oppose", proposalId: proposal.id })}>不同意，說說理由</PanelChip>
+						<div className="-ml-2 mt-1.5 flex flex-wrap">
+							<TextAction onClick={() => onAddReason({ kind: "support", proposalId: proposal.id })}>同意，補充理由</TextAction>
+							<TextAction onClick={() => onAddReason({ kind: "oppose", proposalId: proposal.id })}>不同意</TextAction>
 						</div>
 					)}
 				</article>
@@ -91,24 +97,36 @@ export function ProposalsPanel({ proposals, onAddReason }: ProposalsPanelProps) 
 			<button
 				type="button"
 				onClick={() => onAddReason({ kind: "new" })}
-				className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-white/20 px-4 py-3 text-sm text-zinc-200 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
+				className="flex h-9 items-center gap-1.5 rounded-full pl-2 pr-3 text-[13px] font-medium text-[#0b57d0] hover:bg-[#0b57d0]/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0b57d0]"
 			>
 				<Plus className="h-4 w-4" />
-				我有別的提案（先私下告訴 AI）
+				我有別的提案
 			</button>
 		</div>
 	);
 }
 
-function PanelChip({ children, onClick, active }: { children: ReactNode; onClick: () => void; active?: boolean }) {
+function TextAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			className="h-8 rounded-full px-2 text-xs font-medium text-[#0b57d0] hover:bg-[#0b57d0]/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0b57d0]"
+		>
+			{children}
+		</button>
+	);
+}
+
+function TargetChip({ children, onClick, active }: { children: ReactNode; onClick: () => void; active?: boolean }) {
 	return (
 		<button
 			type="button"
 			aria-pressed={active}
 			onClick={onClick}
 			className={cn(
-				"rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300",
-				active ? "border-violet-300 bg-violet-400/20 text-violet-100" : "border-white/15 text-zinc-300 hover:bg-white/10"
+				"h-7 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0b57d0]",
+				active ? "border-transparent bg-[#d3e3fd] text-[#041e49]" : "border-[#c4c7c5] text-[#444746] hover:bg-black/[0.04]"
 			)}
 		>
 			{children}
@@ -156,76 +174,21 @@ export function PrivateNotePanel({ targets, target, onTargetChange, notes, sugge
 
 	return (
 		<div className="flex min-h-full flex-col gap-4">
-			<p className="flex items-start gap-2 rounded-xl bg-violet-400/10 px-3.5 py-3 text-sm leading-relaxed text-violet-100">
-				<Lock className="mt-0.5 h-4 w-4 shrink-0" />
-				這裡寫的東西只有你和 AI 看得到，不會顯示給其他人。
-			</p>
+			<PanelInfo icon={<Lock className="mt-0.5 h-3 w-3 shrink-0" />}>這裡的內容只有你和 AI 看得到，不會顯示給其他人。</PanelInfo>
 
-			<div>
-				<p className="mb-2 text-xs font-medium text-zinc-400">這個想法是關於…</p>
-				<div className="flex flex-wrap gap-2">
-					<PanelChip active={sameTarget(target, { kind: "new" })} onClick={() => onTargetChange({ kind: "new" })}>
-						一個新的提案
-					</PanelChip>
-					{targets.flatMap(proposal => [
-						<PanelChip
-							key={`${proposal.id}-support`}
-							active={sameTarget(target, { kind: "support", proposalId: proposal.id })}
-							onClick={() => onTargetChange({ kind: "support", proposalId: proposal.id })}
-						>
-							支持「{proposal.title}」
-						</PanelChip>,
-						<PanelChip
-							key={`${proposal.id}-oppose`}
-							active={sameTarget(target, { kind: "oppose", proposalId: proposal.id })}
-							onClick={() => onTargetChange({ kind: "oppose", proposalId: proposal.id })}
-						>
-							反對「{proposal.title}」
-						</PanelChip>
-					])}
-				</div>
+			<div className="flex-1 space-y-4">
+				{notes.length === 0 && <p className="pt-6 text-center text-[13px] text-[#5f6368]">還沒有筆記。把心裡想的直接告訴 AI。</p>}
+				{notes.map(note => (
+					<div key={note.id} data-testid="private-note">
+						<p className="text-[13px] font-medium text-[#1f1f1f]">你</p>
+						<p className="text-[13px] leading-5 text-[#1f1f1f]">{note.text}</p>
+						<p className="mt-1 flex items-center gap-1 text-[11px] text-[#6b2fa0]">
+							<Sparkles className="h-3 w-3" />
+							AI 整理成：{note.filedAs}
+						</p>
+					</div>
+				))}
 			</div>
-
-			<div className="rounded-2xl border border-white/15 bg-black/20 focus-within:border-violet-300">
-				<textarea
-					ref={inputRef}
-					value={text}
-					onChange={event => setText(event.target.value)}
-					onKeyDown={event => {
-						if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-							event.preventDefault();
-							submit();
-						}
-					}}
-					rows={3}
-					placeholder="把心裡想的直接打出來…"
-					aria-label="私下告訴 AI 的想法"
-					className="block w-full resize-none bg-transparent px-4 pt-3 text-sm leading-relaxed text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
-					data-testid="private-note-input"
-				/>
-				<div className="flex items-center justify-between px-2 pb-2">
-					<button
-						type="button"
-						disabled={!!voiceUnavailableReason}
-						title={voiceUnavailableReason ?? "用說的"}
-						aria-label="用說的"
-						className="grid h-9 w-9 place-items-center rounded-full text-zinc-400 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
-					>
-						<Mic className="h-4 w-4" />
-					</button>
-					<button
-						type="button"
-						disabled={!text.trim()}
-						onClick={submit}
-						data-testid="private-note-send"
-						className="flex h-9 items-center gap-1.5 rounded-full bg-violet-400 px-4 text-sm font-medium text-zinc-950 hover:bg-violet-300 disabled:cursor-not-allowed disabled:opacity-40"
-					>
-						<Send className="h-3.5 w-3.5" />
-						告訴 AI
-					</button>
-				</div>
-			</div>
-			{voiceUnavailableReason && <p className="-mt-2 text-xs text-zinc-500">{voiceUnavailableReason}</p>}
 
 			{suggestion && !text && (
 				<button
@@ -234,27 +197,109 @@ export function PrivateNotePanel({ targets, target, onTargetChange, notes, sugge
 						setText(suggestion);
 						inputRef?.current?.focus();
 					}}
-					className="rounded-xl border border-dashed border-violet-300/40 px-3.5 py-2.5 text-left text-sm leading-relaxed text-zinc-300 hover:bg-violet-400/10"
+					className="rounded-xl border border-dashed border-[#c4c7c5] px-3 py-2 text-left text-xs leading-[18px] text-[#444746] hover:bg-black/[0.03]"
 					data-testid="private-note-suggestion"
 				>
-					<span className="mb-0.5 block text-xs text-violet-300">帶入情境台詞</span>
+					<span className="block text-[11px] font-medium text-[#6b2fa0]">帶入情境台詞</span>
 					{suggestion}
 				</button>
 			)}
 
-			<div className="space-y-2">
-				<p className="text-xs font-medium text-zinc-400">你的私下筆記</p>
-				{notes.length === 0 && <p className="text-sm text-zinc-500">還沒有筆記。</p>}
-				{notes.map(note => (
-					<div key={note.id} className="rounded-xl bg-white/[0.05] px-3.5 py-3" data-testid="private-note">
-						<p className="text-sm leading-relaxed text-zinc-100">{note.text}</p>
-						<p className="mt-1.5 flex items-center gap-1.5 text-xs text-violet-200">
-							<Sparkles className="h-3 w-3" />
-							AI 整理成：{note.filedAs}
-						</p>
-					</div>
-				))}
+			<div className="sticky bottom-0 space-y-2 bg-white pt-1">
+				<div className="flex flex-wrap gap-1.5" aria-label="這個想法是關於">
+					<TargetChip active={sameTarget(target, { kind: "new" })} onClick={() => onTargetChange({ kind: "new" })}>
+						新提案
+					</TargetChip>
+					{targets.flatMap(proposal => [
+						<TargetChip
+							key={`${proposal.id}-support`}
+							active={sameTarget(target, { kind: "support", proposalId: proposal.id })}
+							onClick={() => onTargetChange({ kind: "support", proposalId: proposal.id })}
+						>
+							支持「{proposal.title}」
+						</TargetChip>,
+						<TargetChip
+							key={`${proposal.id}-oppose`}
+							active={sameTarget(target, { kind: "oppose", proposalId: proposal.id })}
+							onClick={() => onTargetChange({ kind: "oppose", proposalId: proposal.id })}
+						>
+							反對「{proposal.title}」
+						</TargetChip>
+					])}
+				</div>
+				<div className="flex items-end gap-1 rounded-3xl bg-[#f0f4f9] py-1 pl-4 pr-1">
+					<textarea
+						ref={inputRef}
+						value={text}
+						onChange={event => setText(event.target.value)}
+						onKeyDown={event => {
+							if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+								event.preventDefault();
+								submit();
+							}
+						}}
+						rows={text.length > 20 ? 3 : 1}
+						placeholder="私下告訴 AI"
+						aria-label="私下告訴 AI 的想法"
+						className="min-h-10 flex-1 resize-none bg-transparent py-2.5 text-[13px] leading-5 text-[#1f1f1f] placeholder:text-[#5f6368] focus:outline-none"
+						data-testid="private-note-input"
+					/>
+					<button
+						type="button"
+						disabled={!!voiceUnavailableReason}
+						title={voiceUnavailableReason ?? "用說的"}
+						aria-label="用說的"
+						className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#444746] hover:bg-black/[0.06] disabled:opacity-40 disabled:hover:bg-transparent"
+					>
+						<Mic className="h-[18px] w-[18px]" />
+					</button>
+					<button
+						type="button"
+						disabled={!text.trim()}
+						onClick={submit}
+						aria-label="告訴 AI"
+						data-testid="private-note-send"
+						className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-[#0b57d0] hover:bg-[#0b57d0]/[0.08] disabled:text-[#8e918f] disabled:hover:bg-transparent"
+					>
+						<Send className="h-[18px] w-[18px]" />
+					</button>
+				</div>
 			</div>
 		</div>
 	);
+}
+
+export interface PanelPerson {
+	id: string;
+	name: string;
+	initial: string;
+	color: string;
+	isSelf: boolean;
+	isMuted: boolean;
+}
+
+export function PeoplePanel({ people }: { people: PanelPerson[] }) {
+	return (
+		<div>
+			<p className="pb-2 text-[11px] font-medium uppercase tracking-wide text-[#5f6368]">通話中 · {people.length}</p>
+			<ul>
+				{people.map(person => (
+					<li key={person.id} className="flex h-14 items-center gap-3">
+						<span className="grid h-8 w-8 place-items-center rounded-full text-sm text-white" style={{ backgroundColor: person.color }} aria-hidden="true">
+							{person.initial}
+						</span>
+						<span className="flex-1 text-sm text-[#1f1f1f]">
+							{person.name}
+							{person.isSelf && <span className="text-[#5f6368]">（你）</span>}
+						</span>
+						{person.isMuted ? <MicOff className="h-[18px] w-[18px] text-[#5f6368]" /> : <Mic className="h-[18px] w-[18px] text-[#0b57d0]" />}
+					</li>
+				))}
+			</ul>
+		</div>
+	);
+}
+
+export function PanelPlaceholder({ children }: { children: ReactNode }) {
+	return <PanelInfo>{children}</PanelInfo>;
 }

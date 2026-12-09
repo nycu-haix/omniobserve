@@ -1,4 +1,27 @@
-import { ListTree, Lock, Mic, MicOff, MonitorUp, Pause, PhoneOff, Play, RotateCcw, SkipForward, Video, VideoOff } from "lucide-react";
+import {
+	Captions,
+	CaptionsOff,
+	EllipsisVertical,
+	Hand,
+	Info,
+	MessageSquare,
+	MessageSquareLock,
+	Mic,
+	MicOff,
+	MonitorUp,
+	Pause,
+	Phone,
+	Play,
+	RotateCcw,
+	Shapes,
+	SkipForward,
+	SlidersHorizontal,
+	Smile,
+	Users,
+	Video,
+	VideoOff,
+	X
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { cn } from "../lib/utils";
 import {
@@ -18,8 +41,8 @@ import {
 } from "../prototype/engine";
 import { MEETING_TITLE, PEOPLE, PERSON_ORDER, POLL_VOTE_LABEL, PROPOSAL_IDS, SENDER, SENDER_NOTE, type Condition, type PersonId, type PollVote } from "../prototype/scenario";
 import { AskCard, AskProgressCard, CheckInCard, NoticeToast, PollResultCard, PollStatusCard, QuickPollCard, SharePromptCard, SimilarCueCard, SpeakerPokeCard } from "./meet/MeetCards";
-import { PrivateNotePanel, ProposalsPanel, type NoteTarget, type PanelProposal } from "./meet/MeetPanels";
-import { MeetShell, type MeetControl, type MeetPanelTab } from "./meet/MeetShell";
+import { PanelPlaceholder, PeoplePanel, PrivateNotePanel, ProposalsPanel, type NoteTarget, type PanelProposal } from "./meet/MeetPanels";
+import { MeetShell, type MeetControl, type MeetSideButton } from "./meet/MeetShell";
 import { SimulatedStage } from "./meet/SimulatedStage";
 
 // Scripted walkthrough of the cue / poke / check-in interactions. One browser plays all
@@ -37,6 +60,9 @@ const CHECK_IN_INTERVALS = [
 	{ seconds: 120, label: "2 分鐘（預設）" }
 ];
 const POLL_VOTES: PollVote[] = ["curious", "other-idea", "keep-current"];
+const PANEL_IDS = ["info", "people", "chat", "proposals", "private"] as const;
+type PanelId = (typeof PANEL_IDS)[number];
+const PANEL_TITLE: Record<PanelId, string> = { info: "會議詳細資料", people: "參與者", chat: "通話中的訊息", proposals: "提案與理由", private: "私下告訴 AI" };
 
 interface PageState {
 	demo: DemoState;
@@ -70,7 +96,9 @@ function readParams() {
 	const stage = STAGES.find(candidate => candidate.id === params.get("stage"))?.id ?? "intro";
 	const pollWindowSec = POLL_WINDOWS.find(candidate => String(candidate) === params.get("poll")) ?? 5;
 	const checkInIntervalSec = CHECK_IN_INTERVALS.find(candidate => String(candidate.seconds) === params.get("checkin"))?.seconds ?? 20;
-	return { condition, viewer, stage, pollWindowSec, checkInIntervalSec, autoplay: params.get("autoplay") !== "0", showConsole: params.get("console") !== "0" };
+	const panel = PANEL_IDS.find(candidate => candidate === params.get("panel")) ?? null;
+	// console=0 removes the presenter console entirely, console=open starts with it expanded.
+	return { condition, viewer, stage, pollWindowSec, checkInIntervalSec, panel, autoplay: params.get("autoplay") !== "0", console: params.get("console") ?? "closed" };
 }
 
 function writeParams(patch: Record<string, string>) {
@@ -101,6 +129,11 @@ function formatClock(now: number) {
 
 const nameOf = (personId: PersonId) => PEOPLE[personId].name;
 
+/** Event-time clock for handlers; never called while rendering. */
+function timestamp() {
+	return Date.now();
+}
+
 export function PrototypePage() {
 	const [initial] = useState(readParams);
 	const [page, dispatchPage] = useReducer(pageReducer, initial, start => ({
@@ -110,7 +143,10 @@ export function PrototypePage() {
 	}));
 	const [viewer, setViewer] = useState<PersonId>(initial.viewer);
 	const [autoplay, setAutoplay] = useState(initial.autoplay);
-	const [panelId, setPanelId] = useState<string | null>("proposals");
+	const [panelId, setPanelId] = useState<PanelId | null>(initial.panel);
+	const [isConsoleOpen, setIsConsoleOpen] = useState(initial.console === "open");
+	const [captionsOn, setCaptionsOn] = useState(true);
+	const [isHandRaised, setIsHandRaised] = useState(false);
 	const [noteTarget, setNoteTarget] = useState<NoteTarget>({ kind: "new" });
 	const [isMuted, setIsMuted] = useState(true);
 	const [isCameraOff, setIsCameraOff] = useState(false);
@@ -140,7 +176,7 @@ export function PrototypePage() {
 
 	const restart = (condition: Condition = demo.condition, stage: StageId = "intro") => {
 		const fresh = createInitialState(condition, { pollWindowSec: demo.pollWindowSec, checkInIntervalSec: demo.checkInIntervalSec });
-		dispatchPage({ kind: "replace", demo: fastForward(fresh, stage), at: Date.now() });
+		dispatchPage({ kind: "replace", demo: fastForward(fresh, stage), at: timestamp() });
 		setDismissed([]);
 		writeParams({ condition, stage });
 	};
@@ -212,6 +248,25 @@ export function PrototypePage() {
 	const lastLine = demo.transcript.at(-1);
 	const notices = noticesFor(demo, viewer).slice(-2);
 	const condition = CONDITIONS.find(candidate => candidate.id === demo.condition) ?? CONDITIONS[0];
+
+	// Presenter shortcuts, so the walkthrough can be driven with the console closed.
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			const target = event.target as HTMLElement | null;
+			if (event.metaKey || event.ctrlKey || event.altKey || target?.closest("input, textarea, [contenteditable]")) {
+				return;
+			}
+			if (event.key === "d" || event.key === "D") {
+				if (initial.console !== "0") {
+					setIsConsoleOpen(value => !value);
+				}
+			} else if (event.key === "ArrowRight" && beat) {
+				act(beat.action);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [act, beat, initial.console]);
 
 	const cards: ReactNode[] = [];
 	if (demo.checkIn?.stage === "open") {
@@ -300,134 +355,93 @@ export function PrototypePage() {
 		}
 	}
 
+	const togglePanel = (id: PanelId) => setPanelId(current => (current === id ? null : id));
+
 	const controls: MeetControl[] = [
 		{ id: "mic", label: isMuted ? "開啟麥克風" : "關閉麥克風", icon: isMuted ? MicOff : Mic, tone: isMuted ? "off" : "default", pressed: !isMuted, onClick: () => setIsMuted(value => !value) },
 		{
 			id: "camera",
-			label: isCameraOff ? "開啟鏡頭" : "關閉鏡頭",
+			label: isCameraOff ? "開啟攝影機" : "關閉攝影機",
 			icon: isCameraOff ? VideoOff : Video,
 			tone: isCameraOff ? "off" : "default",
 			pressed: !isCameraOff,
 			onClick: () => setIsCameraOff(value => !value)
 		},
-		{ id: "share", label: "分享畫面（示範模式沒有作用）", icon: MonitorUp, onClick: () => undefined },
-		{ id: "private", label: "私下把想法告訴 AI，其他人看不到", icon: Lock, tone: "accent", text: "私下告訴 AI", onClick: () => openPrivateNote(noteTarget) },
-		{ id: "leave", label: "離開（重新播放示範）", icon: PhoneOff, tone: "danger", onClick: () => restart() }
+		{ id: "share", label: "分享螢幕畫面（示範模式沒有作用）", icon: MonitorUp, onClick: () => undefined },
+		{ id: "reactions", label: "傳送回應（示範模式沒有作用）", icon: Smile, onClick: () => undefined },
+		{
+			id: "captions",
+			label: captionsOn ? "關閉字幕" : "開啟字幕",
+			icon: captionsOn ? Captions : CaptionsOff,
+			tone: captionsOn ? "on" : "default",
+			pressed: captionsOn,
+			onClick: () => setCaptionsOn(value => !value)
+		},
+		{ id: "hand", label: isHandRaised ? "放下手" : "舉手", icon: Hand, tone: isHandRaised ? "on" : "default", pressed: isHandRaised, onClick: () => setIsHandRaised(value => !value) },
+		{
+			id: "private",
+			label: "私下告訴 AI（其他人看不到）",
+			icon: MessageSquareLock,
+			tone: panelId === "private" ? "on" : "default",
+			pressed: panelId === "private",
+			accentDot: panelId !== "private",
+			onClick: () => (panelId === "private" ? setPanelId(null) : openPrivateNote(noteTarget))
+		},
+		{ id: "more", label: "更多選項（示範模式沒有作用）", icon: EllipsisVertical, onClick: () => undefined },
+		{ id: "leave", label: "退出通話（重新播放示範）", icon: Phone, tone: "danger", onClick: () => restart() }
 	];
 
-	const panelTabs: MeetPanelTab[] = [
-		{ id: "proposals", label: "提案與理由", icon: ListTree, badge: proposals.length || undefined },
-		{ id: "private", label: "私下告訴 AI", icon: Lock, badge: myNotes.length || undefined }
+	const sideButtons: MeetSideButton[] = [
+		{ id: "info", label: "會議詳細資料", icon: Info, active: panelId === "info", onClick: () => togglePanel("info") },
+		{ id: "people", label: "參與者", icon: Users, badge: PERSON_ORDER.length, active: panelId === "people", onClick: () => togglePanel("people") },
+		{ id: "chat", label: "與所有人進行即時通訊", icon: MessageSquare, active: panelId === "chat", onClick: () => togglePanel("chat") },
+		{ id: "proposals", label: "提案與理由", icon: Shapes, badge: proposals.length || undefined, active: panelId === "proposals", onClick: () => togglePanel("proposals") }
 	];
 
+	const isSpeakerMuted = (personId: PersonId) => (personId === viewer ? isMuted && demo.speakerId !== personId : demo.speakerId !== personId);
 	const stage = currentStage(demo);
 	const checkInRemaining = beat?.id === "checkin-open" && autoplay && lastActionAt && now ? Math.max(0, Math.ceil((lastActionAt + beat.delayMs - now) / 1000)) : null;
 
+	let panel: ReactNode = null;
+	if (panelId === "private") {
+		panel = (
+			<PrivateNotePanel
+				key={viewer}
+				targets={proposals.filter(proposal => proposal.visibility === "public").map(proposal => ({ id: proposal.id, title: proposal.title }))}
+				target={noteTarget}
+				onTargetChange={setNoteTarget}
+				notes={myNotes}
+				suggestion={beat?.id === "sender-note" && viewer === SENDER ? SENDER_NOTE.text : undefined}
+				onSubmit={submitNote}
+				inputRef={noteInputRef}
+				voiceUnavailableReason="示範模式不收音；正式會議會沿用現有的私下麥克風。"
+			/>
+		);
+	} else if (panelId === "proposals") {
+		panel = <ProposalsPanel proposals={panelProposals} onAddReason={openPrivateNote} />;
+	} else if (panelId === "people") {
+		panel = <PeoplePanel people={PERSON_ORDER.map(personId => ({ ...PEOPLE[personId], isSelf: personId === viewer, isMuted: isSpeakerMuted(personId) }))} />;
+	} else if (panelId === "chat") {
+		panel = <PanelPlaceholder>示範模式沒有聊天訊息。想法請用控制列的「私下告訴 AI」。</PanelPlaceholder>;
+	} else if (panelId === "info") {
+		panel = (
+			<div className="space-y-3 text-[13px] leading-5 text-[#444746]">
+				<p className="text-sm font-medium text-[#1f1f1f]">{MEETING_TITLE}</p>
+				<p>OmniObserve 互動原型的示範模式。四位參與者、台詞與 AI 的判斷都是預先寫好的腳本，沒有連到後端。</p>
+				<p>按 D 開關示範控制台，按 → 推進下一步。</p>
+			</div>
+		);
+	}
+
 	return (
 		<MeetShell
-			title={`${MEETING_TITLE} · OmniObserve`}
+			title={MEETING_TITLE}
 			clock={formatClock(now)}
 			controls={controls}
-			panelTabs={panelTabs}
-			activePanelId={panelId}
-			onPanelChange={setPanelId}
-			topBar={
-				initial.showConsole && (
-					<div className="shrink-0 border-b border-white/10 bg-[#17181c] px-4 py-2 text-xs text-zinc-300" data-testid="demo-console">
-						<div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-							<span className="font-medium text-zinc-100">
-								示範控制台 <span className="font-normal text-zinc-500">腳本模擬，不連後端</span>
-							</span>
-							<ConsoleGroup label="我是誰">
-								{PERSON_ORDER.map(personId => (
-									<ConsoleButton key={personId} active={viewer === personId} onClick={() => changeViewer(personId)} testId={`viewer-${personId}`}>
-										{PEOPLE[personId].name}
-										<span className={cn("ml-1", viewer === personId ? "text-zinc-600" : "text-zinc-500")}>{PEOPLE[personId].role}</span>
-									</ConsoleButton>
-								))}
-							</ConsoleGroup>
-							<ConsoleGroup label="Poking 條件">
-								{CONDITIONS.map(candidate => (
-									<ConsoleButton
-										key={candidate.id}
-										active={demo.condition === candidate.id}
-										testId={`condition-${candidate.id}`}
-										onClick={() => {
-											act({ type: "setCondition", condition: candidate.id });
-											setDismissed([]);
-											writeParams({ condition: candidate.id });
-										}}
-									>
-										{candidate.id} {candidate.name}
-									</ConsoleButton>
-								))}
-							</ConsoleGroup>
-							<div className="ml-auto flex items-center gap-1.5">
-								<ConsoleButton onClick={toggleAutoplay} testId="autoplay">
-									{autoplay ? <Pause className="mr-1 inline h-3 w-3" /> : <Play className="mr-1 inline h-3 w-3" />}
-									{autoplay ? "暫停" : "自動播放"}
-								</ConsoleButton>
-								<ConsoleButton onClick={() => beat && act(beat.action)} disabled={!beat} testId="next-step">
-									<SkipForward className="mr-1 inline h-3 w-3" />
-									下一步
-								</ConsoleButton>
-								<ConsoleButton onClick={() => restart()} testId="restart">
-									<RotateCcw className="mr-1 inline h-3 w-3" />
-									重播
-								</ConsoleButton>
-							</div>
-						</div>
-						<div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
-							<ConsoleGroup label="跳到">
-								{STAGES.map(candidate => (
-									<ConsoleButton key={candidate.id} active={stage === candidate.id} onClick={() => restart(demo.condition, candidate.id)} testId={`stage-${candidate.id}`}>
-										{candidate.label}
-									</ConsoleButton>
-								))}
-							</ConsoleGroup>
-							<ConsoleGroup label="收票視窗">
-								{POLL_WINDOWS.map(seconds => (
-									<ConsoleButton
-										key={seconds}
-										active={demo.pollWindowSec === seconds}
-										onClick={() => {
-											act({ type: "setPollWindow", seconds });
-											writeParams({ poll: String(seconds) });
-										}}
-									>
-										{seconds} 秒
-									</ConsoleButton>
-								))}
-							</ConsoleGroup>
-							<ConsoleGroup label="小結間隔">
-								{CHECK_IN_INTERVALS.map(option => (
-									<ConsoleButton
-										key={option.seconds}
-										active={demo.checkInIntervalSec === option.seconds}
-										onClick={() => {
-											act({ type: "setCheckInInterval", seconds: option.seconds });
-											writeParams({ checkin: String(option.seconds) });
-										}}
-									>
-										{option.label}
-									</ConsoleButton>
-								))}
-							</ConsoleGroup>
-							<p className="ml-auto min-w-0 truncate text-zinc-400" data-testid="next-beat">
-								{beat ? (
-									<>
-										接下來：<span className="text-zinc-200">{beat.actor === "ai" ? "AI" : nameOf(beat.actor)}</span> {beat.label}
-										{checkInRemaining !== null && <span className="ml-1 tabular-nums text-sky-300">（{checkInRemaining} 秒後）</span>}
-										{isViewerTurn && <span className="ml-2 rounded-full bg-amber-300 px-2 py-0.5 font-medium text-zinc-950">等你操作</span>}
-									</>
-								) : (
-									"情境結束，可以按「重播」或切換條件。"
-								)}
-							</p>
-						</div>
-					</div>
-				)
-			}
+			sideButtons={sideButtons}
+			panelTitle={panelId ? PANEL_TITLE[panelId] : undefined}
+			panel={panel}
+			onPanelClose={() => setPanelId(null)}
 			stage={
 				<SimulatedStage
 					tiles={PERSON_ORDER.map(personId => ({
@@ -437,39 +451,144 @@ export function PrototypePage() {
 						color: PEOPLE[personId].color,
 						isSelf: personId === viewer,
 						isSpeaking: demo.speakerId === personId,
-						isMuted: personId === viewer ? isMuted && demo.speakerId !== personId : demo.speakerId !== personId,
-						isCameraOff: personId === viewer && isCameraOff
+						isMuted: isSpeakerMuted(personId),
+						hasRaisedHand: personId === viewer && isHandRaised
 					}))}
-					caption={lastLine ? { speaker: nameOf(lastLine.speakerId), text: lastLine.text } : null}
+					caption={
+						captionsOn
+							? lastLine
+								? { speaker: nameOf(lastLine.speakerId), initial: PEOPLE[lastLine.speakerId].initial, color: PEOPLE[lastLine.speakerId].color, text: lastLine.text }
+								: null
+							: undefined
+					}
 				/>
 			}
 			stageOverlay={
 				<>
-					{cards.length > 0 && <div className="absolute right-4 top-4 z-20 flex max-w-[calc(100%-2rem)] flex-col items-end gap-3">{cards}</div>}
 					{notices.length > 0 && (
-						<div className="absolute bottom-[4.5rem] left-4 z-10 flex flex-col gap-2" data-testid="notices">
+						<div className={cn("absolute left-3 z-10 flex flex-col gap-2", captionsOn ? "bottom-[104px]" : "bottom-3")} data-testid="notices">
 							{notices.map(notice => (
 								<NoticeToast key={notice.id} text={notice.text} isPrivate={notice.tone === "private"} />
 							))}
 						</div>
 					)}
+					{cards.length > 0 && <div className="absolute bottom-3 right-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">{cards}</div>}
 				</>
 			}
-			panel={
-				panelId === "private" ? (
-					<PrivateNotePanel
-						key={viewer}
-						targets={proposals.filter(proposal => proposal.visibility === "public").map(proposal => ({ id: proposal.id, title: proposal.title }))}
-						target={noteTarget}
-						onTargetChange={setNoteTarget}
-						notes={myNotes}
-						suggestion={beat?.id === "sender-note" && viewer === SENDER ? SENDER_NOTE.text : undefined}
-						onSubmit={submitNote}
-						inputRef={noteInputRef}
-						voiceUnavailableReason="示範模式不收音；正式會議會沿用現有的私下麥克風。"
-					/>
-				) : (
-					<ProposalsPanel proposals={panelProposals} onAddReason={openPrivateNote} />
+			floating={
+				initial.console !== "0" && (
+					<>
+						<button
+							type="button"
+							onClick={() => setIsConsoleOpen(value => !value)}
+							aria-label="示範控制台（D）"
+							aria-expanded={isConsoleOpen}
+							title="示範控制台（D）"
+							data-testid="console-toggle"
+							className={cn(
+								"absolute left-6 top-6 z-40 grid h-8 w-8 place-items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a8c7fa]",
+								isConsoleOpen ? "bg-[#a8c7fa] text-[#062e6f]" : "bg-black/30 text-white/60 hover:bg-black/50 hover:text-white"
+							)}
+						>
+							{isConsoleOpen ? <X className="h-4 w-4" /> : <SlidersHorizontal className="h-4 w-4" />}
+						</button>
+						{isConsoleOpen && (
+							<div
+								className="absolute left-6 top-16 z-40 w-[340px] space-y-3 rounded-2xl bg-[#1e1f20]/[0.97] p-4 text-xs text-[#c4c7c5] shadow-[0_8px_30px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
+								data-testid="demo-console"
+							>
+								<p className="text-[13px] font-medium text-white">
+									示範控制台 <span className="font-normal text-[#8e918f]">腳本模擬，不連後端</span>
+								</p>
+								<ConsoleGroup label="我是誰">
+									{PERSON_ORDER.map(personId => (
+										<ConsoleButton key={personId} active={viewer === personId} onClick={() => changeViewer(personId)} testId={`viewer-${personId}`}>
+											{PEOPLE[personId].name}
+											<span className={cn("ml-1 font-normal", viewer === personId ? "text-[#062e6f]/70" : "text-[#8e918f]")}>{PEOPLE[personId].role}</span>
+										</ConsoleButton>
+									))}
+								</ConsoleGroup>
+								<ConsoleGroup label="Poking 條件">
+									{CONDITIONS.map(candidate => (
+										<ConsoleButton
+											key={candidate.id}
+											active={demo.condition === candidate.id}
+											testId={`condition-${candidate.id}`}
+											onClick={() => {
+												act({ type: "setCondition", condition: candidate.id });
+												setDismissed([]);
+												writeParams({ condition: candidate.id });
+											}}
+										>
+											{candidate.id} {candidate.name}
+										</ConsoleButton>
+									))}
+								</ConsoleGroup>
+								<ConsoleGroup label="跳到">
+									{STAGES.map(candidate => (
+										<ConsoleButton key={candidate.id} active={stage === candidate.id} onClick={() => restart(demo.condition, candidate.id)} testId={`stage-${candidate.id}`}>
+											{candidate.label}
+										</ConsoleButton>
+									))}
+								</ConsoleGroup>
+								<div className="grid grid-cols-2 gap-3">
+									<ConsoleGroup label="收票視窗">
+										{POLL_WINDOWS.map(seconds => (
+											<ConsoleButton
+												key={seconds}
+												active={demo.pollWindowSec === seconds}
+												onClick={() => {
+													act({ type: "setPollWindow", seconds });
+													writeParams({ poll: String(seconds) });
+												}}
+											>
+												{seconds} 秒
+											</ConsoleButton>
+										))}
+									</ConsoleGroup>
+									<ConsoleGroup label="小結間隔">
+										{CHECK_IN_INTERVALS.map(option => (
+											<ConsoleButton
+												key={option.seconds}
+												active={demo.checkInIntervalSec === option.seconds}
+												onClick={() => {
+													act({ type: "setCheckInInterval", seconds: option.seconds });
+													writeParams({ checkin: String(option.seconds) });
+												}}
+											>
+												{option.label}
+											</ConsoleButton>
+										))}
+									</ConsoleGroup>
+								</div>
+								<div className="flex gap-1.5 border-t border-white/10 pt-3">
+									<ConsoleButton onClick={toggleAutoplay} testId="autoplay">
+										{autoplay ? <Pause className="mr-1 inline h-3 w-3" /> : <Play className="mr-1 inline h-3 w-3" />}
+										{autoplay ? "暫停" : "自動播放"}
+									</ConsoleButton>
+									<ConsoleButton onClick={() => beat && act(beat.action)} disabled={!beat} testId="next-step">
+										<SkipForward className="mr-1 inline h-3 w-3" />
+										下一步 →
+									</ConsoleButton>
+									<ConsoleButton onClick={() => restart()} testId="restart">
+										<RotateCcw className="mr-1 inline h-3 w-3" />
+										重播
+									</ConsoleButton>
+								</div>
+								<p className="leading-[18px]" data-testid="next-beat">
+									{beat ? (
+										<>
+											接下來：<span className="text-white">{beat.actor === "ai" ? "AI" : nameOf(beat.actor)}</span> {beat.label}
+											{checkInRemaining !== null && <span className="ml-1 tabular-nums text-[#a8c7fa]">（{checkInRemaining} 秒後）</span>}
+											{isViewerTurn && <span className="ml-1.5 rounded-full bg-[#fdd663] px-1.5 py-0.5 font-medium text-[#1f1f1f]">等你操作</span>}
+										</>
+									) : (
+										"情境結束，可以按「重播」或切換條件。"
+									)}
+								</p>
+							</div>
+						)}
+					</>
 				)
 			}
 		/>
@@ -478,9 +597,9 @@ export function PrototypePage() {
 
 function ConsoleGroup({ label, children }: { label: string; children: ReactNode }) {
 	return (
-		<div className="flex items-center gap-1.5">
-			<span className="text-zinc-500">{label}</span>
-			{children}
+		<div>
+			<p className="mb-1 text-[11px] text-[#8e918f]">{label}</p>
+			<div className="flex flex-wrap gap-1.5">{children}</div>
 		</div>
 	);
 }
@@ -494,8 +613,8 @@ function ConsoleButton({ children, onClick, active, disabled, testId }: { childr
 			onClick={onClick}
 			data-testid={testId}
 			className={cn(
-				"rounded-md px-2.5 py-1 font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300 disabled:opacity-40",
-				active ? "bg-zinc-100 text-zinc-950" : "bg-white/[0.07] text-zinc-200 hover:bg-white/15"
+				"rounded-md px-2 py-1 font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a8c7fa] disabled:opacity-40",
+				active ? "bg-[#a8c7fa] text-[#062e6f]" : "bg-white/[0.08] text-[#e3e3e3] hover:bg-white/15"
 			)}
 		>
 			{children}

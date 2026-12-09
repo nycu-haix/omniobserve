@@ -90,6 +90,10 @@
 }
 
 /* /prototype meeting shell */
+.meet-root {
+	font-family: Roboto, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+
 @keyframes meet-voice {
 	0%,
 	100% {
@@ -102,17 +106,17 @@
 
 .meet-voice-bar {
 	display: block;
-	width: 3px;
+	width: 4px;
 	height: 4px;
 	border-radius: 2px;
-	background: #fff;
+	background: #062e6f;
 	animation: meet-voice 0.9s ease-in-out infinite;
 }
 
 @keyframes meet-card-in {
 	from {
 		opacity: 0;
-		transform: translateY(-8px);
+		transform: translateX(24px);
 	}
 	to {
 		opacity: 1;
@@ -121,7 +125,7 @@
 }
 
 .meet-card-in {
-	animation: meet-card-in 0.22s ease-out both;
+	animation: meet-card-in 0.25s cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
