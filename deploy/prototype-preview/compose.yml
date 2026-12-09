@@ -1,0 +1,14 @@
+# Static preview of the scripted /prototype demo. No backend, database or Jitsi.
+services:
+  web:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    volumes:
+      - /srv/omni-prototype/site:/usr/share/nginx/html:ro
+      - /srv/omni-prototype/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      dokploy-network:
+        aliases: [omni-prototype-web]
+networks:
+  dokploy-network:
+    external: true

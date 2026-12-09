@@ -1,0 +1,13 @@
+# omni-prototype: static /prototype demo. TLS ends at Cloudflare -> tunnel -> :80.
+http:
+  routers:
+    omni-prototype:
+      entryPoints:
+      - web
+      rule: Host(`omni-prototype.observe.tw`)
+      service: omni-prototype-web
+  services:
+    omni-prototype-web:
+      loadBalancer:
+        servers:
+        - url: http://omni-prototype-web:80
