@@ -29,7 +29,7 @@ interface CardFrameProps {
 
 function CardFrame({ tone, icon: Icon, eyebrow, title, children, actions, onClose, testId, audience }: CardFrameProps) {
 	return (
-		<section className="meet-card-in w-[340px] max-w-full rounded-xl bg-white p-4 text-[#1f1f1f] shadow-[0_4px_20px_rgba(0,0,0,0.45)]" data-testid={testId}>
+		<section className="meet-card-in w-[360px] max-w-full rounded-xl bg-white p-4 text-[#1f1f1f] shadow-[0_4px_20px_rgba(0,0,0,0.45)]" data-testid={testId}>
 			<div className="flex items-center gap-1.5 text-[11px] leading-4 text-[#5f6368]">
 				<Icon className={cn("h-3.5 w-3.5", toneColor[tone])} />
 				<span className={cn("font-medium", toneColor[tone])}>{eyebrow}</span>
@@ -201,29 +201,28 @@ interface QuickPollCardProps {
 
 export function QuickPollCard({ proposalTitle, proposalReason, options, selectedId, remainingMs, totalMs, onVote }: QuickPollCardProps) {
 	return (
-		<CardFrame tone="poke" icon={Users} eyebrow="即時反應" title="有人提出另一個提案，你的反應是？" testId="quick-poll" audience="匿名發給還沒發言的人">
-			<ProposalQuote title={proposalTitle} reason={proposalReason} />
-			<div className="flex flex-wrap gap-1.5">
-				{options.map(option => {
-					const isSelected = option.id === selectedId;
-					return (
+		<CardFrame tone="poke" icon={Users} eyebrow="即時反應" title={`有人提出：${proposalTitle}`} testId="quick-poll" audience="匿名發給還沒發言的人">
+			{proposalReason && <p>{proposalReason}</p>}
+			{selectedId ? (
+				<p className="flex items-center gap-1.5 text-[#1f1f1f]" data-testid="poll-received">
+					<Check className="h-4 w-4 text-[#0b57d0]" />
+					已收到你的回應
+				</p>
+			) : (
+				<div className="flex flex-nowrap gap-1.5">
+					{options.map(option => (
 						<button
 							key={option.id}
 							type="button"
-							disabled={!!selectedId}
 							onClick={() => onVote(option.id)}
 							data-testid={`poll-${option.id}`}
-							className={cn(
-								"flex h-8 items-center gap-1.5 rounded-full border px-3.5 text-left text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0b57d0]",
-								isSelected ? "border-[#0b57d0] bg-[#d3e3fd] text-[#041e49]" : "border-[#c4c7c5] text-[#1f1f1f] hover:bg-black/[0.04] disabled:opacity-40 disabled:hover:bg-transparent"
-							)}
+							className="h-8 whitespace-nowrap rounded-full border border-[#c4c7c5] px-3 text-[13px] font-medium text-[#1f1f1f] transition-colors hover:bg-black/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0b57d0]"
 						>
 							{option.label}
-							{isSelected && <Check className="h-4 w-4" />}
 						</button>
-					);
-				})}
-			</div>
+					))}
+				</div>
+			)}
 			<CountdownBar remainingMs={remainingMs} totalMs={totalMs} />
 		</CardFrame>
 	);
@@ -232,44 +231,33 @@ export function QuickPollCard({ proposalTitle, proposalReason, options, selected
 export function PollStatusCard({ remainingMs, totalMs }: { remainingMs: number; totalMs: number }) {
 	return (
 		<CardFrame tone="poke" icon={Users} eyebrow="即時反應" title="正在收集大家對你提案的反應" testId="poll-status">
-			<p>已匿名發給還沒發言的人，發言者不會收到。</p>
+			<p>已匿名發給還沒發言的人，發言者不會收到。結果只會告訴你有沒有人有興趣。</p>
 			<CountdownBar remainingMs={remainingMs} totalMs={totalMs} />
 		</CardFrame>
 	);
 }
 
-interface PollResultCardProps {
-	proposalTitle: string;
-	rows: { label: string; count: number }[];
-	noResponse: number;
-	isOwner: boolean;
-	onClose: () => void;
-}
-
-export function PollResultCard({ proposalTitle, rows, noResponse, isOwner, onClose }: PollResultCardProps) {
-	const total = rows.reduce((sum, row) => sum + row.count, 0) + noResponse;
+/** Shown to the sender only, and only when someone was interested. Carries no numbers. */
+export function PollOutcomeCard({ proposalTitle, onShare, onWait }: { proposalTitle: string; onShare: () => void; onWait: () => void }) {
 	return (
 		<CardFrame
 			tone="poke"
 			icon={Users}
 			eyebrow="即時反應結果"
-			title={isOwner ? `你的提案「${proposalTitle}」` : `匿名提案「${proposalTitle}」`}
-			onClose={onClose}
-			testId="poll-result"
-			audience="所有人都看得到"
+			title="有人對這個想法有興趣"
+			testId="poll-outcome"
+			actions={
+				<>
+					<CardButton variant="outlined" onClick={onWait} testId="outcome-wait">
+						先留在筆記
+					</CardButton>
+					<CardButton variant="outlined" onClick={onShare} testId="outcome-share">
+						現在說出來
+					</CardButton>
+				</>
+			}
 		>
-			<ul className="grid gap-1">
-				{[...rows, { label: "沒有回應", count: noResponse }].map(row => (
-					<li key={row.label} className="grid grid-cols-[7.5rem_1fr_1rem] items-center gap-2 text-xs">
-						<span className={row.count === 0 ? "text-[#8e918f]" : "text-[#1f1f1f]"}>{row.label}</span>
-						<span className="h-1 overflow-hidden rounded-full bg-[#e9eef6]">
-							<span className="block h-full rounded-full bg-[#e37400]" style={{ width: total === 0 ? 0 : `${(row.count / total) * 100}%` }} />
-						</span>
-						<span className="text-right tabular-nums text-[#1f1f1f]">{row.count}</span>
-					</li>
-				))}
-			</ul>
-			<p className="text-xs text-[#5f6368]">只顯示人數，不顯示是誰選的。</p>
+			<p>要不要現在說出「{proposalTitle}」？AI 不會告訴你是誰，也不會告訴你有幾個人。發言者沒有收到任何通知。</p>
 		</CardFrame>
 	);
 }

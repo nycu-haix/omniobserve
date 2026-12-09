@@ -58,9 +58,20 @@ export interface Notice {
 
 export type ShareChoice = "share" | "wait";
 
+/** What the sender is told after a quick poll: a quality, never a number. */
+export type PollOutcome = "interest" | "no-interest" | "no-response";
+
 export type Poke =
 	| { kind: "A"; stage: "speaker-notified" | "invited" | "declined" | "done"; shareDecisions: Partial<Record<PersonId, ShareChoice>> }
-	| { kind: "B"; stage: "collecting" | "closed"; recipients: PersonId[]; votes: Partial<Record<PersonId, PollVote>> }
+	| {
+			kind: "B";
+			stage: "collecting" | "closed";
+			recipients: PersonId[];
+			/** Kept only to derive `outcome`; never shown to anyone, not even as a count. */
+			votes: Partial<Record<PersonId, PollVote>>;
+			outcome?: PollOutcome;
+			senderDecision?: ShareChoice;
+	  }
 	| {
 			kind: "C";
 			stage: "asking" | "voiced" | "exhausted";
@@ -299,7 +310,7 @@ export function reduce(state: DemoState, action: Action): DemoState {
 			if (state.condition === "B") {
 				const recipients = PERSON_ORDER.filter(personId => personId !== SENDER && personId !== SPEAKER);
 				const next: DemoState = { ...state, poke: { kind: "B", stage: "collecting", recipients, votes: {} } };
-				return notify(next, SENDER, "private", `已把你的提案匿名發給還沒發言的人，${state.pollWindowSec} 秒內收回反應。`);
+				return notify(next, SENDER, "private", `已把你的提案匿名發給還沒發言的人，${state.pollWindowSec} 秒內收回反應。結果只會告訴你有沒有人有興趣。`);
 			}
 			const next: DemoState = { ...state, poke: { kind: "C", stage: "asking", order: DEFAULTS.askOrder, index: 0, responses: {} } };
 			return notify(next, SENDER, "private", "AI 正在私下逐一詢問可能有興趣的人。對方不會知道是你提的。");
@@ -315,6 +326,18 @@ export function reduce(state: DemoState, action: Action): DemoState {
 			return say({ ...state, poke: { ...state.poke, stage: "invited" } }, SPEAKER, LINES.speakerInvite);
 		}
 		case "shareProposal": {
+			if (state.poke?.kind === "B") {
+				// After the poll the sender alone decides, knowing only that someone was interested.
+				if (state.poke.stage !== "closed" || state.poke.outcome !== "interest" || state.poke.senderDecision || action.personId !== SENDER) {
+					return state;
+				}
+				let next: DemoState = { ...state, poke: { ...state.poke, senderDecision: action.choice } };
+				if (action.choice === "share") {
+					next = publish(next, PROPOSAL_IDS.museum, { surfacedAs: "owner" });
+					return say(next, SENDER, LINES.senderShare);
+				}
+				return notify(next, SENDER, "private", "已先留在你的筆記裡。下次小結時 AI 會再問一次。");
+			}
 			if (state.poke?.kind !== "A" || state.poke.stage !== "invited" || state.poke.shareDecisions[action.personId]) {
 				return state;
 			}
@@ -344,14 +367,20 @@ export function reduce(state: DemoState, action: Action): DemoState {
 			if (state.poke?.kind !== "B" || state.poke.stage !== "collecting") {
 				return state;
 			}
-			let next: DemoState = { ...state, poke: { ...state.poke, stage: "closed" } };
+			// Only a qualitative outcome leaves the poll. Nobody, the sender included, learns how
+			// many people answered or what each of them chose, and the speaker learns nothing.
 			const votes = Object.values(state.poke.votes);
-			if (votes.length === 0) {
-				return notify(next, SENDER, "private", "收票時間內沒有人回應。你的提案還在筆記裡，下次小結會再確認一次。");
+			const outcome: PollOutcome = votes.includes("curious") ? "interest" : votes.length > 0 ? "no-interest" : "no-response";
+			const next: DemoState = { ...state, poke: { ...state.poke, stage: "closed", outcome } };
+			if (outcome === "interest") {
+				return next;
 			}
-			next = publish(next, PROPOSAL_IDS.museum, { surfacedAs: "anonymous" });
-			next = notify(next, "all", "group", "有一個匿名提案剛收到反應，已放進提案面板。");
-			return next;
+			return notify(
+				next,
+				SENDER,
+				"private",
+				outcome === "no-interest" ? "這次沒有人表示想聽，想法先留在你的筆記。下次小結會再確認一次。" : "這次沒有收到回應，想法先留在你的筆記。下次小結會再確認一次。"
+			);
 		}
 		case "askResponse": {
 			if (state.poke?.kind !== "C" || state.poke.stage !== "asking" || state.poke.order[state.poke.index] !== action.personId) {
@@ -414,7 +443,7 @@ function isPokeSettled(poke: Poke): boolean {
 		case "A":
 			return poke.stage === "declined" || poke.stage === "done";
 		case "B":
-			return poke.stage === "closed";
+			return poke.stage === "closed" && (poke.outcome !== "interest" || !!poke.senderDecision);
 		case "C":
 			return poke.stage === "voiced" || poke.stage === "exhausted";
 	}
@@ -502,7 +531,7 @@ export function nextBeat(state: DemoState, viewer: PersonId | null = null): Beat
 			}
 		}
 		if (poke.kind === "B") {
-			const pending = poke.recipients.filter(personId => !poke.votes[personId] && personId !== viewer);
+			const pending = poke.stage === "collecting" ? poke.recipients.filter(personId => !poke.votes[personId] && personId !== viewer) : [];
 			const personId = pending[0];
 			if (personId) {
 				return {
@@ -513,6 +542,16 @@ export function nextBeat(state: DemoState, viewer: PersonId | null = null): Beat
 					delayMs: POLL_VOTE_MS,
 					interactive: false,
 					timed: true
+				};
+			}
+			if (poke.stage === "closed") {
+				return {
+					id: "b-share",
+					actor: SENDER,
+					label: "得知「有人有興趣」，決定要不要現在說出來",
+					action: { type: "shareProposal", personId: SENDER, choice: "share" },
+					delayMs: DECISION_MS + 600,
+					interactive: true
 				};
 			}
 			const scripted = poke.recipients.filter(recipient => recipient !== viewer).length;
@@ -637,12 +676,4 @@ export function visibleProposals(state: DemoState, viewer: PersonId, nameOf: (pe
 
 export function noticesFor(state: DemoState, viewer: PersonId): Notice[] {
 	return state.notices.filter(notice => notice.to === "all" || notice.to === viewer);
-}
-
-export function pollTally(poke: Extract<Poke, { kind: "B" }>): Record<PollVote, number> {
-	const tally: Record<PollVote, number> = { curious: 0, "other-idea": 0, "keep-current": 0 };
-	for (const vote of Object.values(poke.votes)) {
-		tally[vote] += 1;
-	}
-	return tally;
 }

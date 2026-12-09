@@ -19,8 +19,6 @@ export interface PanelProposal {
 	attribution: string;
 	isPrivate: boolean;
 	reasons: PanelReason[];
-	/** Aggregated quick-poll reactions, when there are any. */
-	reactions?: { label: string; count: number }[];
 }
 
 export type NoteTarget = { kind: "new" } | { kind: "support" | "oppose"; proposalId: string };
@@ -81,11 +79,6 @@ export function ProposalsPanel({ proposals, onAddReason }: ProposalsPanelProps) 
 						<ReasonList reasons={proposal.reasons} stance="support" />
 						<ReasonList reasons={proposal.reasons} stance="oppose" />
 					</div>
-					{proposal.reactions && (
-						<p className="mt-2 rounded-md bg-[#fef7e0] px-2.5 py-1.5 text-[11px] leading-4 text-[#5f4500]">
-							即時反應：{proposal.reactions.map(reaction => `${reaction.label} ${reaction.count}`).join(" · ")}
-						</p>
-					)}
 					{!proposal.isPrivate && (
 						<div className="-ml-2 mt-1.5 flex flex-wrap">
 							<TextAction onClick={() => onAddReason({ kind: "support", proposalId: proposal.id })}>同意，補充理由</TextAction>

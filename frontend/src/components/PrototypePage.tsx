@@ -30,7 +30,6 @@ import {
 	fastForward,
 	nextBeat,
 	noticesFor,
-	pollTally,
 	reduce,
 	STAGES,
 	visibleProposals,
@@ -40,7 +39,7 @@ import {
 	type StageId
 } from "../prototype/engine";
 import { MEETING_TITLE, PEOPLE, PERSON_ORDER, POLL_VOTE_LABEL, PROPOSAL_IDS, SENDER, SENDER_NOTE, type Condition, type PersonId, type PollVote } from "../prototype/scenario";
-import { AskCard, AskProgressCard, CheckInCard, NoticeToast, PollResultCard, PollStatusCard, QuickPollCard, SharePromptCard, SimilarCueCard, SpeakerPokeCard } from "./meet/MeetCards";
+import { AskCard, AskProgressCard, CheckInCard, NoticeToast, PollOutcomeCard, PollStatusCard, QuickPollCard, SharePromptCard, SimilarCueCard, SpeakerPokeCard } from "./meet/MeetCards";
 import { PanelPlaceholder, PeoplePanel, PrivateNotePanel, ProposalsPanel, type NoteTarget, type PanelProposal } from "./meet/MeetPanels";
 import { MeetShell, type MeetControl, type MeetSideButton } from "./meet/MeetShell";
 import { SimulatedStage } from "./meet/SimulatedStage";
@@ -50,7 +49,7 @@ import { SimulatedStage } from "./meet/SimulatedStage";
 
 const CONDITIONS: { id: Condition; name: string; hint: string }[] = [
 	{ id: "A", name: "只提醒發言者", hint: "AI 會匿名提醒目前的發言者「有人有不同想法」，請對方邀請其他提案。" },
-	{ id: "B", name: "群發即時反應", hint: "AI 會把你的提案匿名發給還沒發言的人，在短時間內收回反應。" },
+	{ id: "B", name: "群發即時反應", hint: "AI 會把你的提案匿名發給還沒發言的人，短時間內收回反應，只告訴你有沒有人有興趣。" },
 	{ id: "C", name: "逐一詢問", hint: "AI 會私下逐一詢問最可能有興趣的人，看誰願意現在提出。" }
 ];
 
@@ -150,7 +149,6 @@ export function PrototypePage() {
 	const [noteTarget, setNoteTarget] = useState<NoteTarget>({ kind: "new" });
 	const [isMuted, setIsMuted] = useState(true);
 	const [isCameraOff, setIsCameraOff] = useState(false);
-	const [dismissed, setDismissed] = useState<string[]>([]);
 	const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
 	const now = useNow(200);
 
@@ -177,7 +175,6 @@ export function PrototypePage() {
 	const restart = (condition: Condition = demo.condition, stage: StageId = "intro") => {
 		const fresh = createInitialState(condition, { pollWindowSec: demo.pollWindowSec, checkInIntervalSec: demo.checkInIntervalSec });
 		dispatchPage({ kind: "replace", demo: fastForward(fresh, stage), at: timestamp() });
-		setDismissed([]);
 		writeParams({ condition, stage });
 	};
 
@@ -222,8 +219,6 @@ export function PrototypePage() {
 	const museum = demo.proposals.find(proposal => proposal.id === PROPOSAL_IDS.museum);
 	const museumReason = demo.reasons.find(reason => reason.proposalId === PROPOSAL_IDS.museum)?.text;
 	const poke = demo.poke;
-	const closedPoll = poke?.kind === "B" && poke.stage === "closed" && Object.keys(poke.votes).length > 0 ? poke : null;
-	const pollRows = closedPoll ? POLL_VOTES.map(vote => ({ label: POLL_VOTE_LABEL[vote], count: pollTally(closedPoll)[vote] })) : [];
 
 	const panelProposals: PanelProposal[] = proposals.map(proposal => ({
 		id: proposal.id,
@@ -236,8 +231,7 @@ export function PrototypePage() {
 			text: reason.text,
 			author: reason.visibility === "private" ? "只有你看得到" : reason.isMine ? "你" : proposal.surfacedAs === "owner" || reason.authorId !== proposal.ownerId ? nameOf(reason.authorId) : "匿名",
 			isPrivate: reason.visibility === "private"
-		})),
-		reactions: closedPoll && proposal.id === PROPOSAL_IDS.museum ? pollRows : undefined
+		}))
 	}));
 
 	const myNotes = demo.notes.filter(note => note.personId === viewer);
@@ -324,15 +318,13 @@ export function PrototypePage() {
 			if (poke.stage === "collecting" && viewer === SENDER) {
 				cards.push(<PollStatusCard key="b-status" remainingMs={pollRemainingMs} totalMs={pollTotalMs} />);
 			}
-			if (closedPoll && !dismissed.includes("b-result")) {
+			if (poke.stage === "closed" && poke.outcome === "interest" && !poke.senderDecision && viewer === SENDER) {
 				cards.push(
-					<PollResultCard
-						key="b-result"
+					<PollOutcomeCard
+						key="b-outcome"
 						proposalTitle={museum.title}
-						rows={pollRows}
-						noResponse={closedPoll.recipients.length - Object.keys(closedPoll.votes).length}
-						isOwner={viewer === SENDER}
-						onClose={() => setDismissed(items => [...items, "b-result"])}
+						onShare={() => act({ type: "shareProposal", personId: viewer, choice: "share" })}
+						onWait={() => act({ type: "shareProposal", personId: viewer, choice: "wait" })}
 					/>
 				);
 			}
@@ -516,7 +508,6 @@ export function PrototypePage() {
 											testId={`condition-${candidate.id}`}
 											onClick={() => {
 												act({ type: "setCondition", condition: candidate.id });
-												setDismissed([]);
 												writeParams({ condition: candidate.id });
 											}}
 										>

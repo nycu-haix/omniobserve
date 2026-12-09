@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createInitialState, currentStage, fastForward, nextBeat, noticesFor, pollTally, reduce, visibleProposals, type DemoState } from "../src/prototype/engine.ts";
+import { createInitialState, currentStage, fastForward, nextBeat, noticesFor, reduce, visibleProposals, type DemoState } from "../src/prototype/engine.ts";
 import { PEOPLE, PERSON_ORDER, PROPOSAL_IDS, type Condition, type PersonId } from "../src/prototype/scenario.ts";
 
 const nameOf = (personId: PersonId) => PEOPLE[personId].name;
@@ -95,15 +95,60 @@ test("condition B polls only the people who are neither sender nor speaker", () 
 	assert.equal(nextBeat(oneVote, "yijun")?.id, "b-close");
 
 	const closed = reduce(oneVote, { type: "closePoll" });
-	assert.ok(closed.poke?.kind === "B");
-	assert.deepEqual(pollTally(closed.poke), { curious: 0, "other-idea": 1, "keep-current": 0 });
-	const museum = visibleProposals(closed, "bohan", nameOf).find(proposal => proposal.id === PROPOSAL_IDS.museum);
-	assert.equal(museum?.attribution, "匿名提案");
+	assert.equal(closed.poke?.kind === "B" && closed.poke.outcome, "no-interest");
 });
 
-test("condition B keeps the proposal private when nobody answers in the window", () => {
-	const closed = reduce(atPoke("B"), { type: "closePoll" });
-	assert.ok(!visibleProposals(closed, "bohan", nameOf).some(proposal => proposal.id === PROPOSAL_IDS.museum));
+test("condition B tells the sender a quality, never a number, and tells nobody else anything", () => {
+	let state = atPoke("B");
+	const noticesBefore = PERSON_ORDER.map(personId => noticesFor(state, personId).length);
+	state = reduce(state, { type: "pollVote", personId: "yijun", vote: "curious" });
+	state = reduce(state, { type: "pollVote", personId: "ziqing", vote: "other-idea" });
+	state = reduce(state, { type: "closePoll" });
+	assert.equal(state.poke?.kind === "B" && state.poke.outcome, "interest");
+
+	// The poll alone publishes nothing and notifies nobody: the speaker cannot tell it happened.
+	assert.deepEqual(
+		PERSON_ORDER.map(personId => noticesFor(state, personId).length),
+		noticesBefore
+	);
+	for (const personId of ["bohan", "yijun", "ziqing"] as const) {
+		assert.ok(!visibleProposals(state, personId, nameOf).some(proposal => proposal.id === PROPOSAL_IDS.museum), personId);
+	}
+
+	// Only the sender may act on the outcome.
+	assert.equal(reduce(state, { type: "shareProposal", personId: "ziqing", choice: "share" }), state);
+	assert.equal(nextBeat(state)?.id, "b-share");
+	const shared = reduce(state, { type: "shareProposal", personId: "yuxiang", choice: "share" });
+	assert.equal(visibleProposals(shared, "bohan", nameOf).find(proposal => proposal.id === PROPOSAL_IDS.museum)?.attribution, "宇翔 提出");
+	assert.equal(nextBeat(shared)?.id, "checkin-open");
+
+	const kept = reduce(state, { type: "shareProposal", personId: "yuxiang", choice: "wait" });
+	assert.ok(!visibleProposals(kept, "bohan", nameOf).some(proposal => proposal.id === PROPOSAL_IDS.museum));
+	assert.equal(nextBeat(kept)?.id, "checkin-open");
+});
+
+test("condition B outcome wording carries no counts in any case", () => {
+	const cases: [("curious" | "other-idea" | "keep-current")[], RegExp | null][] = [
+		[[], /沒有收到回應/],
+		[["keep-current", "other-idea"], /沒有人表示想聽/],
+		[["curious", "curious"], null]
+	];
+	for (const [votes, expected] of cases) {
+		let state = atPoke("B");
+		const before = noticesFor(state, "yuxiang").length;
+		votes.forEach((vote, index) => {
+			state = reduce(state, { type: "pollVote", personId: (["yijun", "ziqing"] as const)[index], vote });
+		});
+		state = reduce(state, { type: "closePoll" });
+		const added = noticesFor(state, "yuxiang").slice(before);
+		assert.equal(added.length, expected ? 1 : 0);
+		for (const notice of added) {
+			assert.match(notice.text, expected as RegExp);
+			assert.doesNotMatch(notice.text, /\d|比例|票/);
+		}
+		assert.ok(!visibleProposals(state, "bohan", nameOf).some(proposal => proposal.id === PROPOSAL_IDS.museum));
+		assert.equal(noticesFor(state, "bohan").length, 0);
+	}
 });
 
 test("condition B poll window length follows the setting", () => {
