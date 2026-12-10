@@ -92,15 +92,20 @@
 /* /prototype meeting shell */
 .meet-root {
 	font-family: Roboto, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+	/* Material motion: standard, emphasized-decelerate (enter) and emphasized-accelerate (exit). */
+	--meet-standard: cubic-bezier(0.2, 0, 0, 1);
+	--meet-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+	--meet-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
 }
 
+/* Speaking indicator: three bars. Driven by --level (0..1) when real audio is playing. */
 @keyframes meet-voice {
 	0%,
 	100% {
 		height: 4px;
 	}
 	50% {
-		height: 12px;
+		height: 13px;
 	}
 }
 
@@ -113,28 +118,234 @@
 	animation: meet-voice 0.9s ease-in-out infinite;
 }
 
-@keyframes meet-card-in {
+.meet-voice-bar[data-live] {
+	animation: none;
+	height: calc(4px + var(--level, 0) * var(--gain, 10) * 1px);
+	transition: height 80ms linear;
+}
+
+/* Corner notification cards: slide in from the right edge, leave the same way, and make
+   room in the stack by growing/shrinking instead of jumping. */
+@keyframes meet-toast-in {
 	from {
 		opacity: 0;
-		transform: translateX(24px);
+		transform: translateX(40px);
+		max-height: 0;
+		margin-top: 0;
 	}
 	to {
 		opacity: 1;
 		transform: none;
+		max-height: 420px;
+		margin-top: 8px;
 	}
 }
 
-.meet-card-in {
-	animation: meet-card-in 0.25s cubic-bezier(0.2, 0, 0, 1) both;
+@keyframes meet-toast-out {
+	from {
+		opacity: 1;
+		transform: none;
+		max-height: 420px;
+		margin-top: 8px;
+	}
+	to {
+		opacity: 0;
+		transform: translateX(40px);
+		max-height: 0;
+		margin-top: 0;
+	}
+}
+
+.meet-toast {
+	margin-top: 8px;
+	animation: meet-toast-in 300ms var(--meet-enter) both;
+}
+
+.meet-toast[data-leaving] {
+	pointer-events: none;
+	animation: meet-toast-out 220ms var(--meet-exit) both;
+}
+
+@keyframes meet-snack-in {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+@keyframes meet-snack-out {
+	to {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+.meet-snack {
+	animation: meet-snack-in 200ms var(--meet-enter) both;
+}
+
+.meet-snack[data-leaving] {
+	animation: meet-snack-out 150ms var(--meet-exit) both;
+}
+
+/* Side panel: the slot grows, so the tile grid reflows with it frame by frame. */
+.meet-panel-slot {
+	width: 0;
+	transition: width 250ms var(--meet-exit);
+}
+
+.meet-panel-slot[data-open] {
+	width: 376px;
+	transition: width 350ms var(--meet-enter);
+}
+
+@keyframes meet-fade-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+.meet-fade-in {
+	animation: meet-fade-in 200ms var(--meet-standard) both;
+}
+
+/* Controls */
+@keyframes meet-icon-swap {
+	from {
+		opacity: 0;
+		transform: scale(0.6) rotate(-20deg);
+	}
+}
+
+.meet-icon-swap {
+	animation: meet-icon-swap 180ms var(--meet-standard) both;
+}
+
+.meet-press {
+	transition:
+		background-color 200ms var(--meet-standard),
+		color 200ms var(--meet-standard),
+		transform 100ms var(--meet-standard);
+}
+
+.meet-press:active {
+	transform: scale(0.94);
+}
+
+@keyframes meet-badge-pop {
+	0% {
+		transform: scale(0);
+	}
+	70% {
+		transform: scale(1.25);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
+
+.meet-badge-pop {
+	animation: meet-badge-pop 300ms var(--meet-standard) both;
+}
+
+@keyframes meet-footer-in {
+	from {
+		opacity: 0;
+		transform: translateY(100%);
+	}
+}
+
+.meet-footer-in {
+	animation: meet-footer-in 450ms var(--meet-enter) 120ms both;
+}
+
+@keyframes meet-pop-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.96);
+	}
+}
+
+.meet-pop-in {
+	animation: meet-pop-in 200ms var(--meet-enter) both;
+}
+
+/* Captions: the new line rises in, the previous one moves up and dims. */
+@keyframes meet-caption-in {
+	from {
+		opacity: 0;
+		transform: translateY(14px);
+	}
+}
+
+@keyframes meet-caption-up {
+	from {
+		opacity: 1;
+		transform: translateY(26px);
+	}
+}
+
+.meet-caption-new {
+	animation: meet-caption-in 250ms var(--meet-enter) both;
+}
+
+.meet-caption-old {
+	opacity: 0.45;
+	animation: meet-caption-up 250ms var(--meet-enter) both;
+}
+
+/* Emoji reactions drift up the left edge of the stage and fade. */
+@keyframes meet-reaction {
+	0% {
+		opacity: 0;
+		transform: translate(0, 0) scale(0.5);
+	}
+	12% {
+		opacity: 1;
+		transform: translate(0, -24px) scale(1);
+	}
+	55% {
+		opacity: 1;
+		transform: translate(var(--drift, 10px), -150px) scale(1);
+	}
+	100% {
+		opacity: 0;
+		transform: translate(0, -280px) scale(1);
+	}
+}
+
+.meet-reaction {
+	animation: meet-reaction 2600ms linear both;
+}
+
+/* Join: the lobby preview morphs into the participant's own tile. */
+::view-transition-group(meet-self) {
+	animation-duration: 500ms;
+	animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 300ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.meet-voice-bar,
-	.meet-card-in {
-		animation: none;
+	.meet-root *,
+	.meet-root *::before,
+	.meet-root *::after {
+		animation-duration: 0.01ms !important;
+		animation-delay: 0s !important;
+		transition-duration: 0.01ms !important;
 	}
 
 	.meet-voice-bar {
 		height: 8px;
+	}
+
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
 	}
 }

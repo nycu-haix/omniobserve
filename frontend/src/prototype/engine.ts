@@ -38,6 +38,8 @@ export interface PrivateNote {
 	text: string;
 	/** Short description of how the note was filed, e.g. 新提案「去美術館看新展」. */
 	filedAs: string;
+	/** `kept` = someone else's idea the AI asked about and this person parked for later. */
+	origin?: "own" | "kept";
 }
 
 export interface SimilarCue {
@@ -393,12 +395,23 @@ export function reduce(state: DemoState, action: Action): DemoState {
 				next = say(next, action.personId, action.supports ? LINES.voicedWithSupport : LINES.voicedOnBehalf);
 				return notify(next, SENDER, "private", action.supports ? "有人支持你的點子，而且正在幫你說出來。" : "有人願意幫你把點子說出來（對方沒有表示自己支持與否）。");
 			}
+			// "Keep it in the note" is literal: the idea is filed in this person's own private notes.
+			const [noteId, noteSeq] = nextId(state, "note");
+			const museumTitle = findProposal(state, PROPOSAL_IDS.museum)?.title ?? "";
+			const keptNote: PrivateNote = {
+				id: noteId,
+				personId: action.personId,
+				text: `AI 問過你的想法：「${museumTitle}」`,
+				filedAs: `先留在筆記 · 你${action.supports ? "支持這個點子" : "不一定支持"}`,
+				origin: "kept"
+			};
+			const kept = { seq: noteSeq, notes: [...state.notes, keptNote] };
 			const index = state.poke.index + 1;
 			if (index >= state.poke.order.length) {
-				const next: DemoState = { ...state, poke: { ...state.poke, responses, index, stage: "exhausted" } };
+				const next: DemoState = { ...state, ...kept, poke: { ...state.poke, responses, index, stage: "exhausted" } };
 				return notify(next, SENDER, "private", "目前沒有人選擇現在提出。你的想法還在筆記裡，下次小結會再確認一次。");
 			}
-			return { ...state, poke: { ...state.poke, responses, index } };
+			return { ...state, ...kept, poke: { ...state.poke, responses, index } };
 		}
 		case "openCheckIn": {
 			if (state.checkIn?.stage === "open") {
@@ -676,4 +689,130 @@ export function visibleProposals(state: DemoState, viewer: PersonId, nameOf: (pe
 
 export function noticesFor(state: DemoState, viewer: PersonId): Notice[] {
 	return state.notices.filter(notice => notice.to === "all" || notice.to === viewer);
+}
+
+export type PromptState = "pending" | "live" | "done" | "expired";
+
+interface PromptBase {
+	id: string;
+	/** pending = waiting for this person; live = in progress, nothing to answer; done / expired = history. */
+	state: PromptState;
+	title: string;
+	/** What happened, for the history row. */
+	resolution?: string;
+}
+
+export type PromptEntry = PromptBase &
+	(
+		| { kind: "similar-cue"; canPoke: boolean }
+		| { kind: "speaker-poke" }
+		| { kind: "share-prompt"; proposalTitle: string }
+		| { kind: "quick-poll"; vote?: PollVote }
+		| { kind: "poll-status" }
+		| { kind: "poll-outcome" }
+		| { kind: "ask"; position: number }
+		| { kind: "ask-progress"; position: number; total: number }
+		| { kind: "check-in"; round: number; summary: string; response?: "agree" | "other" }
+	);
+
+/**
+ * Every AI prompt `viewer` has received so far, oldest first. Corner cards and the
+ * prompt history are both drawn from this list, so a card that was closed or timed out
+ * can always be found again.
+ */
+export function promptsFor(state: DemoState, viewer: PersonId): PromptEntry[] {
+	const entries: PromptEntry[] = [];
+	const cue = state.cues.find(candidate => candidate.to === viewer);
+	if (cue) {
+		const resolution = { pending: undefined, poke: "你請 AI 幫忙試探", keep: "先留在筆記", dismissed: "已讀" }[cue.status];
+		entries.push({ id: cue.id, kind: "similar-cue", canPoke: cue.canPoke, state: cue.status === "pending" ? "pending" : "done", title: "有人和你一樣，還沒認同目前的方向", resolution });
+	}
+
+	const poke = state.poke;
+	if (poke?.kind === "A") {
+		if (viewer === SPEAKER) {
+			const isPending = poke.stage === "speaker-notified";
+			entries.push({
+				id: "a-speaker",
+				kind: "speaker-poke",
+				state: isPending ? "pending" : "done",
+				title: "有人有不同的想法",
+				resolution: isPending ? undefined : poke.stage === "declined" ? "稍後再說" : "你邀請了其他提案"
+			});
+		}
+		const decision = poke.shareDecisions[viewer];
+		const proposal = state.proposals.find(candidate => candidate.ownerId === viewer && candidate.id !== PROPOSAL_IDS.basketball);
+		if (proposal && (decision || (poke.stage === "invited" && proposal.visibility === "private"))) {
+			entries.push({
+				id: "a-share",
+				kind: "share-prompt",
+				proposalTitle: proposal.title,
+				state: decision ? "done" : "pending",
+				title: "發言者正在邀請其他提案",
+				resolution: decision === "share" ? "你說出來了" : decision === "wait" ? "再等等" : undefined
+			});
+		}
+	}
+	if (poke?.kind === "B") {
+		const museumTitle = findProposal(state, PROPOSAL_IDS.museum)?.title ?? "";
+		if (poke.recipients.includes(viewer)) {
+			const vote = poke.votes[viewer];
+			const isOpen = poke.stage === "collecting";
+			entries.push({
+				id: "b-poll",
+				kind: "quick-poll",
+				vote,
+				state: isOpen ? (vote ? "live" : "pending") : vote ? "done" : "expired",
+				title: `有人提出：${museumTitle}`,
+				resolution: vote ? "已收到你的回應" : isOpen ? undefined : "時間到，沒有回應"
+			});
+		}
+		if (viewer === SENDER) {
+			if (poke.stage === "collecting") {
+				entries.push({ id: "b-status", kind: "poll-status", state: "live", title: "正在收集大家對你提案的反應" });
+			} else if (poke.outcome === "interest") {
+				entries.push({
+					id: "b-outcome",
+					kind: "poll-outcome",
+					state: poke.senderDecision ? "done" : "pending",
+					title: "有人對這個想法有興趣",
+					resolution: poke.senderDecision === "share" ? "你說出來了" : poke.senderDecision === "wait" ? "先留在筆記" : undefined
+				});
+			}
+		}
+	}
+	if (poke?.kind === "C") {
+		const position = poke.order.indexOf(viewer) + 1;
+		const response = poke.responses[viewer];
+		const isAsking = poke.stage === "asking" && poke.order[poke.index] === viewer;
+		if (position > 0 && (response || isAsking)) {
+			entries.push({
+				id: "c-ask",
+				kind: "ask",
+				position,
+				state: response ? "done" : "pending",
+				title: "AI 私下問你：有個還沒被討論的想法",
+				resolution: response ? `${response.supports ? "支持" : "不一定支持"} · ${response.action === "bring" ? "現在提出" : "先留在筆記"}` : undefined
+			});
+		}
+		if (viewer === SENDER && poke.stage === "asking") {
+			entries.push({ id: "c-progress", kind: "ask-progress", position: poke.index + 1, total: poke.order.length, state: "live", title: `AI 正在私下詢問第 ${poke.index + 1} 位` });
+		}
+	}
+
+	if (state.checkIn) {
+		const response = state.checkIn.responses[viewer];
+		const isOpen = state.checkIn.stage === "open";
+		entries.push({
+			id: `checkin-${state.checkIn.round}`,
+			kind: "check-in",
+			round: state.checkIn.round,
+			summary: state.checkIn.summary,
+			response,
+			state: response ? "done" : isOpen ? "pending" : "expired",
+			title: `定期小結 · 第 ${state.checkIn.round} 次`,
+			resolution: response ? (response === "agree" ? "同意目前方向" : "有其他想法") : isOpen ? undefined : "沒有回覆"
+		});
+	}
+	return entries;
 }

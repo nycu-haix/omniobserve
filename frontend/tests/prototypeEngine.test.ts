@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createInitialState, currentStage, fastForward, nextBeat, noticesFor, reduce, visibleProposals, type DemoState } from "../src/prototype/engine.ts";
+import { createInitialState, currentStage, fastForward, nextBeat, noticesFor, promptsFor, reduce, visibleProposals, type DemoState } from "../src/prototype/engine.ts";
 import { PEOPLE, PERSON_ORDER, PROPOSAL_IDS, type Condition, type PersonId } from "../src/prototype/scenario.ts";
 
 const nameOf = (personId: PersonId) => PEOPLE[personId].name;
@@ -238,4 +238,50 @@ test("switching condition after the poke started replays to the start of the new
 	const early = reduce(createInitialState("A"), { type: "setCondition", condition: "B" });
 	assert.equal(early.condition, "B");
 	assert.equal(early.transcript.length, 0);
+});
+
+test("keep-it-in-the-note files the idea in the asked person's own notes only", () => {
+	const kept = reduce(atPoke("C"), { type: "askResponse", personId: "ziqing", supports: true, action: "keep" });
+	const note = kept.notes.find(candidate => candidate.personId === "ziqing" && candidate.origin === "kept");
+	assert.match(note?.text ?? "", /去美術館看新展/);
+	assert.match(note?.filedAs ?? "", /支持這個點子/);
+	assert.doesNotMatch(`${note?.text}${note?.filedAs}`, /宇翔/);
+	assert.equal(kept.notes.filter(candidate => candidate.origin === "kept").length, 1);
+});
+
+test("prompt history keeps every prompt a person received, with what they did", () => {
+	const states = (viewer: PersonId, state: DemoState) => promptsFor(state, viewer).map(entry => `${entry.kind}:${entry.state}`);
+
+	const cue = fastForward(createInitialState("C"), "similar-cue");
+	assert.deepEqual(states("yuxiang", cue), ["similar-cue:pending"]);
+	assert.deepEqual(states("ziqing", cue), ["similar-cue:pending"]);
+	assert.deepEqual(states("bohan", cue), []);
+
+	const asking = atPoke("C");
+	assert.deepEqual(states("yuxiang", asking), ["similar-cue:done", "ask-progress:live"]);
+	assert.deepEqual(states("ziqing", asking), ["similar-cue:pending", "ask:pending"]);
+	assert.deepEqual(states("yijun", asking), []);
+	const kept = reduce(asking, { type: "askResponse", personId: "ziqing", supports: false, action: "keep" });
+	assert.equal(promptsFor(kept, "ziqing").find(entry => entry.kind === "ask")?.resolution, "不一定支持 · 先留在筆記");
+	assert.deepEqual(states("yijun", kept), ["ask:pending"]);
+
+	let poll = atPoke("B");
+	assert.deepEqual(states("yijun", poll), ["quick-poll:pending"]);
+	poll = reduce(poll, { type: "pollVote", personId: "yijun", vote: "curious" });
+	assert.deepEqual(states("yijun", poll), ["quick-poll:live"]);
+	poll = reduce(poll, { type: "closePoll" });
+	assert.deepEqual(states("yijun", poll), ["quick-poll:done"]);
+	assert.deepEqual(states("ziqing", poll).at(-1), "quick-poll:expired");
+	assert.deepEqual(states("yuxiang", poll), ["similar-cue:done", "poll-outcome:pending"]);
+	assert.deepEqual(states("bohan", poll), []);
+
+	const invited = reduce(atPoke("A"), { type: "speakerInvite", choice: "invite" });
+	assert.deepEqual(states("bohan", invited), ["speaker-poke:done"]);
+	assert.deepEqual(states("yuxiang", invited), ["similar-cue:done", "share-prompt:pending"]);
+	const shared = reduce(invited, { type: "shareProposal", personId: "yuxiang", choice: "share" });
+	assert.equal(promptsFor(shared, "yuxiang").at(-1)?.resolution, "你說出來了");
+
+	const checkIn = fastForward(createInitialState("A"), "check-in");
+	assert.equal(promptsFor(checkIn, "yijun").at(-1)?.kind, "check-in");
+	assert.equal(promptsFor(checkIn, "yijun").at(-1)?.state, "pending");
 });

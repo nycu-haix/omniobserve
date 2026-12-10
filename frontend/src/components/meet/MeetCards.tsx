@@ -1,5 +1,5 @@
 import { Check, Lightbulb, Lock, Megaphone, MessageCircleQuestion, Sparkles, Timer, Users, X, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
 // Small notification cards the AI slides in from the corner for one participant at a time.
@@ -7,6 +7,21 @@ import { cn } from "../../lib/utils";
 // them and what the buttons do.
 
 type Tone = "similar" | "poke" | "summary";
+
+/**
+ * Where a card is drawn: as a floating corner notification, or inline in the prompt
+ * history of the side panel. Only corner cards can be closed; closing never answers.
+ */
+interface CardSurfaceValue {
+	variant: "toast" | "log";
+	onClose?: () => void;
+}
+
+const CardSurfaceContext = createContext<CardSurfaceValue>({ variant: "toast" });
+
+export function CardSurface({ variant, onClose, children }: CardSurfaceValue & { children: ReactNode }) {
+	return <CardSurfaceContext.Provider value={{ variant, onClose }}>{children}</CardSurfaceContext.Provider>;
+}
 
 const toneColor: Record<Tone, string> = {
 	similar: "text-[#8430ce]",
@@ -21,15 +36,19 @@ interface CardFrameProps {
 	title: string;
 	children?: ReactNode;
 	actions?: ReactNode;
-	onClose?: () => void;
 	testId?: string;
 	/** Who else receives this card. Defaults to nobody. */
 	audience?: string;
 }
 
-function CardFrame({ tone, icon: Icon, eyebrow, title, children, actions, onClose, testId, audience }: CardFrameProps) {
+function CardFrame({ tone, icon: Icon, eyebrow, title, children, actions, testId, audience }: CardFrameProps) {
+	const { variant, onClose } = useContext(CardSurfaceContext);
 	return (
-		<section className="meet-card-in w-[360px] max-w-full rounded-xl bg-white p-4 text-[#1f1f1f] shadow-[0_4px_20px_rgba(0,0,0,0.45)]" data-testid={testId}>
+		<section
+			className={cn("max-w-full rounded-xl bg-white p-4 text-[#1f1f1f]", variant === "toast" ? "w-[360px] shadow-[0_4px_20px_rgba(0,0,0,0.45)]" : "w-full border border-[#c4c7c5]")}
+			data-testid={testId}
+			data-surface={variant}
+		>
 			<div className="flex items-center gap-1.5 text-[11px] leading-4 text-[#5f6368]">
 				<Icon className={cn("h-3.5 w-3.5", toneColor[tone])} />
 				<span className={cn("font-medium", toneColor[tone])}>{eyebrow}</span>
@@ -37,7 +56,14 @@ function CardFrame({ tone, icon: Icon, eyebrow, title, children, actions, onClos
 				{!audience && <Lock className="h-3 w-3" />}
 				<span>{audience ?? "只有你看得到"}</span>
 				{onClose && (
-					<button type="button" className="-my-1 -mr-1 ml-auto grid h-6 w-6 place-items-center rounded-full text-[#5f6368] hover:bg-black/[0.06]" aria-label="關閉" onClick={onClose}>
+					<button
+						type="button"
+						className="-my-1 -mr-1 ml-auto grid h-6 w-6 place-items-center rounded-full text-[#5f6368] hover:bg-black/[0.06]"
+						aria-label="收起（之後可以在 AI 提示紀錄找到）"
+						title="收起（之後可以在 AI 提示紀錄找到）"
+						data-testid="card-close"
+						onClick={onClose}
+					>
 						<X className="h-3.5 w-3.5" />
 					</button>
 				)}
@@ -116,7 +142,6 @@ export function SimilarCueCard({ pokeHint, onPoke, onKeep, onDismiss }: SimilarC
 			icon={Lightbulb}
 			eyebrow="Similar cue"
 			title="有人和你一樣，還沒認同目前的方向"
-			onClose={onDismiss}
 			testId="similar-cue"
 			actions={
 				onPoke ? (
@@ -383,7 +408,7 @@ export function CheckInCard({ round, summary, response, onRespond }: CheckInCard
 	);
 }
 
-// --- Notices -------------------------------------------------------------------------
+// --- Notices and history ------------------------------------------------------------
 
 export function NoticeToast({ text, isPrivate }: { text: string; isPrivate: boolean }) {
 	return (
@@ -394,5 +419,18 @@ export function NoticeToast({ text, isPrivate }: { text: string; isPrivate: bool
 				{isPrivate ? "只有你看得到" : "所有人都看得到"}
 			</p>
 		</div>
+	);
+}
+
+/** One line of prompt history: what the AI showed, and what happened to it. */
+export function PromptHistoryRow({ title, resolution, tone }: { title: string; resolution?: string; tone: "answered" | "missed" | "note" }) {
+	return (
+		<li className="flex items-start gap-2.5 py-2" data-testid="prompt-row" data-tone={tone}>
+			<span className={cn("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", tone === "answered" ? "bg-[#146c2e]" : tone === "missed" ? "bg-[#b06000]" : "bg-[#c4c7c5]")} aria-hidden="true" />
+			<div className="min-w-0">
+				<p className="text-[13px] leading-5 text-[#1f1f1f]">{title}</p>
+				{resolution && <p className={cn("text-[11px] leading-4", tone === "missed" ? "text-[#b06000]" : "text-[#5f6368]")}>{resolution}</p>}
+			</div>
+		</li>
 	);
 }

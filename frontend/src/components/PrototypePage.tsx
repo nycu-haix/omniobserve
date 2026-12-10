@@ -20,9 +20,12 @@ import {
 	Users,
 	Video,
 	VideoOff,
+	Volume2,
+	VolumeX,
 	X
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { cn } from "../lib/utils";
 import {
 	createInitialState,
@@ -30,22 +33,43 @@ import {
 	fastForward,
 	nextBeat,
 	noticesFor,
+	promptsFor,
 	reduce,
 	STAGES,
 	visibleProposals,
 	type Action,
 	type DemoState,
 	type NoteRelation,
+	type PromptEntry,
 	type StageId
 } from "../prototype/engine";
 import { MEETING_TITLE, PEOPLE, PERSON_ORDER, POLL_VOTE_LABEL, PROPOSAL_IDS, SENDER, SENDER_NOTE, type Condition, type PersonId, type PollVote } from "../prototype/scenario";
-import { AskCard, AskProgressCard, CheckInCard, NoticeToast, PollOutcomeCard, PollStatusCard, QuickPollCard, SharePromptCard, SimilarCueCard, SpeakerPokeCard } from "./meet/MeetCards";
-import { PanelPlaceholder, PeoplePanel, PrivateNotePanel, ProposalsPanel, type NoteTarget, type PanelProposal } from "./meet/MeetPanels";
+import { lineAudio, preloadLineAudio, unlockLineAudio, useLineAudio, type SpokenLine } from "../prototype/useLineAudio";
+import {
+	AskCard,
+	AskProgressCard,
+	CardSurface,
+	CheckInCard,
+	NoticeToast,
+	PollOutcomeCard,
+	PollStatusCard,
+	PromptHistoryRow,
+	QuickPollCard,
+	SharePromptCard,
+	SimilarCueCard,
+	SpeakerPokeCard
+} from "./meet/MeetCards";
+import { MeetLeft, MeetLobby } from "./meet/MeetLobby";
+import { PanelBody, PanelPlaceholder, PanelTabs, PeoplePanel, PrivateNotePanel, PromptLogPanel, ProposalsPanel, type NoteTarget, type PanelProposal } from "./meet/MeetPanels";
 import { MeetShell, type MeetControl, type MeetSideButton } from "./meet/MeetShell";
-import { SimulatedStage } from "./meet/SimulatedStage";
+import { usePresence, withViewTransition } from "./meet/motion";
+import { SimulatedStage, type FloatingReaction } from "./meet/SimulatedStage";
 
-// Scripted walkthrough of the cue / poke / check-in interactions. One browser plays all
-// four participants: pick whose screen you are looking at, and the others follow the script.
+// Scripted walkthrough of the cue / poke / check-in interactions, from the pre-join lobby
+// to leaving. One browser plays all four participants: pick whose screen you are looking
+// at, and the others follow the script.
+
+const PRODUCT_NAME = "OmniObserve";
 
 const CONDITIONS: { id: Condition; name: string; hint: string }[] = [
 	{ id: "A", name: "只提醒發言者", hint: "AI 會匿名提醒目前的發言者「有人有不同想法」，請對方邀請其他提案。" },
@@ -59,15 +83,27 @@ const CHECK_IN_INTERVALS = [
 	{ seconds: 120, label: "2 分鐘（預設）" }
 ];
 const POLL_VOTES: PollVote[] = ["curious", "other-idea", "keep-current"];
-const PANEL_IDS = ["info", "people", "chat", "proposals", "private"] as const;
-type PanelId = (typeof PANEL_IDS)[number];
-const PANEL_TITLE: Record<PanelId, string> = { info: "會議詳細資料", people: "參與者", chat: "通話中的訊息", proposals: "提案與理由", private: "私下告訴 AI" };
+const REACTIONS = ["💖", "👍", "🎉", "👏", "😂", "😮", "🤔"];
+
+type Phase = "lobby" | "meeting" | "left";
+type PanelId = "info" | "people" | "chat" | "omni";
+type OmniTab = "proposals" | "notes" | "prompts";
+const PANEL_TITLE: Record<PanelId, string> = { info: "會議詳細資料", people: "參與者", chat: "通話中的訊息", omni: PRODUCT_NAME };
+
+/** Cards waiting for an answer tuck themselves into the history after this long (autoplay only). */
+const CARD_LINGER_MS = 30000;
+const NOTICE_LINGER_MS = 8000;
+const MAX_CARDS = 2;
+const DEFAULT_LINE_MS = 2800;
 
 interface PageState {
 	demo: DemoState;
 	/** Wall-clock time of the last thing that happened; scripted delays count from here. */
 	lastActionAt: number;
 	pollOpenedAt: number | null;
+	/** When the newest transcript line started, and the line itself if it was spoken live. */
+	lineAt: number;
+	spoken: SpokenLine | null;
 }
 
 type PageAction = { kind: "demo"; action: Action; at: number } | { kind: "replace"; demo: DemoState; at: number } | { kind: "touch"; at: number };
@@ -85,7 +121,16 @@ function pageReducer(state: PageState, action: PageAction): PageState {
 		return state;
 	}
 	const pollOpenedAt = isPollOpen(demo) ? (isPollOpen(state.demo) && action.kind === "demo" ? state.pollOpenedAt : action.at) : null;
-	return { demo, lastActionAt: action.at, pollOpenedAt };
+	// Jumping to a stage replays the script silently: only lines added one at a time are spoken.
+	const line = demo.transcript.at(-1);
+	const isNewLine = action.kind === "demo" && !!line && demo.transcript.length > state.demo.transcript.length;
+	return {
+		demo,
+		lastActionAt: action.at,
+		pollOpenedAt,
+		lineAt: isNewLine || action.kind === "replace" ? action.at : state.lineAt,
+		spoken: isNewLine ? { key: `${line.id}@${action.at}`, speakerId: line.speakerId, text: line.text } : action.kind === "replace" ? null : state.spoken
+	};
 }
 
 function readParams() {
@@ -95,15 +140,37 @@ function readParams() {
 	const stage = STAGES.find(candidate => candidate.id === params.get("stage"))?.id ?? "intro";
 	const pollWindowSec = POLL_WINDOWS.find(candidate => String(candidate) === params.get("poll")) ?? 5;
 	const checkInIntervalSec = CHECK_IN_INTERVALS.find(candidate => String(candidate.seconds) === params.get("checkin"))?.seconds ?? 20;
-	const panel = PANEL_IDS.find(candidate => candidate === params.get("panel")) ?? null;
-	// console=0 removes the presenter console entirely, console=open starts with it expanded.
-	return { condition, viewer, stage, pollWindowSec, checkInIntervalSec, panel, autoplay: params.get("autoplay") !== "0", console: params.get("console") ?? "closed" };
+	const panelParam = params.get("panel");
+	const omniTab: OmniTab | null = panelParam === "proposals" ? "proposals" : panelParam === "notes" || panelParam === "private" ? "notes" : panelParam === "prompts" ? "prompts" : null;
+	const panel: PanelId | null = omniTab ? "omni" : panelParam === "info" || panelParam === "people" || panelParam === "chat" ? panelParam : null;
+	// A stage in the URL is a deep link for demos and screenshots: skip the lobby.
+	const phaseParam = params.get("phase");
+	const phase: Phase = phaseParam === "lobby" || phaseParam === "left" || phaseParam === "meeting" ? phaseParam : params.has("stage") ? "meeting" : "lobby";
+	return {
+		condition,
+		viewer,
+		stage,
+		pollWindowSec,
+		checkInIntervalSec,
+		panel,
+		omniTab: omniTab ?? "proposals",
+		phase,
+		autoplay: params.get("autoplay") !== "0",
+		// console=0 removes the presenter console entirely, console=open starts with it expanded.
+		console: params.get("console") ?? "closed",
+		// audio=0 keeps the scripted voices off and hides the prompt to turn them on.
+		audioAllowed: params.get("audio") !== "0"
+	};
 }
 
-function writeParams(patch: Record<string, string>) {
+function writeParams(patch: Record<string, string | null>) {
 	const url = new URL(window.location.href);
 	for (const [key, value] of Object.entries(patch)) {
-		url.searchParams.set(key, value);
+		if (value === null) {
+			url.searchParams.delete(key);
+		} else {
+			url.searchParams.set(key, value);
+		}
 	}
 	window.history.replaceState(null, "", url);
 }
@@ -122,6 +189,44 @@ function useNow(intervalMs: number) {
 	return now;
 }
 
+/** The viewer's own camera, used only for their local preview. Nothing is recorded or sent. */
+function useCamera(enabled: boolean, onUnavailable: () => void) {
+	const [stream, setStream] = useState<MediaStream | null>(null);
+	const onUnavailableRef = useRef(onUnavailable);
+	useEffect(() => {
+		onUnavailableRef.current = onUnavailable;
+	}, [onUnavailable]);
+	useEffect(() => {
+		if (!enabled) {
+			return;
+		}
+		let cancelled = false;
+		let current: MediaStream | null = null;
+		const request = navigator.mediaDevices?.getUserMedia({ video: { width: 1280, height: 720 } }) ?? Promise.reject(new Error("no camera API"));
+		request.then(
+			media => {
+				if (cancelled) {
+					media.getTracks().forEach(track => track.stop());
+					return;
+				}
+				current = media;
+				setStream(media);
+			},
+			() => {
+				if (!cancelled) {
+					onUnavailableRef.current();
+				}
+			}
+		);
+		return () => {
+			cancelled = true;
+			current?.getTracks().forEach(track => track.stop());
+			setStream(null);
+		};
+	}, [enabled]);
+	return stream;
+}
+
 function formatClock(now: number) {
 	return now ? new Intl.DateTimeFormat("zh-TW", { hour: "numeric", minute: "2-digit", hour12: true }).format(now) : "";
 }
@@ -138,61 +243,243 @@ export function PrototypePage() {
 	const [page, dispatchPage] = useReducer(pageReducer, initial, start => ({
 		demo: fastForward(createInitialState(start.condition, { pollWindowSec: start.pollWindowSec, checkInIntervalSec: start.checkInIntervalSec }), start.stage),
 		lastActionAt: 0,
-		pollOpenedAt: null
+		pollOpenedAt: null,
+		lineAt: 0,
+		spoken: null
 	}));
+	const [phase, setPhase] = useState<Phase>(initial.phase);
+	const [joinedFromLobby, setJoinedFromLobby] = useState(false);
 	const [viewer, setViewer] = useState<PersonId>(initial.viewer);
 	const [autoplay, setAutoplay] = useState(initial.autoplay);
 	const [panelId, setPanelId] = useState<PanelId | null>(initial.panel);
+	// The last panel stays mounted while the slot slides shut.
+	const [shownPanelId, setShownPanelId] = useState<PanelId>(initial.panel ?? "omni");
+	const [omniTab, setOmniTab] = useState<OmniTab>(initial.omniTab);
 	const [isConsoleOpen, setIsConsoleOpen] = useState(initial.console === "open");
 	const [captionsOn, setCaptionsOn] = useState(true);
 	const [isHandRaised, setIsHandRaised] = useState(false);
+	const [isReactionBarOpen, setIsReactionBarOpen] = useState(false);
+	const [reactions, setReactions] = useState<FloatingReaction[]>([]);
 	const [noteTarget, setNoteTarget] = useState<NoteTarget>({ kind: "new" });
 	const [isMuted, setIsMuted] = useState(true);
-	const [isCameraOff, setIsCameraOff] = useState(false);
+	const [isCameraOff, setIsCameraOff] = useState(true);
+	const [cameraError, setCameraError] = useState<string | null>(null);
+	// Scripted voices need a user gesture first; a deep link starts silent with a prompt.
+	const [audioOn, setAudioOn] = useState(false);
+	/** Cards and notices the viewer closed or that timed out; still listed in the history. */
+	const [hidden, setHidden] = useState<string[]>([]);
+	/** History entries the viewer has already looked at, for the unread badge. */
+	const [seen, setSeen] = useState<string[]>([]);
 	const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
 	const now = useNow(200);
 
-	const { demo, lastActionAt, pollOpenedAt } = page;
+	const { demo, lastActionAt, pollOpenedAt, lineAt, spoken } = page;
 	const act = useCallback((action: Action) => dispatchPage({ kind: "demo", action, at: Date.now() }), []);
+	const isMeeting = phase === "meeting";
 	const beat = useMemo(() => nextBeat(demo, viewer), [demo, viewer]);
 	const isViewerTurn = !!beat && beat.interactive && beat.actor === viewer;
+	const lastLine = demo.transcript.at(-1);
+	const lineMs = lastLine ? (lineAudio(lastLine)?.ms ?? DEFAULT_LINE_MS) : 0;
+
+	const stream = useCamera(
+		!isCameraOff && phase !== "left",
+		useCallback(() => {
+			setIsCameraOff(true);
+			setCameraError("無法使用攝影機。請確認瀏覽器的攝影機權限。");
+		}, [])
+	);
+	const level = useLineAudio(
+		isMeeting ? spoken : null,
+		audioOn,
+		useCallback(() => setAudioOn(false), [])
+	);
 
 	useEffect(() => {
-		document.title = "OmniObserve 原型 · 示範模式";
-	}, []);
+		document.title = `${PRODUCT_NAME} 原型 · 示範模式`;
+		if (initial.audioAllowed) {
+			preloadLineAudio();
+		}
+	}, [initial.audioAllowed]);
 
 	// Scripted participants act on a timer; the person at the keyboard is never rushed.
 	useEffect(() => {
-		if (!beat || isViewerTurn || (!autoplay && !beat.timed)) {
+		if (!isMeeting || !beat || isViewerTurn || (!autoplay && !beat.timed)) {
 			return;
 		}
 		const startedAt = lastActionAt || Date.now();
-		const deadline = beat.id === "b-close" && pollOpenedAt ? pollOpenedAt + demo.pollWindowSec * 1000 : startedAt + beat.delayMs;
+		let deadline = beat.id === "b-close" && pollOpenedAt ? pollOpenedAt + demo.pollWindowSec * 1000 : startedAt + beat.delayMs;
+		if (lineAt === lastActionAt && lineAt > 0 && !beat.timed) {
+			// Let whoever is talking finish before the next thing happens.
+			deadline = Math.max(deadline, lineAt + lineMs + 450);
+		}
 		const timer = window.setTimeout(() => act(beat.action), Math.max(0, deadline - Date.now()));
 		return () => window.clearTimeout(timer);
-	}, [act, autoplay, beat, demo.pollWindowSec, isViewerTurn, lastActionAt, pollOpenedAt]);
+	}, [act, autoplay, beat, demo.pollWindowSec, isMeeting, isViewerTurn, lastActionAt, lineAt, lineMs, pollOpenedAt]);
 
-	const restart = (condition: Condition = demo.condition, stage: StageId = "intro") => {
-		const fresh = createInitialState(condition, { pollWindowSec: demo.pollWindowSec, checkInIntervalSec: demo.checkInIntervalSec });
+	// --- What this viewer sees -----------------------------------------------------
+
+	const proposals = useMemo(() => visibleProposals(demo, viewer, nameOf), [demo, viewer]);
+	const prompts = useMemo(() => promptsFor(demo, viewer), [demo, viewer]);
+	const notices = useMemo(() => noticesFor(demo, viewer), [demo, viewer]);
+	const museum = demo.proposals.find(proposal => proposal.id === PROPOSAL_IDS.museum);
+	const museumReason = demo.reasons.find(reason => reason.proposalId === PROPOSAL_IDS.museum)?.text;
+	const myNotes = demo.notes.filter(note => note.personId === viewer);
+	const pollTotalMs = demo.pollWindowSec * 1000;
+	const pollRemainingMs = pollOpenedAt && now ? Math.max(0, pollOpenedAt + pollTotalMs - now) : pollTotalMs;
+	const condition = CONDITIONS.find(candidate => candidate.id === demo.condition) ?? CONDITIONS[0];
+	const isSpeakingNow = lineAt === 0 || !now || now < lineAt + lineMs;
+	const speakingId = lastLine && isSpeakingNow ? demo.speakerId : null;
+
+	const panelProposals: PanelProposal[] = proposals.map(proposal => ({
+		id: proposal.id,
+		title: proposal.title,
+		attribution: proposal.attribution,
+		isPrivate: proposal.visibility === "private",
+		reasons: proposal.reasons.map(reason => ({
+			id: reason.id,
+			stance: reason.stance,
+			text: reason.text,
+			author: reason.visibility === "private" ? "只有你看得到" : reason.isMine ? "你" : proposal.surfacedAs === "owner" || reason.authorId !== proposal.ownerId ? nameOf(reason.authorId) : "匿名",
+			isPrivate: reason.visibility === "private"
+		}))
+	}));
+
+	const renderPrompt = (entry: PromptEntry): ReactNode => {
+		switch (entry.kind) {
+			case "similar-cue":
+				return (
+					<SimilarCueCard
+						pokeHint={entry.canPoke ? `目前是條件 ${condition.id}：${condition.hint}` : undefined}
+						onPoke={entry.canPoke ? () => act({ type: "cueResponse", personId: viewer, choice: "poke" }) : undefined}
+						onKeep={() => act({ type: "cueResponse", personId: viewer, choice: "keep" })}
+						onDismiss={() => act({ type: "cueResponse", personId: viewer, choice: "dismissed" })}
+					/>
+				);
+			case "speaker-poke":
+				return <SpeakerPokeCard onInvite={() => act({ type: "speakerInvite", choice: "invite" })} onLater={() => act({ type: "speakerInvite", choice: "later" })} />;
+			case "share-prompt":
+				return (
+					<SharePromptCard
+						proposalTitle={entry.proposalTitle}
+						onShare={() => act({ type: "shareProposal", personId: viewer, choice: "share" })}
+						onWait={() => act({ type: "shareProposal", personId: viewer, choice: "wait" })}
+					/>
+				);
+			case "quick-poll":
+				return (
+					<QuickPollCard
+						proposalTitle={museum?.title ?? ""}
+						proposalReason={museumReason}
+						options={POLL_VOTES.map(vote => ({ id: vote, label: POLL_VOTE_LABEL[vote] }))}
+						selectedId={entry.vote}
+						remainingMs={pollRemainingMs}
+						totalMs={pollTotalMs}
+						onVote={vote => act({ type: "pollVote", personId: viewer, vote: vote as PollVote })}
+					/>
+				);
+			case "poll-status":
+				return <PollStatusCard remainingMs={pollRemainingMs} totalMs={pollTotalMs} />;
+			case "poll-outcome":
+				return (
+					<PollOutcomeCard
+						proposalTitle={museum?.title ?? ""}
+						onShare={() => act({ type: "shareProposal", personId: viewer, choice: "share" })}
+						onWait={() => act({ type: "shareProposal", personId: viewer, choice: "wait" })}
+					/>
+				);
+			case "ask":
+				return (
+					<AskCard proposalTitle={museum?.title ?? ""} proposalReason={museumReason} position={entry.position} onRespond={response => act({ type: "askResponse", personId: viewer, ...response })} />
+				);
+			case "ask-progress":
+				return <AskProgressCard position={entry.position} total={entry.total} />;
+			case "check-in":
+				return <CheckInCard round={entry.round} summary={entry.summary} response={entry.response} onRespond={choice => act({ type: "checkInResponse", personId: viewer, choice })} />;
+		}
+	};
+
+	const isPromptTabOpen = panelId === "omni" && omniTab === "prompts";
+	const openPrompts = prompts.filter(entry => entry.state === "pending" || entry.state === "live");
+	// Stacking rule: newest card nearest the corner, at most two at once; the rest wait in the
+	// history. While the history tab is open the same cards are answerable there, so no
+	// duplicates pop up over someone who is reading or typing in the panel.
+	const cardEntries = isPromptTabOpen ? [] : openPrompts.filter(entry => !hidden.includes(entry.id)).slice(-MAX_CARDS);
+	const hide = useCallback((id: string) => setHidden(items => (items.includes(id) ? items : [...items, id])), []);
+	const cardItems = cardEntries.map(entry => ({
+		id: entry.id,
+		node: (
+			<CardSurface variant="toast" onClose={() => hide(entry.id)}>
+				{renderPrompt(entry)}
+			</CardSurface>
+		)
+	}));
+	const shownNotices = notices.filter(notice => !hidden.includes(notice.id)).slice(-2);
+	const noticeItems = shownNotices.map(notice => ({ id: notice.id, node: <NoticeToast text={notice.text} isPrivate={notice.tone === "private"} /> }));
+	const presentCards = usePresence(isMeeting ? cardItems : []);
+	const presentNotices = usePresence(isMeeting ? noticeItems : [], 150);
+
+	// Unanswered cards and notices do not stay on screen forever when the script is running
+	// on its own. When stepping manually nothing times out.
+	const lingerKey = [...cardEntries.filter(entry => entry.state === "pending").map(entry => `c:${entry.id}`), ...shownNotices.map(notice => `n:${notice.id}`)].join("|");
+	useEffect(() => {
+		if (!isMeeting || !autoplay || !lingerKey) {
+			return;
+		}
+		const timers = lingerKey.split("|").map(item => window.setTimeout(() => hide(item.slice(2)), item.startsWith("c:") ? CARD_LINGER_MS : NOTICE_LINGER_MS));
+		return () => timers.forEach(timer => window.clearTimeout(timer));
+	}, [autoplay, hide, isMeeting, lingerKey]);
+
+	// Anything that left the screen unanswered, or was never shown, counts as unread until
+	// the history is opened.
+	const onScreen = new Set([...cardEntries.map(entry => entry.id), ...shownNotices.map(notice => notice.id)]);
+	const unreadIds = [...prompts.filter(entry => entry.state === "pending" || entry.state === "expired").map(entry => entry.id), ...notices.map(notice => notice.id)].filter(
+		id => !onScreen.has(id) && !seen.includes(id)
+	);
+	const unread = isPromptTabOpen ? 0 : unreadIds.length;
+	const markAllSeen = () => setSeen([...prompts.map(entry => entry.id), ...notices.map(notice => notice.id)]);
+
+	// --- Actions ---------------------------------------------------------------------
+
+	const showPanel = (id: PanelId | null, tab: OmniTab = omniTab) => {
+		if (isPromptTabOpen || (id === "omni" && tab === "prompts")) {
+			markAllSeen();
+		}
+		setPanelId(id);
+		if (id) {
+			setShownPanelId(id);
+		}
+		if (id === "omni") {
+			setOmniTab(tab);
+		}
+	};
+	const togglePanel = (id: PanelId) => showPanel(panelId === id ? null : id);
+
+	const openPrivateNote = (target: NoteTarget) => {
+		setNoteTarget(target);
+		showPanel("omni", "notes");
+		// Wait for the panel to be interactive before moving focus into it.
+		window.setTimeout(() => noteInputRef.current?.focus({ preventScroll: true }), 60);
+	};
+
+	const restart = (nextCondition: Condition = demo.condition, stage: StageId = "intro") => {
+		const fresh = createInitialState(nextCondition, { pollWindowSec: demo.pollWindowSec, checkInIntervalSec: demo.checkInIntervalSec });
 		dispatchPage({ kind: "replace", demo: fastForward(fresh, stage), at: timestamp() });
-		writeParams({ condition, stage });
+		setHidden([]);
+		setSeen([]);
+		writeParams({ condition: nextCondition, stage });
 	};
 
 	const changeViewer = (personId: PersonId) => {
 		setViewer(personId);
 		setNoteTarget({ kind: "new" });
+		setHidden([]);
+		setSeen([]);
 		writeParams({ as: personId });
 	};
 
 	const toggleAutoplay = () => {
 		dispatchPage({ kind: "touch", at: Date.now() });
 		setAutoplay(value => !value);
-	};
-
-	const openPrivateNote = (target: NoteTarget) => {
-		setNoteTarget(target);
-		setPanelId("private");
-		window.setTimeout(() => noteInputRef.current?.focus(), 0);
 	};
 
 	const submitNote = (text: string, target: NoteTarget) => {
@@ -213,41 +500,66 @@ export function PrototypePage() {
 		act({ type: "privateNote", personId: viewer, text, relation, reasonText });
 	};
 
-	// --- What this viewer sees -----------------------------------------------------
+	const sendReaction = (emoji: string) => {
+		const id = `reaction-${timestamp()}`;
+		setReactions(items => [...items, { id, emoji, name: PEOPLE[viewer].name, offset: (items.length % 4) * 52 }]);
+		window.setTimeout(() => setReactions(items => items.filter(item => item.id !== id)), 2700);
+	};
 
-	const proposals = useMemo(() => visibleProposals(demo, viewer, nameOf), [demo, viewer]);
-	const museum = demo.proposals.find(proposal => proposal.id === PROPOSAL_IDS.museum);
-	const museumReason = demo.reasons.find(reason => reason.proposalId === PROPOSAL_IDS.museum)?.text;
-	const poke = demo.poke;
+	const join = () => {
+		dispatchPage({ kind: "touch", at: Date.now() });
+		// The click on "join" is the gesture that lets the browser play the scripted voices.
+		setAudioOn(initial.audioAllowed);
+		if (initial.audioAllowed) {
+			unlockLineAudio();
+		}
+		withViewTransition(() =>
+			flushSync(() => {
+				setJoinedFromLobby(true);
+				setPhase("meeting");
+			})
+		);
+	};
 
-	const panelProposals: PanelProposal[] = proposals.map(proposal => ({
-		id: proposal.id,
-		title: proposal.title,
-		attribution: proposal.attribution,
-		isPrivate: proposal.visibility === "private",
-		reasons: proposal.reasons.map(reason => ({
-			id: reason.id,
-			stance: reason.stance,
-			text: reason.text,
-			author: reason.visibility === "private" ? "只有你看得到" : reason.isMine ? "你" : proposal.surfacedAs === "owner" || reason.authorId !== proposal.ownerId ? nameOf(reason.authorId) : "匿名",
-			isPrivate: reason.visibility === "private"
-		}))
-	}));
+	const leave = () => {
+		setIsReactionBarOpen(false);
+		withViewTransition(() => flushSync(() => setPhase("left")));
+	};
 
-	const myNotes = demo.notes.filter(note => note.personId === viewer);
-	const myCue = demo.cues.find(cue => cue.to === viewer && cue.status === "pending");
-	const myPrivateProposal = demo.proposals.find(proposal => proposal.ownerId === viewer && proposal.visibility === "private");
-	const pollTotalMs = demo.pollWindowSec * 1000;
-	const pollRemainingMs = pollOpenedAt && now ? Math.max(0, pollOpenedAt + pollTotalMs - now) : pollTotalMs;
-	const lastLine = demo.transcript.at(-1);
-	const notices = noticesFor(demo, viewer).slice(-2);
-	const condition = CONDITIONS.find(candidate => candidate.id === demo.condition) ?? CONDITIONS[0];
+	const backToLobby = () => {
+		dispatchPage({ kind: "replace", demo: createInitialState(demo.condition, { pollWindowSec: demo.pollWindowSec, checkInIntervalSec: demo.checkInIntervalSec }), at: timestamp() });
+		setHidden([]);
+		setSeen([]);
+		setPanelId(null);
+		setIsHandRaised(false);
+		writeParams({ stage: null, phase: null });
+		withViewTransition(() => flushSync(() => setPhase("lobby")));
+	};
 
-	// Presenter shortcuts, so the walkthrough can be driven with the console closed.
+	// Keyboard: Esc backs out of the topmost thing; D and → are presenter shortcuts.
+	const newestCardId = cardEntries.at(-1)?.id;
 	useEffect(() => {
+		if (!isMeeting) {
+			return;
+		}
 		const onKeyDown = (event: KeyboardEvent) => {
-			const target = event.target as HTMLElement | null;
-			if (event.metaKey || event.ctrlKey || event.altKey || target?.closest("input, textarea, [contenteditable]")) {
+			if (event.metaKey || event.ctrlKey || event.altKey) {
+				return;
+			}
+			if (event.key === "Escape") {
+				if (isReactionBarOpen) {
+					setIsReactionBarOpen(false);
+				} else if (isConsoleOpen) {
+					setIsConsoleOpen(false);
+				} else if (panelId) {
+					(document.activeElement as HTMLElement | null)?.blur();
+					setPanelId(null);
+				} else if (newestCardId) {
+					hide(newestCardId);
+				}
+				return;
+			}
+			if ((event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]")) {
 				return;
 			}
 			if (event.key === "d" || event.key === "D") {
@@ -260,94 +572,47 @@ export function PrototypePage() {
 		};
 		window.addEventListener("keydown", onKeyDown);
 		return () => window.removeEventListener("keydown", onKeyDown);
-	}, [act, beat, initial.console]);
+	}, [act, beat, hide, initial.console, isConsoleOpen, isMeeting, isReactionBarOpen, newestCardId, panelId]);
 
-	const cards: ReactNode[] = [];
-	if (demo.checkIn?.stage === "open") {
-		cards.push(
-			<CheckInCard
-				key={`checkin-${demo.checkIn.round}`}
-				round={demo.checkIn.round}
-				summary={demo.checkIn.summary}
-				response={demo.checkIn.responses[viewer]}
-				onRespond={choice => act({ type: "checkInResponse", personId: viewer, choice })}
+	// --- Screens around the meeting ----------------------------------------------------
+
+	if (phase === "lobby") {
+		return (
+			<MeetLobby
+				productName={PRODUCT_NAME}
+				meetingTitle={MEETING_TITLE}
+				people={PERSON_ORDER.map(personId => PEOPLE[personId])}
+				selfId={viewer}
+				onSelfChange={personId => changeViewer(personId as PersonId)}
+				isMuted={isMuted}
+				isCameraOff={isCameraOff}
+				onToggleMic={() => setIsMuted(value => !value)}
+				onToggleCamera={() => {
+					setCameraError(null);
+					setIsCameraOff(value => !value);
+				}}
+				stream={stream}
+				cameraError={cameraError}
+				onJoin={join}
+				footnote="示範模式 · 其他三位是腳本模擬"
 			/>
 		);
-	} else if (!demo.checkIn) {
-		if (myCue && !poke) {
-			cards.push(
-				<SimilarCueCard
-					key={myCue.id}
-					pokeHint={myCue.canPoke ? `目前是條件 ${condition.id}：${condition.hint}` : undefined}
-					onPoke={myCue.canPoke ? () => act({ type: "cueResponse", personId: viewer, choice: "poke" }) : undefined}
-					onKeep={() => act({ type: "cueResponse", personId: viewer, choice: "keep" })}
-					onDismiss={() => act({ type: "cueResponse", personId: viewer, choice: "dismissed" })}
-				/>
-			);
-		}
-		if (poke?.kind === "A") {
-			if (poke.stage === "speaker-notified" && viewer === "bohan") {
-				cards.push(<SpeakerPokeCard key="a-speaker" onInvite={() => act({ type: "speakerInvite", choice: "invite" })} onLater={() => act({ type: "speakerInvite", choice: "later" })} />);
-			}
-			if (poke.stage === "invited" && myPrivateProposal && !poke.shareDecisions[viewer]) {
-				cards.push(
-					<SharePromptCard
-						key="a-share"
-						proposalTitle={myPrivateProposal.title}
-						onShare={() => act({ type: "shareProposal", personId: viewer, choice: "share" })}
-						onWait={() => act({ type: "shareProposal", personId: viewer, choice: "wait" })}
-					/>
-				);
-			}
-		}
-		if (poke?.kind === "B" && museum) {
-			if (poke.stage === "collecting" && poke.recipients.includes(viewer)) {
-				cards.push(
-					<QuickPollCard
-						key="b-poll"
-						proposalTitle={museum.title}
-						proposalReason={museumReason}
-						options={POLL_VOTES.map(vote => ({ id: vote, label: POLL_VOTE_LABEL[vote] }))}
-						selectedId={poke.votes[viewer]}
-						remainingMs={pollRemainingMs}
-						totalMs={pollTotalMs}
-						onVote={vote => act({ type: "pollVote", personId: viewer, vote: vote as PollVote })}
-					/>
-				);
-			}
-			if (poke.stage === "collecting" && viewer === SENDER) {
-				cards.push(<PollStatusCard key="b-status" remainingMs={pollRemainingMs} totalMs={pollTotalMs} />);
-			}
-			if (poke.stage === "closed" && poke.outcome === "interest" && !poke.senderDecision && viewer === SENDER) {
-				cards.push(
-					<PollOutcomeCard
-						key="b-outcome"
-						proposalTitle={museum.title}
-						onShare={() => act({ type: "shareProposal", personId: viewer, choice: "share" })}
-						onWait={() => act({ type: "shareProposal", personId: viewer, choice: "wait" })}
-					/>
-				);
-			}
-		}
-		if (poke?.kind === "C" && poke.stage === "asking" && museum) {
-			if (poke.order[poke.index] === viewer) {
-				cards.push(
-					<AskCard
-						key={`c-ask-${poke.index}`}
-						proposalTitle={museum.title}
-						proposalReason={museumReason}
-						position={poke.index + 1}
-						onRespond={response => act({ type: "askResponse", personId: viewer, ...response })}
-					/>
-				);
-			}
-			if (viewer === SENDER) {
-				cards.push(<AskProgressCard key="c-progress" position={poke.index + 1} total={poke.order.length} />);
-			}
-		}
 	}
 
-	const togglePanel = (id: PanelId) => setPanelId(current => (current === id ? null : id));
+	if (phase === "left") {
+		return (
+			<MeetLeft
+				productName={PRODUCT_NAME}
+				onRejoin={() => {
+					dispatchPage({ kind: "touch", at: Date.now() });
+					withViewTransition(() => flushSync(() => setPhase("meeting")));
+				}}
+				onHome={backToLobby}
+			/>
+		);
+	}
+
+	// --- The meeting ---------------------------------------------------------------------
 
 	const controls: MeetControl[] = [
 		{ id: "mic", label: isMuted ? "開啟麥克風" : "關閉麥克風", icon: isMuted ? MicOff : Mic, tone: isMuted ? "off" : "default", pressed: !isMuted, onClick: () => setIsMuted(value => !value) },
@@ -357,10 +622,20 @@ export function PrototypePage() {
 			icon: isCameraOff ? VideoOff : Video,
 			tone: isCameraOff ? "off" : "default",
 			pressed: !isCameraOff,
-			onClick: () => setIsCameraOff(value => !value)
+			onClick: () => {
+				setCameraError(null);
+				setIsCameraOff(value => !value);
+			}
 		},
 		{ id: "share", label: "分享螢幕畫面（示範模式沒有作用）", icon: MonitorUp, onClick: () => undefined },
-		{ id: "reactions", label: "傳送回應（示範模式沒有作用）", icon: Smile, onClick: () => undefined },
+		{
+			id: "reactions",
+			label: "傳送回應",
+			icon: Smile,
+			tone: isReactionBarOpen ? "on" : "default",
+			pressed: isReactionBarOpen,
+			onClick: () => setIsReactionBarOpen(value => !value)
+		},
 		{
 			id: "captions",
 			label: captionsOn ? "關閉字幕" : "開啟字幕",
@@ -374,56 +649,98 @@ export function PrototypePage() {
 			id: "private",
 			label: "私下告訴 AI（其他人看不到）",
 			icon: MessageSquareLock,
-			tone: panelId === "private" ? "on" : "default",
-			pressed: panelId === "private",
-			accentDot: panelId !== "private",
-			onClick: () => (panelId === "private" ? setPanelId(null) : openPrivateNote(noteTarget))
+			tone: panelId === "omni" && omniTab === "notes" ? "on" : "default",
+			pressed: panelId === "omni" && omniTab === "notes",
+			accentDot: !(panelId === "omni" && omniTab === "notes"),
+			onClick: () => (panelId === "omni" && omniTab === "notes" ? showPanel(null) : openPrivateNote(noteTarget))
 		},
 		{ id: "more", label: "更多選項（示範模式沒有作用）", icon: EllipsisVertical, onClick: () => undefined },
-		{ id: "leave", label: "退出通話（重新播放示範）", icon: Phone, tone: "danger", onClick: () => restart() }
+		{ id: "leave", label: "退出通話", icon: Phone, tone: "danger", onClick: leave }
 	];
 
 	const sideButtons: MeetSideButton[] = [
 		{ id: "info", label: "會議詳細資料", icon: Info, active: panelId === "info", onClick: () => togglePanel("info") },
 		{ id: "people", label: "參與者", icon: Users, badge: PERSON_ORDER.length, active: panelId === "people", onClick: () => togglePanel("people") },
 		{ id: "chat", label: "與所有人進行即時通訊", icon: MessageSquare, active: panelId === "chat", onClick: () => togglePanel("chat") },
-		{ id: "proposals", label: "提案與理由", icon: Shapes, badge: proposals.length || undefined, active: panelId === "proposals", onClick: () => togglePanel("proposals") }
+		{ id: "omni", label: `${PRODUCT_NAME}：提案、筆記與 AI 提示`, icon: Shapes, badge: unread || undefined, badgeTone: "unread", active: panelId === "omni", onClick: () => togglePanel("omni") }
 	];
 
-	const isSpeakerMuted = (personId: PersonId) => (personId === viewer ? isMuted && demo.speakerId !== personId : demo.speakerId !== personId);
+	const isTileMuted = (personId: PersonId) => (personId === viewer ? isMuted && speakingId !== personId : speakingId !== personId);
 	const stage = currentStage(demo);
 	const checkInRemaining = beat?.id === "checkin-open" && autoplay && lastActionAt && now ? Math.max(0, Math.ceil((lastActionAt + beat.delayMs - now) / 1000)) : null;
 
-	let panel: ReactNode = null;
-	if (panelId === "private") {
+	let panel: ReactNode;
+	if (shownPanelId === "omni") {
+		const historyRows = [
+			...prompts
+				.filter(entry => entry.state === "done" || entry.state === "expired")
+				.map(entry => <PromptHistoryRow key={entry.id} title={entry.title} resolution={entry.resolution} tone={entry.state === "done" ? "answered" : "missed"} />),
+			...notices.map(notice => <PromptHistoryRow key={notice.id} title={notice.text} resolution={notice.tone === "private" ? "只有你看得到" : "所有人都看得到"} tone="note" />)
+		];
 		panel = (
-			<PrivateNotePanel
-				key={viewer}
-				targets={proposals.filter(proposal => proposal.visibility === "public").map(proposal => ({ id: proposal.id, title: proposal.title }))}
-				target={noteTarget}
-				onTargetChange={setNoteTarget}
-				notes={myNotes}
-				suggestion={beat?.id === "sender-note" && viewer === SENDER ? SENDER_NOTE.text : undefined}
-				onSubmit={submitNote}
-				inputRef={noteInputRef}
-				voiceUnavailableReason="示範模式不收音；正式會議會沿用現有的私下麥克風。"
-			/>
+			<>
+				<PanelTabs
+					tabs={[
+						{ id: "proposals", label: "提案與理由" },
+						{ id: "notes", label: "我的筆記" },
+						{ id: "prompts", label: "AI 提示", badge: openPrompts.filter(entry => entry.state === "pending").length || undefined }
+					]}
+					activeId={omniTab}
+					onChange={tabId => showPanel("omni", tabId as OmniTab)}
+				/>
+				<PanelBody tabKey={omniTab}>
+					{omniTab === "proposals" && <ProposalsPanel proposals={panelProposals} onAddReason={openPrivateNote} />}
+					{omniTab === "notes" && (
+						<PrivateNotePanel
+							key={viewer}
+							targets={proposals.filter(proposal => proposal.visibility === "public").map(proposal => ({ id: proposal.id, title: proposal.title }))}
+							target={noteTarget}
+							onTargetChange={setNoteTarget}
+							notes={myNotes}
+							suggestion={beat?.id === "sender-note" && viewer === SENDER ? SENDER_NOTE.text : undefined}
+							onSubmit={submitNote}
+							inputRef={noteInputRef}
+							voiceUnavailableReason="示範模式不收音；正式會議會沿用現有的私下麥克風。"
+						/>
+					)}
+					{omniTab === "prompts" && (
+						<PromptLogPanel
+							waiting={openPrompts.map(entry => (
+								<CardSurface variant="log" key={entry.id}>
+									{renderPrompt(entry)}
+								</CardSurface>
+							))}
+							history={historyRows}
+						/>
+					)}
+				</PanelBody>
+			</>
 		);
-	} else if (panelId === "proposals") {
-		panel = <ProposalsPanel proposals={panelProposals} onAddReason={openPrivateNote} />;
-	} else if (panelId === "people") {
-		panel = <PeoplePanel people={PERSON_ORDER.map(personId => ({ ...PEOPLE[personId], isSelf: personId === viewer, isMuted: isSpeakerMuted(personId) }))} />;
-	} else if (panelId === "chat") {
-		panel = <PanelPlaceholder>示範模式沒有聊天訊息。想法請用控制列的「私下告訴 AI」。</PanelPlaceholder>;
-	} else if (panelId === "info") {
+	} else if (shownPanelId === "people") {
 		panel = (
-			<div className="space-y-3 text-[13px] leading-5 text-[#444746]">
-				<p className="text-sm font-medium text-[#1f1f1f]">{MEETING_TITLE}</p>
-				<p>OmniObserve 互動原型的示範模式。四位參與者、台詞與 AI 的判斷都是預先寫好的腳本，沒有連到後端。</p>
-				<p>按 D 開關示範控制台，按 → 推進下一步。</p>
-			</div>
+			<PanelBody>
+				<PeoplePanel people={PERSON_ORDER.map(personId => ({ ...PEOPLE[personId], isSelf: personId === viewer, isMuted: isTileMuted(personId) }))} />
+			</PanelBody>
+		);
+	} else if (shownPanelId === "chat") {
+		panel = (
+			<PanelBody>
+				<PanelPlaceholder>示範模式沒有聊天訊息。想法請用控制列的「私下告訴 AI」。</PanelPlaceholder>
+			</PanelBody>
+		);
+	} else {
+		panel = (
+			<PanelBody>
+				<div className="space-y-3 text-[13px] leading-5 text-[#444746]">
+					<p className="text-sm font-medium text-[#1f1f1f]">{MEETING_TITLE}</p>
+					<p>{PRODUCT_NAME} 互動原型的示範模式。四位參與者、台詞與 AI 的判斷都是預先寫好的腳本，沒有連到後端。</p>
+					<p>按 D 開關示範控制台，按 → 推進下一步，按 Esc 關閉面板或收起提示。</p>
+				</div>
+			</PanelBody>
 		);
 	}
+
+	const showSoundPrompt = initial.audioAllowed && !audioOn;
 
 	return (
 		<MeetShell
@@ -431,9 +748,34 @@ export function PrototypePage() {
 			clock={formatClock(now)}
 			controls={controls}
 			sideButtons={sideButtons}
-			panelTitle={panelId ? PANEL_TITLE[panelId] : undefined}
+			isPanelOpen={panelId !== null}
+			panelTitle={PANEL_TITLE[shownPanelId]}
+			panelKey={shownPanelId}
 			panel={panel}
-			onPanelClose={() => setPanelId(null)}
+			onPanelClose={() => showPanel(null)}
+			isEntering={joinedFromLobby}
+			aboveControls={
+				isReactionBarOpen && (
+					<div
+						className="meet-pop-in absolute bottom-full left-[calc(50%-175px)] z-30 mb-3 flex w-[350px] justify-center gap-1 rounded-full bg-[#333537] p-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.5)]"
+						role="toolbar"
+						aria-label="傳送回應"
+						data-testid="reaction-bar"
+					>
+						{REACTIONS.map(emoji => (
+							<button
+								key={emoji}
+								type="button"
+								onClick={() => sendReaction(emoji)}
+								aria-label={`傳送 ${emoji}`}
+								className="grid h-10 w-10 place-items-center rounded-full text-2xl transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:scale-125 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a8c7fa] active:scale-95"
+							>
+								{emoji}
+							</button>
+						))}
+					</div>
+				)
+			}
 			stage={
 				<SimulatedStage
 					tiles={PERSON_ORDER.map(personId => ({
@@ -442,29 +784,60 @@ export function PrototypePage() {
 						initial: PEOPLE[personId].initial,
 						color: PEOPLE[personId].color,
 						isSelf: personId === viewer,
-						isSpeaking: demo.speakerId === personId,
-						isMuted: isSpeakerMuted(personId),
-						hasRaisedHand: personId === viewer && isHandRaised
+						isSpeaking: speakingId === personId,
+						isMuted: isTileMuted(personId),
+						hasRaisedHand: personId === viewer && isHandRaised,
+						stream: personId === viewer ? stream : null
 					}))}
-					caption={
+					captions={
 						captionsOn
-							? lastLine
-								? { speaker: nameOf(lastLine.speakerId), initial: PEOPLE[lastLine.speakerId].initial, color: PEOPLE[lastLine.speakerId].color, text: lastLine.text }
-								: null
+							? demo.transcript.slice(-2).map(line => ({ id: line.id, speaker: nameOf(line.speakerId), initial: PEOPLE[line.speakerId].initial, color: PEOPLE[line.speakerId].color, text: line.text }))
 							: undefined
 					}
+					reactions={reactions}
+					level={level}
 				/>
 			}
 			stageOverlay={
 				<>
-					{notices.length > 0 && (
-						<div className={cn("absolute left-3 z-10 flex flex-col gap-2", captionsOn ? "bottom-[104px]" : "bottom-3")} data-testid="notices">
-							{notices.map(notice => (
-								<NoticeToast key={notice.id} text={notice.text} isPrivate={notice.tone === "private"} />
+					{showSoundPrompt && (
+						<div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center">
+							<button
+								type="button"
+								onClick={() => {
+									unlockLineAudio();
+									setAudioOn(true);
+								}}
+								data-testid="sound-prompt"
+								className="meet-pop-in pointer-events-auto flex h-10 items-center gap-2 rounded-full bg-[#e3e3e3] pl-3 pr-4 text-[13px] font-medium text-[#1f1f1f] shadow-[0_2px_10px_rgba(0,0,0,0.45)] transition-colors duration-200 hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa]"
+							>
+								<VolumeX className="h-[18px] w-[18px]" />
+								聲音已關閉，按這裡開啟參與者的聲音
+							</button>
+						</div>
+					)}
+					{(cameraError || presentNotices.length > 0) && (
+						<div className={cn("absolute left-3 z-10 flex flex-col gap-2", captionsOn ? "bottom-[116px]" : "bottom-3")} data-testid="notices">
+							{cameraError && (
+								<div className="meet-snack">
+									<NoticeToast text={cameraError} isPrivate />
+								</div>
+							)}
+							{presentNotices.map(({ item, leaving }) => (
+								<div key={item.id} className="meet-snack" data-leaving={leaving ? "" : undefined}>
+									{item.node}
+								</div>
 							))}
 						</div>
 					)}
-					{cards.length > 0 && <div className="absolute bottom-3 right-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">{cards}</div>}
+					{/* Not a live region: cards never take focus or interrupt typing; the badge announces them. */}
+					<div className="absolute bottom-3 right-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-col items-end" data-testid="cards">
+						{presentCards.map(({ item, leaving }) => (
+							<div key={item.id} className="meet-toast" data-leaving={leaving ? "" : undefined} inert={leaving}>
+								{item.node}
+							</div>
+						))}
+					</div>
 				</>
 			}
 			floating={
@@ -478,7 +851,7 @@ export function PrototypePage() {
 							title="示範控制台（D）"
 							data-testid="console-toggle"
 							className={cn(
-								"absolute left-6 top-6 z-40 grid h-8 w-8 place-items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a8c7fa]",
+								"meet-press absolute left-6 top-6 z-40 grid h-8 w-8 place-items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a8c7fa]",
 								isConsoleOpen ? "bg-[#a8c7fa] text-[#062e6f]" : "bg-black/30 text-white/60 hover:bg-black/50 hover:text-white"
 							)}
 						>
@@ -486,7 +859,7 @@ export function PrototypePage() {
 						</button>
 						{isConsoleOpen && (
 							<div
-								className="absolute left-6 top-16 z-40 w-[340px] space-y-3 rounded-2xl bg-[#1e1f20]/[0.97] p-4 text-xs text-[#c4c7c5] shadow-[0_8px_30px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
+								className="meet-pop-in absolute left-6 top-16 z-40 w-[340px] space-y-3 rounded-2xl bg-[#1e1f20]/[0.97] p-4 text-xs text-[#c4c7c5] shadow-[0_8px_30px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
 								data-testid="demo-console"
 							>
 								<p className="text-[13px] font-medium text-white">
@@ -508,6 +881,7 @@ export function PrototypePage() {
 											testId={`condition-${candidate.id}`}
 											onClick={() => {
 												act({ type: "setCondition", condition: candidate.id });
+												setHidden([]);
 												writeParams({ condition: candidate.id });
 											}}
 										>
@@ -552,7 +926,7 @@ export function PrototypePage() {
 										))}
 									</ConsoleGroup>
 								</div>
-								<div className="flex gap-1.5 border-t border-white/10 pt-3">
+								<div className="flex flex-wrap gap-1.5 border-t border-white/10 pt-3">
 									<ConsoleButton onClick={toggleAutoplay} testId="autoplay">
 										{autoplay ? <Pause className="mr-1 inline h-3 w-3" /> : <Play className="mr-1 inline h-3 w-3" />}
 										{autoplay ? "暫停" : "自動播放"}
@@ -564,6 +938,17 @@ export function PrototypePage() {
 									<ConsoleButton onClick={() => restart()} testId="restart">
 										<RotateCcw className="mr-1 inline h-3 w-3" />
 										重播
+									</ConsoleButton>
+									<ConsoleButton
+										onClick={() => {
+											unlockLineAudio();
+											setAudioOn(value => !value);
+										}}
+										active={audioOn}
+										testId="audio-toggle"
+									>
+										{audioOn ? <Volume2 className="mr-1 inline h-3 w-3" /> : <VolumeX className="mr-1 inline h-3 w-3" />}
+										{audioOn ? "聲音開" : "靜音"}
 									</ConsoleButton>
 								</div>
 								<p className="leading-[18px]" data-testid="next-beat">
@@ -604,7 +989,7 @@ function ConsoleButton({ children, onClick, active, disabled, testId }: { childr
 			onClick={onClick}
 			data-testid={testId}
 			className={cn(
-				"rounded-md px-2 py-1 font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a8c7fa] disabled:opacity-40",
+				"meet-press rounded-md px-2 py-1 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#a8c7fa] disabled:opacity-40",
 				active ? "bg-[#a8c7fa] text-[#062e6f]" : "bg-white/[0.08] text-[#e3e3e3] hover:bg-white/15"
 			)}
 		>

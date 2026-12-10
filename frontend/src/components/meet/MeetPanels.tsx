@@ -131,6 +131,8 @@ export interface PanelNote {
 	id: string;
 	text: string;
 	filedAs: string;
+	/** `kept` = an idea the AI asked about that this person chose to keep in their notes. */
+	origin?: "own" | "kept";
 }
 
 interface PrivateNotePanelProps {
@@ -173,11 +175,11 @@ export function PrivateNotePanel({ targets, target, onTargetChange, notes, sugge
 				{notes.length === 0 && <p className="pt-6 text-center text-[13px] text-[#5f6368]">還沒有筆記。把心裡想的直接告訴 AI。</p>}
 				{notes.map(note => (
 					<div key={note.id} data-testid="private-note">
-						<p className="text-[13px] font-medium text-[#1f1f1f]">你</p>
+						<p className="text-[13px] font-medium text-[#1f1f1f]">{note.origin === "kept" ? "AI 的詢問" : "你"}</p>
 						<p className="text-[13px] leading-5 text-[#1f1f1f]">{note.text}</p>
 						<p className="mt-1 flex items-center gap-1 text-[11px] text-[#6b2fa0]">
 							<Sparkles className="h-3 w-3" />
-							AI 整理成：{note.filedAs}
+							{note.origin === "kept" ? note.filedAs : `AI 整理成：${note.filedAs}`}
 						</p>
 					</div>
 				))}
@@ -295,4 +297,91 @@ export function PeoplePanel({ people }: { people: PanelPerson[] }) {
 
 export function PanelPlaceholder({ children }: { children: ReactNode }) {
 	return <PanelInfo>{children}</PanelInfo>;
+}
+
+export interface PanelTab {
+	id: string;
+	label: string;
+	/** Number of things waiting in this tab. */
+	badge?: number;
+}
+
+/** Underlined tabs at the top of a panel; arrow keys move between them. */
+export function PanelTabs({ tabs, activeId, onChange }: { tabs: PanelTab[]; activeId: string; onChange: (tabId: string) => void }) {
+	return (
+		<div
+			role="tablist"
+			className="flex shrink-0 border-b border-[#e1e3e1] px-3"
+			onKeyDown={event => {
+				const index = tabs.findIndex(tab => tab.id === activeId);
+				const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+				if (step !== 0) {
+					event.preventDefault();
+					event.stopPropagation();
+					onChange(tabs[(index + step + tabs.length) % tabs.length].id);
+				}
+			}}
+		>
+			{tabs.map(tab => {
+				const isActive = tab.id === activeId;
+				return (
+					<button
+						key={tab.id}
+						type="button"
+						role="tab"
+						aria-selected={isActive}
+						tabIndex={isActive ? 0 : -1}
+						onClick={() => onChange(tab.id)}
+						data-testid={`tab-${tab.id}`}
+						className={cn(
+							"relative flex h-11 flex-1 items-center justify-center gap-1.5 text-[13px] font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0b57d0]",
+							isActive ? "text-[#0b57d0]" : "text-[#444746] hover:bg-black/[0.04]"
+						)}
+					>
+						{tab.label}
+						{!!tab.badge && (
+							<span className="meet-badge-pop grid h-4 min-w-4 place-items-center rounded-full bg-[#0b57d0] px-1 text-[10px] text-white" key={tab.badge}>
+								{tab.badge}
+							</span>
+						)}
+						<span
+							className={cn("absolute inset-x-3 bottom-0 h-[3px] rounded-t-full bg-[#0b57d0] transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)]", isActive ? "scale-x-100" : "scale-x-0")}
+							aria-hidden="true"
+						/>
+					</button>
+				);
+			})}
+		</div>
+	);
+}
+
+/** Scrolling body of a panel, with the standard side padding. */
+export function PanelBody({ children, tabKey }: { children: ReactNode; tabKey?: string }) {
+	return (
+		<div className="meet-fade-in min-h-0 flex-1 overflow-y-auto px-6 pb-4 pt-4" key={tabKey} role={tabKey ? "tabpanel" : undefined}>
+			{children}
+		</div>
+	);
+}
+
+interface PromptLogPanelProps {
+	/** Cards still waiting for an answer, drawn inline so they can be answered here. */
+	waiting: ReactNode[];
+	history: ReactNode[];
+}
+
+export function PromptLogPanel({ waiting, history }: PromptLogPanelProps) {
+	return (
+		<div className="space-y-5">
+			<PanelInfo>AI 給過你的提示都留在這裡，關掉的卡片也可以在這裡回應。</PanelInfo>
+			<section>
+				<h3 className="pb-2 text-[11px] font-medium uppercase tracking-wide text-[#5f6368]">等你回應 · {waiting.length}</h3>
+				{waiting.length === 0 ? <p className="text-[13px] text-[#5f6368]">目前沒有需要回應的提示。</p> : <div className="space-y-2">{waiting}</div>}
+			</section>
+			<section>
+				<h3 className="pb-1 text-[11px] font-medium uppercase tracking-wide text-[#5f6368]">紀錄</h3>
+				{history.length === 0 ? <p className="text-[13px] text-[#5f6368]">還沒有紀錄。</p> : <ul className="divide-y divide-[#eef0f1]">{history}</ul>}
+			</section>
+		</div>
+	);
 }
