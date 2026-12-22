@@ -3692,6 +3692,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const unreadIdeaBlockCountLabel = formatUnreadCount(unreadIdeaBlockCount);
 	const unreadPublicChatCountLabel = unreadPublicChatCount > 99 ? "99+" : String(unreadPublicChatCount);
 	const visibleSimilarityCues = canShowSimilarityCues && isSimilarityCueDisplayPhase(visiblePhase) ? cues : [];
+	// Desktop cues float above the lower part of this list, so leave room to scroll every idea clear of them.
+	const hasFloatingCues = !isCompactLayout && visibleSimilarityCues.length > 0;
 	const ideaBlockChatShareCueContent =
 		ideaBlockChatShareNotices.length > 0 ? (
 			<IdeaBlockChatShareCueContent notices={ideaBlockChatShareNotices} onView={viewIdeaBlockChatShareNotice} onRetry={retryIdeaBlockChatShareNotice} onDismiss={dismissIdeaBlockChatShareNotice} />
@@ -3837,15 +3839,15 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								</div>
 							</section>
 						)}
-						<section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-background">
-							<div className="flex items-center justify-between gap-3 border-b px-3 py-2">
+						<section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-background max-xl:flex-1 max-xl:rounded-none max-xl:border-0">
+							<div className="flex items-center justify-between gap-3 border-b px-3 py-2 max-xl:border-b-0 max-xl:px-1 max-xl:pb-0">
 								<h2 className="text-sm font-medium">Idea Blocks</h2>
 								{whisperStatusLabel && (
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
-								<div className="grid gap-2 pb-3">
+							<ScrollArea className="min-h-0 flex-1 p-3 max-xl:px-1 max-xl:py-2" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
+								<div className={cn("grid gap-2 pb-3", hasFloatingCues && "pb-60")}>
 									{ideaBlocks.length === 0 && (
 										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
 									)}

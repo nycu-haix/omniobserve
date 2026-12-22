@@ -433,8 +433,8 @@ export function IdeaBlockItem({
 										</Button>
 									)}
 									{!isDeleted && canShareCurrentBlock && (
-										<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 gap-1 px-2 text-xs" title={shareButtonTitle} size="sm" variant="ghost" onClick={shareBlockToChat}>
-											<MessageSquareShare className="h-4 w-4" aria-hidden="true" />
+										<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" title={shareButtonTitle} size="sm" variant="ghost" onClick={shareBlockToChat}>
+											<MessageSquareShare className="h-3.5 w-3.5" aria-hidden="true" />
 											傳到聊天
 										</Button>
 									)}
@@ -470,14 +470,6 @@ export function IdeaBlockItem({
 				<div className="ml-6 mr-2 grid gap-1.5 touch:mx-2 overflow-hidden rounded-lg px-0.5 py-0.5">
 					{shouldShowCue && (
 						<div className="flex flex-wrap items-center gap-1.5">
-							<Badge className="w-fit" variant="secondary">
-								Similarity
-							</Badge>
-							{similarityReasonTag && (
-								<Badge className={cn("w-fit", similarityReasonTag.className)} variant="outline">
-									{similarityReasonTag.label}
-								</Badge>
-							)}
 							{shouldShowSimilarityReasonShareAction && (
 								<Button
 									aria-label="分享我的理由給相似想法對象"

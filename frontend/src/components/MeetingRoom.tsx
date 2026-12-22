@@ -403,9 +403,9 @@ function CompactPhaseStatus({ phase, endTimeMs, isInline = false }: { phase: Ses
 	return (
 		<div
 			className={cn(
-				"shrink-0 rounded-md border bg-background px-2.5 py-1 text-xs leading-4",
+				"shrink-0 rounded-md bg-muted px-2.5 py-1 text-[13px] leading-4",
 				isInline ? "flex h-8 items-center gap-2" : "grid justify-items-end short:flex short:items-center short:gap-2",
-				isGroupPhase(phase) ? "border-primary/25 text-primary" : "border-muted-foreground/20 text-muted-foreground"
+				isGroupPhase(phase) ? "bg-primary/10 text-primary" : "text-foreground/80"
 			)}
 			aria-label={isTimeUp ? `${phaseLabel} 時間到` : endTimeMs > 0 ? `${phaseLabel} 剩餘時間 ${formattedTime}` : phaseLabel}
 			role="group"
@@ -934,7 +934,7 @@ function SortableLostAtSeaItem({
 		<div
 			ref={setNodeRef}
 			className={cn(
-				"grid min-h-10 w-full shrink-0 cursor-grab select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 short:py-0 [-webkit-touch-callout:none]",
+				"grid min-h-10 w-full shrink-0 cursor-grab select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 xl:py-0.5 short:py-0 [-webkit-touch-callout:none]",
 				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]",
 				isLocked && "cursor-default bg-muted/20",
 				isRankConflict && "border-muted-foreground/30",
@@ -952,7 +952,7 @@ function SortableLostAtSeaItem({
 			{showImage && (
 				<button
 					type="button"
-					className="h-7 w-10 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14 short:touch:h-9 short:touch:w-12"
+					className="h-8 w-11 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14 short:touch:h-9 short:touch:w-12"
 					aria-label={`放大查看 ${item.label}`}
 					title="查看說明"
 					onClick={event => {
@@ -974,7 +974,7 @@ function SortableLostAtSeaItem({
 					{isBeyondRankingLimit ? "不改" : item.rank}
 				</span>
 			) : (
-				<span className="relative grid h-7 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
+				<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
 					<span className={cn("text-center", !isBeyondRankingLimit && "min-w-4")}>{isBeyondRankingLimit ? "不改" : item.rank}</span>
 					<ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
 					<select
@@ -1118,7 +1118,7 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 [@media(max-height:759px)]:gap-1">
+		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 xl:gap-1.5 [@media(max-height:759px)]:gap-1">
 			{readOnly && (
 				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1142,7 +1142,7 @@ function LostAtSeaRankingPanel({
 						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
 					</span>
-					{!pausedReason && <span className="md:hidden">第 1 名最優先</span>}
+					{!pausedReason && <span className="md:hidden short:hidden">第 1 名最優先</span>}
 					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 後，差 4 名以上會上色</span>}
 				</p>
 			)}
@@ -1328,7 +1328,7 @@ function TaskWorkspace({
 	const isCapstoneItemListLoaded = isCapstoneTask && capstoneItemCount > 0;
 	const isCapstoneUploadAvailable = isCapstoneTask && (currentPhase === "private" || isPrivatePhase1(currentPhase) || isPrivatePhase2(currentPhase));
 	const taskReferencePanelId = "task-reference-panel";
-	const isNarrowLayout = useMediaQuery("(max-width: 767px)");
+	const isNarrowLayout = useMediaQuery("(max-width: 767px), (max-height: 500px)");
 	const [isTaskReferenceOpen, setIsTaskReferenceOpen] = useState(false);
 	const [isPosterZoomed, setIsPosterZoomed] = useState(false);
 	const closePosterZoom = useCallback(() => setIsPosterZoomed(false), []);
@@ -1430,7 +1430,7 @@ function TaskWorkspace({
 	return (
 		<section
 			className={cn(
-				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 [@media(max-height:759px)]:gap-2 [@media(max-height:759px)]:p-2 short:gap-1.5",
+				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 [@media(max-height:759px)]:gap-2 [@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
 				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
 					? "grid-rows-[auto_auto_minmax(0,1fr)]"
 					: "grid-rows-[auto_minmax(0,1fr)]"
@@ -1519,7 +1519,10 @@ function TaskWorkspace({
 					<TaskLoadState status={loadStatus} onRetry={onRetryLoad} />
 				) : isNarrowLayout && paneContents.length > 1 && activeNarrowPane ? (
 					<div
-						className={cn("grid h-full min-h-0 gap-2", isReferenceImageFailed && activeNarrowPane !== "task-instructions" ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}
+						className={cn(
+							"grid h-full min-h-0 gap-2 short:gap-1",
+							isReferenceImageFailed && activeNarrowPane !== "task-instructions" ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
+						)}
 					>
 						<div className="flex min-w-0 border-b" role="group" aria-label="切換任務區塊">
 							{paneContents.map(content => (
@@ -1528,7 +1531,7 @@ function TaskWorkspace({
 									type="button"
 									aria-pressed={content === activeNarrowPane}
 									className={cn(
-										"-mb-px min-h-11 min-w-0 flex-1 border-b-2 px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+										"-mb-px min-h-11 min-w-0 flex-1 border-b-2 px-2 text-sm short:min-h-8 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
 										content === activeNarrowPane ? "border-primary text-foreground" : "border-transparent text-muted-foreground"
 									)}
 									onClick={() => setNarrowPaneContent(content)}
@@ -1807,7 +1810,7 @@ function TaskPane({
 			aria-label={isCollapsed ? `${TASK_PANE_CONTENT_LABELS[pane.content]} 已收合` : TASK_PANE_CONTENT_LABELS[pane.content]}
 		>
 			<header
-				className={cn("flex min-h-10 shrink-0 items-center justify-between gap-2 border-b bg-muted/35 px-3 py-1.5 short:min-h-7 short:py-0.5", isCollapsed && "min-h-0 justify-center border-b-0 p-1")}
+				className={cn("flex min-h-9 shrink-0 items-center justify-between gap-2 border-b bg-muted/35 px-3 py-1 short:min-h-7 short:py-0.5", isCollapsed && "min-h-0 justify-center border-b-0 p-1")}
 			>
 				<div className="flex min-w-0 items-center gap-2">
 					<h2
@@ -1821,7 +1824,7 @@ function TaskPane({
 					</h2>
 				</div>
 				{!isCollapsed && TASK_PANE_OWNERSHIP[pane.content] && (
-					<span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-xs text-muted-foreground">{TASK_PANE_OWNERSHIP[pane.content]}</span>
+					<span className="shrink-0 rounded-full bg-background px-2 text-[13px] leading-5 text-muted-foreground">{TASK_PANE_OWNERSHIP[pane.content]}</span>
 				)}
 			</header>
 			<div className={cn("min-h-0 overflow-hidden p-2", isCollapsed && "hidden")}>{children}</div>

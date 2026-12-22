@@ -22,7 +22,7 @@ interface MeetingViewNavProps {
 export function MeetingViewNav({ activeView, unreadCounts, onSelect, status }: MeetingViewNavProps) {
 	return (
 		<div className="flex min-w-0 items-center gap-2 xl:hidden">
-			<nav className="grid min-w-0 flex-1 grid-cols-4 rounded-lg bg-muted p-1" aria-label="會議區塊">
+			<nav className="grid min-w-0 flex-1 grid-cols-4 rounded-lg bg-muted p-1 short:p-0.5" aria-label="會議區塊">
 				{VIEWS.map(({ id, label, Icon }) => {
 					const isActive = activeView === id;
 					const unread = isActive ? 0 : (unreadCounts[id] ?? 0);

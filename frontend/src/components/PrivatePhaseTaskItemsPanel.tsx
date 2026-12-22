@@ -172,20 +172,20 @@ function PrivatePhaseTaskItemRow({
 	const downLabel = getPrivatePhaseTaskItemActionLabel("降低優先順序：", item, index);
 	const editLabel = getPrivatePhaseTaskItemActionLabel("編輯", item, index);
 	const deleteLabel = getPrivatePhaseTaskItemActionLabel("刪除", item, index);
+	// The statement usually names both already, e.g. 放大「主標題」.
+	const extraLabel = [item.component_label, item.action_label].filter(label => ![...label].every(character => item.statement.includes(character))).join(" / ");
 
 	return (
 		<div
 			className={cn(
-				"grid min-h-10 select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg border bg-background px-3 py-2 transition-colors max-md:pb-1",
+				"grid min-h-10 select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg border bg-background px-3 py-2 transition-colors",
 				(isMoving || isDeleting) && "opacity-60"
 			)}
 		>
-			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary md:row-span-2">{item.priority || index + 1}</span>
-			<div className="min-w-0 break-words text-sm font-medium leading-6 max-md:col-span-2 md:self-end">{item.statement}</div>
-			<div className="col-start-2 row-start-2 min-w-0 text-xs leading-5 text-muted-foreground md:self-start">
-				{[item.component_label, item.action_label].filter(label => ![...label].every(character => item.statement.includes(character))).join(" / ")}
-			</div>
-			<div className="col-start-3 flex shrink-0 items-center max-md:row-start-2 md:row-span-2 md:row-start-1 md:gap-1">
+			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary">{item.priority || index + 1}</span>
+			<div className="min-w-0 break-words text-sm font-medium leading-6 ">{item.statement}</div>
+			{extraLabel && <div className="col-span-2 col-start-2 min-w-0 text-xs leading-5 text-muted-foreground">{extraLabel}</div>}
+			<div className="col-start-3 row-start-1 flex shrink-0 items-center md:gap-1 touch:[&>button]:min-w-9 touch:[&>button]:w-9">
 				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={upLabel} aria-label={upLabel} disabled={isFirst || isMoving || isDeleting} onClick={() => onMove(item.id, -1)}>
 					<ArrowUp className="h-4 w-4" />
 				</Button>
@@ -213,6 +213,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [isComponentListOpen, setIsComponentListOpen] = useState(false);
+	const [isBuilderRequested, setIsBuilderRequested] = useState(false);
 	const builderRef = useRef<HTMLDivElement | null>(null);
 	const participantUserId = getParticipantUserId(participantId);
 	const selectedComponent = builder.components.find(item => item.id === form.componentId);
@@ -230,6 +231,13 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const requiredItemCount = minimumItemCount(builder);
 	const editingItem = editingItemId === null ? undefined : items.find(item => item.id === editingItemId);
 	const canDeleteEditingItem = !!editingItem && !isDeletingTaskItem && !isSaving;
+
+	// With items already listed the builder waits behind its button, so the choices are never half cut off.
+	const isBuilderOpen = isBuilderRequested || !!selectedComponent || (!isLoading && items.length === 0);
+	const openBuilder = () => {
+		setIsBuilderRequested(true);
+		window.requestAnimationFrame(() => builderRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+	};
 
 	const resetForm = useCallback(() => {
 		setForm(createPhaseTaskForm());
@@ -348,7 +356,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 
 	const editTaskItem = (item: PrivatePhaseTaskItem) => {
 		setEditingItemId(item.id);
-		builderRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+		openBuilder();
 		setForm({
 			componentId: item.component_id,
 			actionId: item.action_id,
@@ -453,7 +461,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						))}
 				</div>
 
-				<div ref={builderRef} className="grid scroll-mt-1 gap-4 rounded-md border bg-muted/40 p-3" role="group" aria-label="建立第一階段改善項目">
+				<div ref={builderRef} className={cn("grid scroll-mt-1 gap-4 rounded-md border bg-muted/40 p-3", !isBuilderOpen && "hidden")} role="group" aria-label="建立第一階段改善項目">
 					<>
 						<div className="grid gap-2">
 							<div className="flex items-center justify-between gap-2">
@@ -550,8 +558,10 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							</Button>
 						)}
 					</div>
+				) : isBuilderOpen ? (
+					<p className="flex min-h-10 flex-1 items-center rounded-md bg-muted px-3 text-sm text-muted-foreground">先選一個海報元件</p>
 				) : (
-					<Button type="button" variant="outline" className="h-10 min-w-0 flex-1 gap-2" onClick={() => builderRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+					<Button type="button" variant="outline" className="h-10 min-w-0 flex-1 gap-2" onClick={openBuilder}>
 						<Plus className="h-4 w-4" aria-hidden="true" />
 						新增改善項目
 					</Button>

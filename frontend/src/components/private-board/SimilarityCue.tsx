@@ -102,7 +102,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 				const message = isDifferentReason ? "有人和你有相似的想法但原因略有不同。" : "有人和你想法一樣，要不要試著發表？";
 				return (
 					<div
-						className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm max-sm:relative max-sm:pr-11 max-sm:[&>div:last-child]:-mr-8 sm:max-xl:flex sm:max-xl:items-center sm:max-xl:gap-3"
+						className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 short:p-1.5 max-xl:shadow-sm max-sm:relative max-sm:pr-11 max-sm:[&>div:last-child]:-mr-8 sm:max-xl:flex sm:max-xl:items-center sm:max-xl:gap-3"
 						key={cue.id}
 						role="status"
 					>
