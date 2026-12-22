@@ -922,7 +922,7 @@ function SortableLostAtSeaItem({
 			{showImage && (
 				<button
 					type="button"
-					className="h-7 w-10 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14"
+					className="h-7 w-10 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14 short:touch:h-9 short:touch:w-12"
 					aria-label={`放大查看 ${item.label}`}
 					title="查看說明"
 					onClick={event => {
@@ -971,7 +971,7 @@ function SortableLostAtSeaItem({
 						{item.componentLabel}
 					</span>
 				)}
-				<span className="min-w-0 whitespace-normal break-words max-sm:order-first max-sm:basis-full">{item.label}</span>
+				<span className={cn("min-w-0 whitespace-normal break-words max-sm:order-first max-sm:basis-full", item.componentLabel && "max-sm:text-sm")}>{item.label}</span>
 				{showActionLabel && <span className="shrink-0 text-xs font-medium leading-4 text-muted-foreground">{item.actionLabel}</span>}
 				{isOwnItem && (
 					<span
@@ -1013,7 +1013,7 @@ function SortableLostAtSeaItem({
 				<button
 					ref={setActivatorNodeRef}
 					type="button"
-					className="grid h-8 w-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-11"
+					className="grid h-8 w-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-11 short:touch:h-9"
 					{...attributes}
 					aria-label={`調整順序：${itemAriaLabel}`}
 				>
