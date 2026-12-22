@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, CircleDashed, FileText, MessageSquareShare, Pencil, RotateCcw, Trash2, UserRound, X } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleDashed, FileText, MessageSquareShare, Pencil, RotateCcw, Trash2, UserRound } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { DEFAULT_SESSION_PHASE, isGroupPhase, type SessionPhase } from "../../lib/sessionPhase";
 import { isSimilarityCueDisplayPhase } from "../../lib/similarityCueLifecycle";
@@ -295,7 +295,8 @@ export function IdeaBlockItem({
 				shouldShowPublicContext && "border-neutral-900/70 pt-5",
 				similarityReasonTitleColor,
 				isDeleted && "border-muted bg-muted/35 text-muted-foreground",
-				isHighlighted && "ring-2 ring-primary",
+				isHighlighted && !block.expanded && "ring-2 ring-primary",
+				block.expanded && !isGenerating && !isDeleted && "rounded-b-none border-x-0 border-t-0 border-b-border",
 				isGenerating && "animate-pulse text-muted-foreground"
 			)}
 			onClick={() => {
@@ -447,8 +448,10 @@ export function IdeaBlockItem({
 		</div>
 	);
 
+	const isExpanded = !!block.expanded && !isGenerating && !isDeleted;
+
 	return (
-		<div className="grid gap-2">
+		<div className={cn(isExpanded ? "rounded-lg border bg-background" : "grid gap-2", isExpanded && shouldShowCue && "border-primary", isExpanded && isHighlighted && "ring-2 ring-primary")}>
 			{shouldShowCue && block.cueText ? (
 				<TooltipProvider>
 					<Tooltip>
@@ -466,8 +469,8 @@ export function IdeaBlockItem({
 				</p>
 			)}
 
-			{block.expanded && !isGenerating && !isDeleted && (
-				<div className="ml-6 mr-2 grid gap-1.5 touch:mx-2 overflow-hidden rounded-lg px-0.5 py-0.5">
+			{isExpanded && (
+				<div className="grid gap-1.5 p-2.5 pt-2">
 					{shouldShowCue && (
 						<div className="flex flex-wrap items-center gap-1.5">
 							{shouldShowSimilarityReasonShareAction && (
@@ -521,6 +524,20 @@ export function IdeaBlockItem({
 						onChange={event => setDraftAiSummary(event.target.value)}
 					/>
 
+					{(aiSummaryChanged || (saveError && !isEditingTitle)) && (
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							{saveError && !isEditingTitle ? <p className="text-xs text-destructive">{saveError}</p> : <p className="text-xs text-muted-foreground">修改後記得儲存</p>}
+							<div className="flex items-center gap-2">
+								<Button aria-label="取消修改內容" className="h-8 px-3" size="sm" variant="ghost" onClick={cancelAiSummaryEditing} disabled={isSaving}>
+									取消
+								</Button>
+								<Button aria-label="儲存內容" className="h-8 px-3" size="sm" onClick={() => void saveDraft()} disabled={!canSaveAiSummary}>
+									儲存
+								</Button>
+							</div>
+						</div>
+					)}
+
 					<div className="flex flex-wrap gap-x-1 gap-y-0.5">
 						{!block.isDraft && (
 							<Button aria-label={`編輯標題：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={startTitleEditing} disabled={isSaving || isEditingTitle}>
@@ -546,20 +563,6 @@ export function IdeaBlockItem({
 							刪除
 						</Button>
 					</div>
-
-					{(aiSummaryChanged || (saveError && !isEditingTitle)) && (
-						<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-							{saveError && !isEditingTitle ? <p className="text-xs text-destructive">{saveError}</p> : <p className="text-xs text-muted-foreground">內容已修改</p>}
-							<div className="flex items-center gap-2">
-								<Button aria-label="取消修改內容" className="h-7 w-7" size="icon" variant="ghost" onClick={cancelAiSummaryEditing} disabled={isSaving}>
-									<X className="h-3.5 w-3.5" />
-								</Button>
-								<Button aria-label="儲存內容" className="h-7 w-7" size="icon" onClick={() => void saveDraft()} disabled={!canSaveAiSummary}>
-									<Check className="h-3.5 w-3.5" />
-								</Button>
-							</div>
-						</div>
-					)}
 				</div>
 			)}
 		</div>

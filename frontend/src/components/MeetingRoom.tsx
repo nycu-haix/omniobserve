@@ -851,12 +851,14 @@ function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scop
 			<div
 				ref={setNodeRef}
 				className={cn(
-					"mt-1 grid shrink-0 gap-0.5 rounded-lg border border-dashed border-muted-foreground/50 px-3 py-2 text-[13px] leading-5 text-muted-foreground transition-colors",
+					"mt-1 grid shrink-0 gap-0.5 rounded-lg border border-dashed border-muted-foreground/50 px-3 py-2 xl:py-1 text-[13px] leading-5 text-muted-foreground transition-colors",
 					isOver && "border-primary bg-primary/5 text-primary"
 				)}
 			>
-				<p className="font-medium text-foreground">不改動（0 項）</p>
-				<p>拖到這裡，或在名次選單選「不改動」，就不列入改善排序。最多列入 {limit} 項。</p>
+				<p className="font-medium text-foreground xl:hidden">不改動（0 項）</p>
+				<p className="xl:truncate" title="拖到這裡，或在名次選單選「不改動」，就不列入改善排序">
+					<span className="font-medium text-foreground max-xl:hidden">不改動（0 項）：</span>拖到這裡，或在名次選單選「不改動」。最多列入 {limit} 項。
+				</p>
 			</div>
 		);
 	}
@@ -940,7 +942,7 @@ function SortableLostAtSeaItem({
 		<div
 			ref={setNodeRef}
 			className={cn(
-				"grid min-h-10 w-full shrink-0 cursor-grab select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 xl:py-0.5 short:py-0 [-webkit-touch-callout:none]",
+				"grid min-h-10 w-full shrink-0 cursor-grab xl:min-h-9 select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 xl:py-px short:py-0 [-webkit-touch-callout:none]",
 				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]",
 				isLocked && "cursor-default bg-muted/20",
 				isRankConflict && "border-muted-foreground/30",
@@ -1124,7 +1126,7 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 xl:gap-1.5 [@media(max-height:759px)]:gap-1">
+		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1">
 			{readOnly && (
 				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

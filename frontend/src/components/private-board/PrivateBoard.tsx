@@ -3840,8 +3840,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 							</section>
 						)}
 						<section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-background max-xl:flex-1 max-xl:rounded-none max-xl:border-0">
-							<div className="flex items-center justify-between gap-3 border-b px-3 py-2 max-xl:border-b-0 max-xl:px-1 max-xl:pb-0">
-								<h2 className="text-sm font-medium">Idea Blocks</h2>
+							<div className={cn("flex items-center justify-between gap-3 border-b px-3 py-2 max-xl:border-b-0 max-xl:px-1 max-xl:py-0", whisperStatusLabel && "max-xl:justify-end max-xl:pt-1")}>
+								<h2 className="text-sm font-medium max-xl:sr-only">Idea Blocks</h2>
 								{whisperStatusLabel && (
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
