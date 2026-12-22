@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useMessageQueue } from "./useMessageQueue";
 
 interface WebSocketMessage {
 	type?: string;
@@ -18,7 +19,7 @@ export function useWebSocket(
 	reconnect: () => void;
 	reconnectKey: number;
 } {
-	const [lastMessage, setLastMessage] = useState<object | null>(null);
+	const [lastMessage, enqueueMessage] = useMessageQueue<object>();
 	const [isConnected, setIsConnected] = useState(false);
 	const [hasGivenUp, setHasGivenUp] = useState(false);
 	const [reconnectKey, setReconnectKey] = useState(0);
@@ -61,10 +62,10 @@ export function useWebSocket(
 				try {
 					const parsedMessage = JSON.parse(event.data) as WebSocketMessage;
 					console.info("[board-ws] receive", parsedMessage);
-					setLastMessage(parsedMessage);
+					enqueueMessage(parsedMessage);
 				} catch {
 					console.info("[board-ws] receive raw", event.data);
-					setLastMessage({ type: "raw_message", payload: event.data });
+					enqueueMessage({ type: "raw_message", payload: event.data });
 				}
 			};
 
@@ -106,7 +107,7 @@ export function useWebSocket(
 			socketRef.current?.close();
 			socketRef.current = null;
 		};
-	}, [displayName, participantId, reconnectKey, sessionId]);
+	}, [displayName, enqueueMessage, participantId, reconnectKey, sessionId]);
 
 	const sendMessage = useCallback((msg: object) => {
 		if (socketRef.current?.readyState === WebSocket.OPEN) {
