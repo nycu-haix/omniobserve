@@ -313,11 +313,11 @@ export function IdeaBlockItem({
 					NOW
 				</span>
 			)}
-			{isEditingTitle && icon}
+			{isEditingTitle && <span className="max-sm:hidden">{icon}</span>}
 			{isEditingTitle ? (
 				<input
 					className={cn(
-						"min-w-40 flex-1 rounded-md border bg-background px-2 py-1 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:text-base",
+						"min-w-40 flex-1 rounded-md border border-input bg-background px-2 py-1 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:text-base max-sm:order-first max-sm:basis-full",
 						titleTooLong && "border-destructive focus:border-destructive"
 					)}
 					aria-label="想法標題"
@@ -424,8 +424,16 @@ export function IdeaBlockItem({
 										</Button>
 									)}
 									{!isDeleted && canShareCurrentBlock && (
-										<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 w-7" title={shareButtonTitle} size="icon" variant="ghost" onClick={shareBlockToChat}>
-											<MessageSquareShare className="h-4 w-4" />
+										<Button
+											aria-label={`${shareButtonTitle}：${rowLabel}`}
+											className="h-7 w-7 touch:w-auto touch:gap-1 touch:px-2"
+											title={shareButtonTitle}
+											size="icon"
+											variant="ghost"
+											onClick={shareBlockToChat}
+										>
+											<MessageSquareShare className="h-4 w-4" aria-hidden="true" />
+											<span className="hidden text-xs touch:inline">分享</span>
 										</Button>
 									)}
 									{!isDeleted && !block.isDraft && (
@@ -545,7 +553,7 @@ export function IdeaBlockItem({
 						ref={aiSummaryTextareaRef}
 						aria-label="想法內容"
 						rows={1}
-						className="min-h-8 w-full resize-none overflow-hidden rounded-md border bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
+						className="min-h-8 w-full resize-none overflow-hidden rounded-md border border-input bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
 						value={draftAiSummary}
 						onChange={event => setDraftAiSummary(event.target.value)}
 					/>

@@ -501,7 +501,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 										value={form.detail}
 										inputMode="numeric"
 										pattern="[0-9]*"
-										className="h-10 rounded-md border bg-background px-3 py-2 text-sm touch:h-11 touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
+										className="h-10 rounded-md border border-input bg-background px-3 py-2 text-sm touch:h-11 touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
 										placeholder={selectedAction?.detail_input?.placeholder_zh || "例如：7"}
 										onChange={event => {
 											setForm(current => ({ ...current, detail: event.target.value }));
@@ -519,7 +519,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 									<textarea
 										value={form.detail}
 										maxLength={280}
-										className="min-h-20 resize-y rounded-md border bg-background px-3 py-2 text-sm touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
+										className="min-h-20 resize-y rounded-md border border-input bg-background px-3 py-2 text-sm touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
 										placeholder="例如：改成更有活動邀請感的語氣"
 										onChange={event => {
 											setForm(current => ({ ...current, detail: event.target.value }));

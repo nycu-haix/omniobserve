@@ -41,6 +41,7 @@ import { getRankingOwnerLabel, isOwnedRankingItem } from "../lib/rankingOwnershi
 import { getRankingInteractionState, type RankingScope } from "../lib/rankingPhasePermissions";
 import {
 	DEFAULT_SESSION_PHASE,
+	getSessionPhaseHint,
 	getSessionPhaseLabel,
 	isGroupPhase,
 	isPrivatePhase1,
@@ -144,13 +145,17 @@ const DEFAULT_PRIVATE_BOARD_WIDTH = 500;
 const MIN_PRIVATE_BOARD_WIDTH = 420;
 const MIN_MEETING_COLUMN_WIDTH = 640;
 const PRIVATE_BOARD_WIDTH_STORAGE_KEY = "omni.meeting.privateBoardWidth";
-const MIN_JITSI_HEIGHT = 220;
-const MIN_TASK_WORKSPACE_HEIGHT = 260;
+const MIN_JITSI_HEIGHT = 150;
+const MIN_TASK_WORKSPACE_HEIGHT = 340;
 const PREFERRED_JITSI_VIEWPORT_RATIO = 0.34;
+// Short laptop windows give the ranking priority; the video can still be resized by hand.
+const SHORT_VIEWPORT_HEIGHT = 760;
+const SHORT_JITSI_VIEWPORT_RATIO = 0.23;
 const MEETING_VERTICAL_PADDING = 32;
 const JITSI_RESIZE_HANDLE_HEIGHT = 16;
 const MIC_CONTROLS_HEIGHT = 40;
 const MEETING_ROW_GAP_HEIGHT = 4;
+const PHASE_NOTICE_MS = 8000;
 const PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD = 3;
 const MAX_TASK_PANES = 3;
 const RANK_OPTION_UNCHANGED = "unchanged";
@@ -163,6 +168,10 @@ const TASK_PANE_CONTENT_LABELS: Record<TaskPaneContent, string> = {
 	"phase-task-items": "改善項目",
 	"private-ranking": "Private 排序",
 	"public-ranking": "Public 排序"
+};
+const TASK_PANE_OWNERSHIP: Partial<Record<TaskPaneContent, string>> = {
+	"private-ranking": "你的排序",
+	"public-ranking": "全組共用"
 };
 const ITEM_DESCRIPTIONS: Record<string, string> = {
 	sextant: "航海上用來測量天體或地平線角度的儀器。",
@@ -388,7 +397,8 @@ function CompactPhaseStatus({ phase, endTimeMs, isInline = false }: { phase: Ses
 	const minutes = Math.floor(timeLeft / 60);
 	const seconds = timeLeft % 60;
 	const phaseLabel = getSessionPhaseLabel(phase);
-	const formattedTime = `${minutes}:${seconds.toString().padStart(2, "0")}`;
+	const isTimeUp = endTimeMs > 0 && timeLeft === 0;
+	const formattedTime = isTimeUp ? "時間到" : `${minutes}:${seconds.toString().padStart(2, "0")}`;
 
 	return (
 		<div
@@ -397,11 +407,14 @@ function CompactPhaseStatus({ phase, endTimeMs, isInline = false }: { phase: Ses
 				isInline ? "flex h-8 items-center gap-2" : "grid justify-items-end short:flex short:items-center short:gap-2",
 				isGroupPhase(phase) ? "border-primary/25 text-primary" : "border-muted-foreground/20 text-muted-foreground"
 			)}
-			aria-label={endTimeMs > 0 ? `${phaseLabel} 剩餘時間 ${formattedTime}` : phaseLabel}
+			aria-label={isTimeUp ? `${phaseLabel} 時間到` : endTimeMs > 0 ? `${phaseLabel} 剩餘時間 ${formattedTime}` : phaseLabel}
 			role="group"
 		>
+			<span className="sr-only" role="status">
+				{isTimeUp && `${phaseLabel} 時間到`}
+			</span>
 			<span className="whitespace-nowrap font-medium">{phaseLabel}</span>
-			{endTimeMs > 0 && <span className="font-mono text-sm font-semibold leading-5 tabular-nums text-foreground">{formattedTime}</span>}
+			{endTimeMs > 0 && <span className={cn("text-sm font-semibold leading-5 tabular-nums text-foreground", !isTimeUp && "font-mono")}>{formattedTime}</span>}
 		</div>
 	);
 }
@@ -502,7 +515,7 @@ function clampJitsiHeight(height: number) {
 }
 
 function getPreferredJitsiHeight() {
-	return clampJitsiHeight(Math.round(getViewportHeight() * PREFERRED_JITSI_VIEWPORT_RATIO));
+	return clampJitsiHeight(Math.round(getViewportHeight() * (getViewportHeight() < SHORT_VIEWPORT_HEIGHT ? SHORT_JITSI_VIEWPORT_RATIO : PREFERRED_JITSI_VIEWPORT_RATIO)));
 }
 
 function normalizeRankingItemIds(itemIds: string[], defaultItemIds: string[]): string[] {
@@ -1095,7 +1108,7 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 [@media(max-height:759px)]:gap-1">
 			{readOnly && (
 				<div className="flex items-center gap-2 rounded-md border bg-muted/35 px-3 py-2 text-xs font-medium text-muted-foreground">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1116,9 +1129,11 @@ function LostAtSeaRankingPanel({
 			{items.length > 0 && !readOnly && (
 				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:hidden")}>
 					<span className={cn(pausedReason && "flex items-center gap-1.5 font-medium text-foreground")}>
-						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
+						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
+						{scope === "public" && <span className="md:hidden">全組共用，</span>}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
 					</span>
-					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 比 Public 後</span>}
+					{!pausedReason && <span className="md:hidden">第 1 名最優先</span>}
+					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 後，差距大會上色</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1200,11 +1215,11 @@ function TaskReferenceList({
 	);
 }
 
-function TaskReferencePanel({ id, builder }: { id: string; builder: Phase1BuilderConfig }) {
+function TaskReferencePanel({ id, builder, isEmbedded = false }: { id: string; builder: Phase1BuilderConfig; isEmbedded?: boolean }) {
 	return (
 		<section
 			id={id}
-			className="grid max-h-[min(13rem,35dvh)] shrink-0 content-start gap-3 overflow-y-auto rounded-md border bg-muted/35 p-3 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
+			className={cn("grid shrink-0 content-start gap-3 rounded-md border bg-background p-3", !isEmbedded && "max-h-[min(13rem,35dvh)] overflow-y-auto sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}
 			aria-label="海報元件與改善動作說明"
 		>
 			<TaskReferenceList title="海報元件" items={builder.components} getDescription={getComponentReferenceDescription} getMeta={getComponentReferenceMeta} />
@@ -1305,6 +1320,9 @@ function TaskWorkspace({
 	const taskReferencePanelId = "task-reference-panel";
 	const isNarrowLayout = useMediaQuery("(max-width: 767px)");
 	const [isTaskReferenceOpen, setIsTaskReferenceOpen] = useState(false);
+	const [isPosterZoomed, setIsPosterZoomed] = useState(false);
+	const closePosterZoom = useCallback(() => setIsPosterZoomed(false), []);
+	const posterZoomRef = useDialogFocus<HTMLDivElement>(isPosterZoomed, closePosterZoom);
 	const closeTaskReference = useCallback(() => setIsTaskReferenceOpen(false), []);
 	const referenceSheetRef = useDialogFocus<HTMLDivElement>(isTaskReferenceOpen && isNarrowLayout, closeTaskReference);
 	const [narrowPaneContent, setNarrowPaneContent] = useState<TaskPaneContent | null>(null);
@@ -1317,6 +1335,8 @@ function TaskWorkspace({
 
 	const paneContents = getTaskPaneContents(visibleLayout);
 	const activeNarrowPane = narrowPaneContent && paneContents.includes(narrowPaneContent) ? narrowPaneContent : paneContents[0];
+
+	const isReferenceInInstructions = isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && paneContents.includes("task-instructions");
 
 	const renderPaneContent = (content: TaskPaneContent) => {
 		if (!getTaskPaneContentAvailability(content, currentPhase, phase1BuilderEnabled)) {
@@ -1346,14 +1366,27 @@ function TaskWorkspace({
 		return (
 			<section className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="任務說明">
 				<div className="grid min-h-0 flex-1 content-start gap-3 overflow-auto rounded-md bg-muted/40 p-3 text-sm leading-6 text-foreground/90">
+					{isReferenceInInstructions && phase1Builder && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} isEmbedded />}
 					{referenceImageDisplaySrc && !isReferenceImageFailed && (
-						<img
-							className="max-h-[80vh] w-full rounded-md border bg-white object-contain"
-							src={referenceImageDisplaySrc}
-							alt={referenceImageAlt || taskTitle}
-							onLoad={() => setReferenceImageStatus({ src: normalizedReferenceImageSrc, retryToken: referenceImageRetryToken, failed: false })}
-							onError={() => setReferenceImageStatus({ src: normalizedReferenceImageSrc, retryToken: referenceImageRetryToken, failed: true })}
-						/>
+						<button
+							type="button"
+							className="group grid gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							aria-label="放大海報"
+							data-local-space-shortcut="true"
+							onClick={() => setIsPosterZoomed(true)}
+						>
+							<img
+								className="max-h-[80vh] w-full rounded-md border bg-white object-contain"
+								src={referenceImageDisplaySrc}
+								alt={referenceImageAlt || taskTitle}
+								onLoad={() => setReferenceImageStatus({ src: normalizedReferenceImageSrc, retryToken: referenceImageRetryToken, failed: false })}
+								onError={() => setReferenceImageStatus({ src: normalizedReferenceImageSrc, retryToken: referenceImageRetryToken, failed: true })}
+							/>
+							<span className="inline-flex w-fit items-center gap-1 text-[13px] font-medium leading-5 text-muted-foreground underline-offset-4 group-hover:text-foreground group-hover:underline">
+								<Maximize className="h-3.5 w-3.5" aria-hidden="true" />
+								點圖放大
+							</span>
+						</button>
 					)}
 					{referenceImageSrc && isReferenceImageFailed && (
 						<div className="grid gap-3 rounded-md border border-destructive/30 bg-background p-3 text-destructive" role="alert">
@@ -1390,8 +1423,10 @@ function TaskWorkspace({
 	return (
 		<section
 			className={cn(
-				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 short:gap-1.5 short:p-2",
-				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout) || (isCapstoneTask && !isCapstoneItemListLoaded) ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
+				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 [@media(max-height:759px)]:gap-2 [@media(max-height:759px)]:p-2 short:gap-1.5",
+				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
+					? "grid-rows-[auto_auto_minmax(0,1fr)]"
+					: "grid-rows-[auto_minmax(0,1fr)]"
 			)}
 			aria-label="任務"
 		>
@@ -1422,7 +1457,27 @@ function TaskWorkspace({
 					{headerStatus}
 				</div>
 			</header>
-			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && !isNarrowLayout && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} />}
+			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && !isNarrowLayout && !isReferenceInInstructions && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} />}
+			{isPosterZoomed && (
+				<div
+					ref={posterZoomRef}
+					role="dialog"
+					aria-modal="true"
+					aria-label={referenceImageAlt || taskTitle}
+					tabIndex={-1}
+					className="fixed inset-0 z-[65] grid grid-rows-[auto_minmax(0,1fr)] bg-background"
+				>
+					<div className="flex items-center justify-between gap-3 border-b px-4 py-2">
+						<p className="text-sm text-muted-foreground">捲動查看細節</p>
+						<Button type="button" variant="outline" size="sm" onClick={closePosterZoom}>
+							關閉
+						</Button>
+					</div>
+					<div className="overflow-auto p-2" tabIndex={0} aria-label="海報原尺寸">
+						<img className="mx-auto w-[max(100%,1000px)] max-w-none sm:w-[1100px]" src={referenceImageDisplaySrc} alt={referenceImageAlt || taskTitle} />
+					</div>
+				</div>
+			)}
 			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && isNarrowLayout && (
 				<div className="fixed inset-0 z-[60] flex items-end bg-foreground/40" onClick={closeTaskReference}>
 					<div
@@ -1702,7 +1757,7 @@ function TaskPaneSeparator({
 			onPointerDown={onPointerDown}
 			onKeyDown={onKeyDown}
 		>
-			<span className={cn("rounded-full bg-border transition-colors group-hover:bg-primary/30", isHorizontalSplit ? "h-20 w-0.5" : "h-0.5 w-20")} aria-hidden="true" />
+			<span className={cn("rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-primary/60", isHorizontalSplit ? "h-20 w-0.5" : "h-0.5 w-20")} aria-hidden="true" />
 		</button>
 	);
 }
@@ -1746,6 +1801,9 @@ function TaskPane({
 						{TASK_PANE_CONTENT_LABELS[pane.content]}
 					</h2>
 				</div>
+				{!isCollapsed && TASK_PANE_OWNERSHIP[pane.content] && (
+					<span className="shrink-0 rounded-full bg-background px-2 py-0.5 text-xs text-muted-foreground">{TASK_PANE_OWNERSHIP[pane.content]}</span>
+				)}
 			</header>
 			<div className={cn("min-h-0 overflow-hidden p-2", isCollapsed && "hidden")}>{children}</div>
 		</section>
@@ -1793,6 +1851,7 @@ export default function MeetingRoom() {
 	const [activeView, setActiveView] = useState<MeetingView>("task");
 	const [taskLoadStatus, setTaskLoadStatus] = useState<TaskLoadStatus>("loading");
 	const [taskLoadAttempt, setTaskLoadAttempt] = useState(0);
+	const [phaseNotice, setPhaseNotice] = useState<SessionPhase | null>(null);
 	const [rankingError, setRankingError] = useState<string | null>(null);
 	const [isConnectionLost, setIsConnectionLost] = useState(false);
 	const [isFullscreen, setIsFullscreen] = useState(false);
@@ -1879,6 +1938,14 @@ export default function MeetingRoom() {
 		const timer = window.setTimeout(() => setIsConnectionLost(!isConnected), isConnected ? 0 : 2000);
 		return () => window.clearTimeout(timer);
 	}, [isConnected]);
+
+	useEffect(() => {
+		if (!phaseNotice) {
+			return;
+		}
+		const timer = window.setTimeout(() => setPhaseNotice(null), PHASE_NOTICE_MS);
+		return () => window.clearTimeout(timer);
+	}, [phaseNotice]);
 
 	useEffect(() => {
 		if (!isShortcutHelpOpen) {
@@ -2391,6 +2458,7 @@ export default function MeetingRoom() {
 				const nextPhase = normalizeSessionPhase(lastMessage.phase);
 				if (nextPhase) {
 					setCurrentPhase(nextPhase);
+					setPhaseNotice(nextPhase);
 					setRankingCompletionState(current =>
 						current
 							? {
@@ -2597,9 +2665,6 @@ export default function MeetingRoom() {
 					跳到想法輸入
 				</Button>
 			</nav>
-			<div className="sr-only" role="status">
-				{getSessionPhaseLabel(currentPhase)}
-			</div>
 			{(!isJitsiFocused || !isCompactLayout) && (
 				<MeetingViewNav
 					activeView={activeView === "board" && boardTab === "public-chat" ? "chat" : activeView}
@@ -2725,7 +2790,7 @@ export default function MeetingRoom() {
 							onPointerDown={handleJitsiResizeStart}
 							onKeyDown={handleJitsiResizeKeyDown}
 						>
-							<span className="h-0.5 w-20 rounded-full bg-border transition-colors group-hover:bg-primary/30" aria-hidden="true" />
+							<span className="h-0.5 w-20 rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-primary/60" aria-hidden="true" />
 						</button>
 					)}
 					<div />
@@ -2802,6 +2867,7 @@ export default function MeetingRoom() {
 							</Button>
 						</StatusBanner>
 					)}
+					{phaseNotice && <StatusBanner tone="info" title={`已進入 ${getSessionPhaseLabel(phaseNotice)}`} detail={getSessionPhaseHint(phaseNotice)} />}
 					{rankingError && (
 						<StatusBanner tone="error" title="排序沒有儲存" detail={rankingError}>
 							<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setRankingError(null)}>
@@ -2976,7 +3042,7 @@ export default function MeetingRoom() {
 						onPointerDown={handlePrivateBoardResizeStart}
 						onKeyDown={handlePrivateBoardResizeKeyDown}
 					>
-						<span className="h-20 w-0.5 rounded-full bg-border transition-colors group-hover:bg-primary/30" aria-hidden="true" />
+						<span className="h-20 w-0.5 rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-primary/60" aria-hidden="true" />
 					</button>
 				)}
 				{isPrivateBoardCollapsed && !isCompactLayout && (

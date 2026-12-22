@@ -1281,6 +1281,26 @@ function linkTranscriptLinesToBlocks(lines: TranscriptLineType[], blocks: IdeaBl
 	return linkTranscriptLinesToReadyBlocks(lines, blocks);
 }
 
+function CaptionStrip({ caption, className, onOpen }: { caption: TranscriptLineType; className?: string; onOpen: () => void }) {
+	return (
+		<button
+			type="button"
+			className={cn(
+				"flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8",
+				className
+			)}
+			aria-label={`公開討論字幕，${caption.displayName || "參與者"}：${caption.text}。開啟逐字稿`}
+			onClick={onOpen}
+		>
+			<Captions className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+			<span className="line-clamp-2 min-w-0 flex-1 short:line-clamp-1">
+				{caption.displayName && <span className="font-semibold text-muted-foreground">{caption.displayName}: </span>}
+				{caption.text}
+			</span>
+		</button>
+	);
+}
+
 function EmptyBoardState({ title, detail }: { title: string; detail: string }) {
 	return (
 		<div className="grid min-h-40 place-content-center gap-1 rounded-lg border border-dashed p-4 text-center">
@@ -3285,6 +3305,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	const toggleBlock = (id: string) => {
 		setIdeaBlocks(prev => prev.map(block => (block.id === id && !block.isDeleted ? { ...block, expanded: !block.expanded, isUnread: false } : block)));
+		if (isCompactLayout) {
+			// Keep the title of the opened idea in view together with its content.
+			window.requestAnimationFrame(() => blockRefs.current[id]?.scrollIntoView({ block: "start" }));
+		}
 	};
 
 	const saveIdeaBlock = async (id: string, values: { summary: string; aiSummary: string; transcript: string; updateTitle?: boolean }) => {
@@ -3791,7 +3815,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 				{isIdeaBlocksTabActive && (
 					<div className="flex min-h-0 flex-1 flex-col gap-2 p-2 xl:gap-3 xl:p-3">
-						{showPublicSubtitlePanel && (
+						{showPublicSubtitlePanel && isCompactLayout && latestCaption && <CaptionStrip caption={latestCaption} onOpen={() => selectBoardTab("transcript")} />}
+						{showPublicSubtitlePanel && !isCompactLayout && (
 							<section className="shrink-0 overflow-hidden rounded-lg border bg-muted/35 px-3 py-2" aria-label="公開討論字幕">
 								<div className="mb-1 flex items-center justify-between gap-3">
 									<div className="text-xs font-semibold text-muted-foreground">公開討論字幕</div>
@@ -3873,7 +3898,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 										ref={manualIdeaTextareaRef}
 										id="manual-idea-input"
 										aria-label="手動輸入 idea block"
-										className="block h-11 w-full resize-none overflow-hidden rounded-md border bg-background px-3 py-2.5 pr-24 text-sm leading-6 outline-none touch:pr-3 touch:text-base transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
+										className="block h-11 w-full resize-none overflow-hidden rounded-md border border-input bg-background px-3 py-2.5 pr-24 text-sm leading-6 outline-none touch:pr-3 touch:text-base transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
 										placeholder="手動輸入 idea block"
 										value={manualIdeaText}
 										onChange={event => {
@@ -3930,21 +3955,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				showCaptionStrip &&
 				latestCaption &&
 				createPortal(
-					<button
-						type="button"
-						className="mb-2 flex w-full min-w-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8 short:[&:has(+*)]:hidden"
-						aria-label={`公開討論字幕，${latestCaption.displayName || "參與者"}：${latestCaption.text}。開啟逐字稿`}
-						onClick={() => {
+					<CaptionStrip
+						caption={latestCaption}
+						className="mb-2 short:[&:has(+*)]:hidden"
+						onOpen={() => {
 							onRequestOpen?.();
 							selectBoardTab("transcript");
 						}}
-					>
-						<Captions className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<span className="line-clamp-2 min-w-0 flex-1 short:line-clamp-1">
-							{latestCaption.displayName && <span className="font-semibold text-muted-foreground">{latestCaption.displayName}: </span>}
-							{latestCaption.text}
-						</span>
-					</button>,
+					/>,
 					cueSlot
 				)}
 			<SimilarityCue

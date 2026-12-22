@@ -55,7 +55,7 @@
 		--destructive: 0 72% 46%;
 		--destructive-foreground: 210 40% 98%;
 		--border: 214.3 31.8% 91.4%;
-		--input: 214.3 31.8% 91.4%;
+		--input: 215 16% 57%;
 		--ring: 222.2 84% 4.9%;
 		--radius: 0.5rem;
 	}
@@ -79,7 +79,8 @@
 		}
 	}
 
-	::placeholder {
+	input::placeholder,
+	textarea::placeholder {
 		color: hsl(var(--muted-foreground));
 		opacity: 1;
 	}

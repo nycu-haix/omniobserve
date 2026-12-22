@@ -121,7 +121,7 @@ export const PublicChatComposer = forwardRef<HTMLTextAreaElement, PublicChatComp
 					<textarea
 						ref={setTextareaRef}
 						aria-label="公開訊息"
-						className="block min-h-11 w-full resize-none overflow-hidden rounded-md border bg-background px-3 py-2.5 pr-24 text-sm leading-6 disabled:bg-muted/50 touch:pr-3 touch:text-base outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
+						className="block min-h-11 w-full resize-none overflow-hidden rounded-md border border-input bg-background px-3 py-2.5 pr-24 text-sm leading-6 disabled:bg-muted/50 touch:pr-3 touch:text-base outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
 						placeholder={isConnected ? "傳送公開訊息" : "連線恢復後才能傳送訊息"}
 						value={messageText}
 						maxLength={2000}
