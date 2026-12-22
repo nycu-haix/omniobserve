@@ -435,16 +435,16 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 
 	return (
 		<section className="flex h-full min-h-0 flex-col" aria-label="第一階段改善項目">
-			<div className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto pr-1">
+			<div className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto">
 				<div className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
-						<h3 className="text-sm font-semibold">優先改善項目</h3>
-						<span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+						<h3 className="sr-only">優先改善項目</h3>
+						<p className="text-[13px] leading-5 text-muted-foreground">{items.length > 0 ? "依優先順序，全部帶入下一階段" : "列出你想改善的地方"}</p>
+						<span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
 							{items.length >= requiredItemCount && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
 							{items.length} 項 · 至少 {requiredItemCount} 項
 						</span>
 					</div>
-					{items.length > 0 && <p className="text-[13px] leading-5 text-muted-foreground">所有項目都會帶入下一階段。</p>}
 					{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
 					{!isLoading && items.length === 0 && (
 						<p className="rounded-lg border border-dashed px-3 py-2 text-sm leading-6 text-muted-foreground">

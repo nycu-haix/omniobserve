@@ -157,6 +157,8 @@ const MEETING_VERTICAL_PADDING = 32;
 const JITSI_RESIZE_HANDLE_HEIGHT = 16;
 const MIC_CONTROLS_HEIGHT = 40;
 const MEETING_ROW_GAP_HEIGHT = 4;
+// Status banners borrow their height from the video, not from the ranking.
+const BANNER_HEIGHT = 48;
 const PHASE_NOTICE_MS = 8000;
 const PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD = 3;
 const MAX_TASK_PANES = 3;
@@ -1000,11 +1002,11 @@ function SortableLostAtSeaItem({
 					{isBeyondRankingLimit ? "不改" : item.rank}
 				</span>
 			) : (
-				<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
+				<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
 					<span className={cn("text-center", !isBeyondRankingLimit && "min-w-4")}>{isBeyondRankingLimit ? "不改" : item.rank}</span>
 					<ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
 					<select
-						className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0"
+						className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0 outline-none"
 						aria-label={`${item.label} 的名次`}
 						title="選擇名次"
 						value={isBeyondRankingLimit ? RANK_OPTION_UNCHANGED : String(item.rank)}
@@ -1030,10 +1032,7 @@ function SortableLostAtSeaItem({
 				<span className={cn("min-w-0 whitespace-normal break-words max-sm:order-first max-sm:basis-full", item.componentLabel && "max-sm:text-sm")}>{item.label}</span>
 				{showActionLabel && <span className="shrink-0 text-xs font-medium leading-4 text-muted-foreground">{item.actionLabel}</span>}
 				{isOwnItem && (
-					<span
-						className="inline-flex shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold leading-4 text-primary"
-						aria-label={`此項目由 ${ownerLabel} 提出`}
-					>
+					<span className="shrink-0 text-xs leading-4 text-muted-foreground" aria-label={`此項目由 ${ownerLabel} 提出`}>
 						{ownerLabel}
 					</span>
 				)}
@@ -1288,9 +1287,14 @@ function SpreadsheetExample({ title, rows }: { title: string; rows: string[][] }
 	);
 }
 
-function CapstoneUploadButton({ onUpload }: { onUpload: (file: File) => void }) {
+function CapstoneUploadButton({ onUpload, isPrimary = false }: { onUpload: (file: File) => void; isPrimary?: boolean }) {
 	return (
-		<label className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border bg-background px-2.5 text-sm font-medium shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-accent hover:text-accent-foreground touch:min-h-11">
+		<label
+			className={cn(
+				"inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-sm font-medium shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 touch:min-h-11",
+				isPrimary ? "h-9 border-primary bg-primary px-4 text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"
+			)}
+		>
 			<Upload className="h-3.5 w-3.5" aria-hidden="true" />
 			<span>上傳清單</span>
 			<input
@@ -1312,37 +1316,38 @@ function CapstoneUploadButton({ onUpload }: { onUpload: (file: File) => void }) 
 function CapstoneTaskItemUploadPanel({ itemCount, uploadError, onUpload }: { itemCount: number; uploadError: string; onUpload: (file: File) => void }) {
 	return (
 		<section className="grid gap-2 rounded-md border bg-muted/35 p-3" aria-label="上傳題目清單">
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<div className="grid min-w-0 gap-1">
-					<div className="text-xs font-semibold text-muted-foreground">題目清單</div>
-					<div className="text-sm text-foreground">{itemCount > 0 ? `已載入 ${itemCount} 個題目` : "先上傳 XLSX、CSV 或 TSV，再開始排序。"}</div>
-				</div>
-				<CapstoneUploadButton onUpload={onUpload} />
-			</div>
-			<p className="text-xs leading-5 text-muted-foreground">兩種格式都可以，說明可以留空：</p>
-			<div className="grid gap-2 sm:grid-cols-2">
-				<SpreadsheetExample
-					title="每個題目一列"
-					rows={[
-						["topic", "discription"],
-						["題目一", "說明一"],
-						["題目二", "說明二"]
-					]}
-				/>
-				<SpreadsheetExample
-					title="每個題目一欄"
-					rows={[
-						["topic", "題目一", "題目二"],
-						["discription", "說明一", "說明二"]
-					]}
-				/>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+				<CapstoneUploadButton onUpload={onUpload} isPrimary />
+				<p className="min-w-0 flex-1 text-sm leading-5">{itemCount > 0 ? `已載入 ${itemCount} 個題目` : "先上傳 XLSX、CSV 或 TSV，再開始排序。"}</p>
 			</div>
 			{uploadError && (
-				<div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-background px-2.5 py-2 text-xs text-destructive" role="alert">
-					<AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-					<span>{uploadError}</span>
-				</div>
+				<p className="flex items-start gap-2 text-sm leading-5 text-destructive" role="alert">
+					<AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+					{uploadError}
+				</p>
 			)}
+			<details open={!!uploadError || undefined}>
+				<summary className="w-fit cursor-pointer rounded-sm py-1 text-[13px] leading-5 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+					查看表格格式
+				</summary>
+				<p className="py-1 text-xs leading-5 text-muted-foreground">兩種格式都可以，說明可以留空：</p>
+				<div className="grid gap-2 sm:grid-cols-2">
+					<SpreadsheetExample
+						title="每個題目一列"
+						rows={[
+							["topic", "discription"],
+							["題目一", "說明一"]
+						]}
+					/>
+					<SpreadsheetExample
+						title="每個題目一欄"
+						rows={[
+							["topic", "題目一", "題目二"],
+							["discription", "說明一", "說明二"]
+						]}
+					/>
+				</div>
+			</details>
 		</section>
 	);
 }
@@ -1838,7 +1843,7 @@ function TaskPaneSeparator({
 		<button
 			type="button"
 			className={cn(
-				"group grid shrink-0 place-items-center rounded-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+				"group relative grid shrink-0 place-items-center rounded-sm before:absolute before:-inset-1 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 				isHorizontalSplit ? "h-full min-h-20 w-4 cursor-col-resize" : "h-4 min-w-20 cursor-row-resize"
 			)}
 			aria-label={`${label}${collapsedHint}`}
@@ -2026,9 +2031,10 @@ export default function MeetingRoom() {
 	const privateRankingLimit = getActiveRankingLimit(taskId, currentPhase, taskRankingLimit, privateItems.length);
 	const publicChangeCount = normalizeRankingChangeCount(publicRankingChangeCount, publicRankingLimit, publicItems.length);
 	const privateChangeCount = normalizeRankingChangeCount(privateRankingChangeCount, privateRankingLimit, privateItems.length);
+	const bannerCount = [isConnectionStopped || isConnectionLost, !!rankingError, !!audioErrorDescription && !isConnectionStopped].filter(Boolean).length;
 	const meetingLayoutStyle = {
 		"--private-board-width": `${isJitsiFocused ? 0 : isPrivateBoardCollapsed ? 18 : privateBoardWidth}px`,
-		"--jitsi-height": `${isVideoCollapsed ? 0 : jitsiHeight}px`
+		"--jitsi-height": `${isVideoCollapsed ? 0 : Math.max(MIN_JITSI_HEIGHT, jitsiHeight - bannerCount * BANNER_HEIGHT)}px`
 	} as CSSProperties;
 	const displayedJitsiAudioSnapshot = useMemo(
 		() => withLocalSpeakingParticipant(jitsiAudioSnapshot, displayName, micMode === "public" && isLocalSpeaking),
@@ -2231,7 +2237,7 @@ export default function MeetingRoom() {
 						});
 					} catch {
 						console.error("Failed to parse capstone task items", error);
-						setCapstoneUploadError(`「${file.name}」裡找不到題目。請對照上面的格式，確認 topic 旁邊或下方有題目，再重新上傳。`);
+						setCapstoneUploadError(`「${file.name}」裡找不到題目。請對照下面的格式，確認 topic 旁邊或下方有題目，再重新上傳。`);
 					}
 				}
 			};
@@ -2772,7 +2778,10 @@ export default function MeetingRoom() {
 
 	return (
 		<main
-			className="grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5"
+			className={cn(
+				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5",
+				isJitsiFocused && "xl:gap-x-0"
+			)}
 			style={meetingLayoutStyle}
 		>
 			<div className="sr-only" role="status">
@@ -2907,7 +2916,7 @@ export default function MeetingRoom() {
 					{!isVideoCollapsed && (
 						<button
 							type="button"
-							className="group grid h-4 w-20 cursor-row-resize place-items-center rounded-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							className="group relative grid h-4 w-20 cursor-row-resize before:absolute before:-inset-1 place-items-center rounded-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							aria-label="調整視訊區塊高度"
 							aria-orientation="horizontal"
 							aria-valuemin={MIN_JITSI_HEIGHT}
