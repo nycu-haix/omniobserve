@@ -113,11 +113,9 @@
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
-      button:disabled {
-        color: #596577;
-        background: #f1f5f9;
-        border-color: #e2e8f0;
-        cursor: not-allowed;
+      button:disabled,
+      .actions:not(:has(button:enabled:not([hidden]))) {
+        display: none;
       }
       :focus-visible {
         outline: 3px solid #0369a1;
@@ -141,6 +139,10 @@
         padding: 10px 12px;
         font-size: 14px;
         font-weight: 500;
+      }
+      .warning {
+        background: #fffbeb;
+        color: #92400e;
       }
       .error {
         background: #fef2f2;
@@ -325,8 +327,8 @@
               <button id="retryBtn" class="primary">再試一次</button>
             </div>
             <div class="actions">
-              <button id="startBtn" class="primary">開始麥克風測試</button>
-              <button id="stopBtn" disabled>停止</button>
+              <button id="startBtn" class="primary">開始測試</button>
+              <button id="stopBtn" class="primary" disabled>停止測試</button>
             </div>
           </section>
           <section class="stack metrics">
@@ -353,7 +355,7 @@
                 <span id="peakValue">0.000000</span>
               </div>
             </div>
-            <small>16 kHz · 單聲道 · Float32 PCM</small>
+            <small><span id="inputRate">麥克風輸入待測</span><br />傳送格式 16 kHz・單聲道・Float32 PCM</small>
           </section>
         </div>
         <div class="stack">
@@ -455,7 +457,7 @@
       }
 
       function log(message, data) {
-        const stamp = new Date().toLocaleTimeString();
+        const stamp = new Date().toTimeString().slice(0, 8);
         if (data !== undefined) {
           document.getElementById("eventData").textContent += `[${stamp}] ${message}\n${JSON.stringify(data, null, 2)}\n`;
         }
@@ -476,6 +478,7 @@
         };
         document.getElementById("recovery").hidden = state !== "error";
         startBtn.hidden = state === "error";
+        stopBtn.classList.toggle("primary", state !== "error");
         document.getElementById("checkBtn").hidden = !text.includes("網址");
         statusPill.textContent = labels[text] || text;
         statusPill.className = `notice ${state || ""}`.trim();
@@ -707,7 +710,15 @@
           const level = stats(downsampled);
 
           // Display only. The PCM stream and VAD thresholds are unchanged.
-          document.getElementById("volume").textContent = level.peak >= 0.98 ? "音量過大" : level.rms < 0.01 ? "音量過低" : "音量正常";
+          const volume = level.peak >= 0.98 ? "音量過大" : level.rms < 0.01 ? "音量過低" : "音量正常";
+          const volumeLabel = document.getElementById("volume");
+          if (volumeLabel.textContent !== volume) {
+            volumeLabel.textContent = volume;
+            if (!statusPill.classList.contains("error")) {
+              if (volume === "音量正常") setStatus("Running", "running");
+              else setStatus(volume === "音量過低" ? "音量過低，請靠近麥克風或檢查輸入裝置。" : "音量過大，請降低輸入音量。", "warning");
+            }
+          }
           rmsValue.textContent = level.rms.toFixed(6);
           peakValue.textContent = level.peak.toFixed(6);
           meterFill.style.width = `${Math.min(100, level.peak * 180)}%`;
@@ -752,7 +763,9 @@
           startAudioPipeline();
           if (ws?.readyState === WebSocket.OPEN) setStatus("Running", "running");
           else setStatus("Disconnected", "error");
-          log(`麥克風已啟動，取樣率 ${audioContext.sampleRate}`);
+          const inputRate = `麥克風輸入 ${audioContext.sampleRate / 1000} kHz`;
+          document.getElementById("inputRate").textContent = inputRate;
+          log(inputRate);
         } catch (error) {
           log("啟動失敗", { error: error.message || String(error) });
           const micFailed = ws?.readyState === WebSocket.OPEN || error.name === "SyntaxError";
@@ -834,6 +847,7 @@
 
         meterFill.style.width = "0%";
         document.getElementById("volume").textContent = "等待音訊";
+        document.getElementById("inputRate").textContent = "麥克風輸入待測";
         if (wasRunning) log("麥克風已停止");
         if (waitingForBackend) {
           startBtn.disabled = true;

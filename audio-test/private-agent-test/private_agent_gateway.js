@@ -37,7 +37,7 @@ function log(message) {
 	console.log(message);
 	if (!logBox) return;
 
-	logBox.textContent += message + "\n";
+	logBox.textContent += `[${new Date().toTimeString().slice(0, 8)}] ${message}\n`;
 	logBox.scrollTop = logBox.scrollHeight;
 }
 
@@ -94,6 +94,7 @@ async function startPrivateAgent() {
 	lastLevelLogTime = 0;
 	lastTimingLogTime = 0;
 
+	let requestingMic = false;
 	try {
 		if (startBtn) startBtn.disabled = true;
 		if (stopBtn) stopBtn.disabled = false;
@@ -109,7 +110,8 @@ async function startPrivateAgent() {
 
 		if (isStoppingAgent) return;
 
-		window.showAgentStatus?.("請允許瀏覽器使用麥克風。");
+		requestingMic = true;
+		window.showAgentStatus?.("請允許瀏覽器使用麥克風。", "pending");
 		log("正在要求麥克風權限…");
 
 		micStream = await navigator.mediaDevices.getUserMedia({
@@ -129,11 +131,10 @@ async function startPrivateAgent() {
 
 		startMicPipeline();
 		if (vadWs?.readyState === WebSocket.OPEN) window.showAgentStatus?.("麥克風已開啟，正在傳送音訊。", "running");
-		else window.showAgentStatus?.("麥克風已開啟，但未連上音訊服務。請檢查音訊網址。", "error");
+		else window.showAgentStatus?.("未連線，請檢查音訊網址。", "error", false, "音訊服務");
 
 		// log(`✅ Private Agent started, browser sampleRate=${audioContext.sampleRate}`);
 	} catch (err) {
-		window.showAgentStatus?.(window.microphoneFailure(err), "error");
 		log("個人音訊啟動失敗\n  技術細節：" + (err.message || err));
 		console.error(err);
 
@@ -141,6 +142,8 @@ async function startPrivateAgent() {
 
 		if (startBtn) startBtn.disabled = true;
 		if (stopBtn) stopBtn.disabled = true;
+		if (requestingMic) window.showAgentStatus?.(window.microphoneFailure(err), "error", false, "麥克風");
+		else window.showAgentStatus?.("無法建立連線，請檢查音訊服務網址。", "error", false, "音訊服務");
 	}
 }
 
@@ -237,6 +240,7 @@ function connectVadWebSocket() {
 			settled = true;
 
 			if (message) {
+				if (!isStoppingAgent && hasStartedAgent) window.showAgentStatus?.("未連線，請檢查音訊網址。", "error", false, "音訊服務");
 				log(message);
 			}
 
@@ -276,7 +280,7 @@ function connectVadWebSocket() {
 			try {
 				const { type } = JSON.parse(event.data);
 				if (type === "asr_error" || type === "transcript_error" || type === "pipeline_error") {
-					window.showAgentStatus?.("音訊服務無法完成語音辨識，請稍後再試。", "error");
+					window.showAgentStatus?.("音訊服務無法完成語音辨識，請稍後再試。", "error", false, "音訊服務");
 				}
 			} catch {
 				debug("無法讀取音訊服務訊息");
@@ -284,7 +288,7 @@ function connectVadWebSocket() {
 		};
 
 		vadWs.onclose = event => {
-			if (event.target === vadWs && hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("音訊服務已中斷，請檢查音訊網址後再試。", "error");
+			if (event.target === vadWs && hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("連線中斷，請檢查音訊網址。", "error", false, "音訊服務");
 			debug("WebSocket closed");
 		};
 
@@ -333,7 +337,7 @@ function startMicPipeline() {
 			const wallSec = (now - wallStart) / 1000;
 			const ratio = wallSec > 0.1 ? audioSec / wallSec : 0;
 
-			log(`⏱️ private audioSec=${audioSec.toFixed(2)}, ` + `wallSec=${wallSec.toFixed(2)}, ` + `ratio=${ratio.toFixed(2)}`);
+			log(`個人音訊秒數=${audioSec.toFixed(2)}, ` + `wallSec=${wallSec.toFixed(2)}, ` + `ratio=${ratio.toFixed(2)}`);
 		}
 
 		const pcmRms = calculateRms(downsampled);
@@ -345,7 +349,7 @@ function startMicPipeline() {
 			if (now - lastLevelLogTime > 1000) {
 				lastLevelLogTime = now;
 
-				log(`${pcmPeak >= 0.98 ? "音量過大" : pcmRms < 0.01 ? "音量過低" : "音量正常"} · private pcm rms=${pcmRms.toFixed(6)}, ` + `peak=${pcmPeak.toFixed(6)}, ` + `ws=${vadWs?.readyState}, ` + `chunks=${sentChunkCount}`);
+				log(`${pcmPeak >= 0.98 ? "音量過大" : pcmRms < 0.01 ? "音量過低" : "音量正常"} · 個人 PCM rms=${pcmRms.toFixed(6)}, ` + `peak=${pcmPeak.toFixed(6)}, ` + `ws=${vadWs?.readyState}, ` + `chunks=${sentChunkCount}`);
 			}
 		}
 
@@ -435,7 +439,7 @@ function appendAndSendContinuousPcm(newPcm) {
 			sentChunkCount++;
 
 			if (sentChunkCount % 100 === 0) {
-				log(`📤 sent private PCM chunks: ${sentChunkCount}, ws=${vadWs?.readyState}`);
+				log(`已傳送個人 PCM 區塊： ${sentChunkCount}, ws=${vadWs?.readyState}`);
 			}
 		}
 
