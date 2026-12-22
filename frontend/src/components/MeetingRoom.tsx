@@ -17,6 +17,7 @@ import {
 	Maximize,
 	MessageSquare,
 	Mic,
+	MicOff,
 	Minimize,
 	Radio,
 	Upload,
@@ -351,50 +352,30 @@ function getParticipantInitial(participant: JitsiAudioParticipant) {
 	return (/[\u3400-\u9fff]/.test(label) ? label.slice(-1) : label.slice(0, 1)).toUpperCase();
 }
 
-const MAX_VISIBLE_AUDIO_PARTICIPANT_SLOTS = 4;
+const MAX_VISIBLE_OPEN_MICS = 3;
 
 function JitsiAudioIndicator({ snapshot }: { snapshot: JitsiAudioSnapshot }) {
-	const participants = snapshot.participants;
-	const activeSpeaker = participants.find(participant => participant.isDominant && !participant.isMuted) ?? participants.find(participant => participant.isDominant);
-	const openMicCount = participants.filter(participant => !participant.isMuted).length;
-	const visibleParticipantCount = participants.length <= MAX_VISIBLE_AUDIO_PARTICIPANT_SLOTS ? participants.length : MAX_VISIBLE_AUDIO_PARTICIPANT_SLOTS - 1;
-	const visibleParticipants = participants.slice(0, visibleParticipantCount);
-	const hiddenParticipantCount = Math.max(0, participants.length - visibleParticipants.length);
-	const statusLabel = snapshot.connected ? (activeSpeaker ? `${activeSpeaker.displayName} 發言中` : "無人發言") : "視訊未連線";
+	const activeSpeaker = snapshot.participants.find(participant => participant.isDominant && !participant.isMuted) ?? snapshot.participants.find(participant => participant.isDominant);
+	const openMics = snapshot.participants.filter(participant => !participant.isMuted);
+	const statusLabel = !snapshot.connected ? "視訊未連線" : activeSpeaker ? `發言中：${activeSpeaker.displayName}` : "目前無人發言";
 
 	return (
 		<div
-			className={cn(
-				"grid h-8 w-full min-w-0 max-w-64 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border bg-background px-2 text-xs",
-				activeSpeaker ? "border-destructive/30 text-foreground" : "text-muted-foreground"
-			)}
-			title={`${statusLabel}，開麥 ${openMicCount}`}
+			className="flex h-9 w-full min-w-0 max-w-72 items-center gap-2 rounded-md border bg-background px-2.5 text-xs text-muted-foreground"
+			title={openMics.length > 0 ? `${statusLabel}。已開麥：${openMics.map(participant => participant.displayName).join("、")}` : statusLabel}
 		>
-			<span className={cn("h-2 w-2 shrink-0 rounded-full", activeSpeaker ? "animate-pulse bg-destructive" : snapshot.connected ? "bg-muted-foreground/50" : "bg-border")} aria-hidden="true" />
-			<span className="flex min-w-0 items-center gap-1 font-medium">
-				{activeSpeaker ? <span className="min-w-0 truncate">{activeSpeaker.displayName}</span> : <span className="min-w-0 truncate">{snapshot.connected ? "無人發言" : "視訊未連線"}</span>}
-			</span>
-			<div className="flex shrink-0 items-center justify-end gap-1.5">
-				<span className="whitespace-nowrap text-muted-foreground">開麥 {openMicCount}</span>
-				<div className="hidden shrink-0 -space-x-1 sm:flex" aria-hidden="true">
-					{visibleParticipants.map(participant => (
-						<span
-							key={participant.id}
-							className={cn(
-								"grid h-5 w-5 place-items-center rounded-full border bg-muted text-[10px] font-semibold text-muted-foreground",
-								participant.isDominant && "ring-2 ring-destructive ring-offset-1 ring-offset-background",
-								participant.isMuted && "opacity-40"
-							)}
-							title={`${participant.displayName}${participant.isMuted ? " 靜音" : " 開麥"}`}
-						>
+			<span className={cn("h-2 w-2 shrink-0 rounded-full", activeSpeaker ? "animate-pulse bg-emerald-600" : "bg-muted-foreground/50")} aria-hidden="true" />
+			<span className={cn("min-w-0 flex-1 truncate font-medium", activeSpeaker && "text-foreground")}>{statusLabel}</span>
+			<span className="shrink-0 whitespace-nowrap">開麥 {openMics.length}</span>
+			{openMics.length > 0 && (
+				<span className="hidden shrink-0 gap-1 2xl:flex" aria-hidden="true">
+					{openMics.slice(0, MAX_VISIBLE_OPEN_MICS).map(participant => (
+						<span key={participant.id} className="grid h-6 w-6 place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">
 							{getParticipantInitial(participant)}
 						</span>
 					))}
-					{hiddenParticipantCount > 0 && (
-						<span className="grid h-5 w-5 place-items-center rounded-full border bg-muted text-[10px] font-semibold text-muted-foreground">+{hiddenParticipantCount}</span>
-					)}
-				</div>
-			</div>
+				</span>
+			)}
 		</div>
 	);
 }
@@ -903,6 +884,9 @@ function SortableLostAtSeaItem({
 	const isRankConflict = rankDeltaAmount > PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD;
 	const rankDeltaDirection = typeof rankDelta === "number" && rankDelta < 0 ? "up" : "down";
 	const isBeyondRankingLimit = changeCount !== undefined && item.rank > changeCount;
+	// Generated labels such as 放大「主標題」 already name the action; repeat it only when they do not.
+	const labelWithoutTarget = item.label.replace(/「.*?」/g, "");
+	const showActionLabel = !!item.actionLabel && ![...item.actionLabel].every(character => labelWithoutTarget.includes(character));
 	const itemTitle = pausedReason
 		? pausedReason
 		: readOnly
@@ -963,7 +947,7 @@ function SortableLostAtSeaItem({
 					</span>
 				)}
 				<span className="min-w-0 whitespace-normal break-words">{item.label}</span>
-				{item.actionLabel && <span className="shrink-0 text-xs font-medium leading-4 text-muted-foreground">{item.actionLabel}</span>}
+				{showActionLabel && <span className="shrink-0 text-xs font-medium leading-4 text-muted-foreground">{item.actionLabel}</span>}
 				{isOwnItem && (
 					<span
 						className="inline-flex shrink-0 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold leading-4 text-primary"
@@ -1076,14 +1060,14 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={scrollContainerRef} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
+		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
 			{readOnly && (
 				<div className="flex items-center gap-2 rounded-md border bg-muted/35 px-3 py-2 text-xs font-medium text-muted-foreground">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 					<span>Public 排序僅供參考，Reflect Phase 只能調整 Private 排序。</span>
 				</div>
 			)}
-			{componentGroups.length > 1 && (
+			{componentGroups.length > 1 && componentGroups.some(group => group.count > 1) && (
 				<div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2 text-xs" aria-label={`${title} 元件分布`}>
 					<span className="shrink-0 font-semibold text-muted-foreground">元件</span>
 					{componentGroups.map(group => (
@@ -1093,6 +1077,11 @@ function LostAtSeaRankingPanel({
 						</span>
 					))}
 				</div>
+			)}
+			{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && (
+				<p className="shrink-0 px-1 text-xs leading-5 text-muted-foreground">
+					<span aria-hidden="true">▲▼</span> 與 Public 排序的名次差：▲ 你排得較前，▼ 你排得較後
+				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
 			{items.map((item, index) => (
@@ -1716,6 +1705,7 @@ export default function MeetingRoom() {
 	const [jitsiHeight, setJitsiHeight] = useState(() => {
 		return getPreferredJitsiHeight();
 	});
+	const [cueSlot, setCueSlot] = useState<HTMLDivElement | null>(null);
 	const [activeView, setActiveView] = useState<MeetingView>("task");
 	const [taskLoadStatus, setTaskLoadStatus] = useState<TaskLoadStatus>("loading");
 	const [taskLoadAttempt, setTaskLoadAttempt] = useState(0);
@@ -1745,6 +1735,7 @@ export default function MeetingRoom() {
 	);
 	const hasAudioConnectionError = !!audioError;
 	const audioErrorDescription = audioError ? describeAudioError(audioError) : null;
+	const isNotCapturing = audioErrorDescription?.tone === "error" && !audioErrorDescription.isCapturing;
 	const isMicUnavailable = audioError === AUDIO_TRANSCRIPTION_DISABLED_MESSAGE;
 	const isCompactLayout = useMediaQuery("(max-width: 1279px)");
 	const isBoardHidden = isCompactLayout ? activeView !== "board" : isPrivateBoardCollapsed;
@@ -2470,7 +2461,7 @@ export default function MeetingRoom() {
 
 	return (
 		<main
-			className="grid h-[100dvh] grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5"
+			className="grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5"
 			style={meetingLayoutStyle}
 		>
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
@@ -2483,8 +2474,9 @@ export default function MeetingRoom() {
 				onSelect={selectView}
 				status={<CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} />}
 			/>
+			{isCompactLayout && <div ref={setCueSlot} className="col-start-1 row-start-2 -mb-2 min-w-0" />}
 			<div className="contents text-card-foreground xl:col-start-1 xl:row-start-1 xl:grid xl:min-h-0 xl:min-w-0 xl:grid-rows-[minmax(0,1fr)_auto_var(--jitsi-height)_auto] xl:gap-y-0.5">
-				<div className={cn("col-start-1 row-start-2 min-h-0 min-w-0 xl:row-start-1", activeView !== "task" && "max-xl:hidden")}>
+				<div className={cn("col-start-1 row-start-3 min-h-0 min-w-0 xl:row-start-1", activeView !== "task" && "max-xl:hidden")}>
 					<TaskWorkspace
 						currentPhase={currentPhase}
 						taskTitle={taskTitle}
@@ -2583,7 +2575,7 @@ export default function MeetingRoom() {
 
 				<div
 					className={cn(
-						"relative col-start-1 row-start-2 min-h-0 overflow-hidden bg-muted xl:row-start-3",
+						"relative col-start-1 row-start-3 min-h-0 overflow-hidden bg-muted xl:row-start-3",
 						// Kept mounted (not display:none) so the call keeps running while another view is open.
 						activeView !== "video" && !isJitsiFocused && "max-xl:pointer-events-none max-xl:invisible",
 						!isJitsiFocused && "rounded-lg border",
@@ -2640,7 +2632,7 @@ export default function MeetingRoom() {
 					)}
 				</div>
 
-				<div className="col-start-1 row-start-3 grid gap-1.5 xl:row-start-4 xl:pt-1">
+				<div className="col-start-1 row-start-4 grid gap-1.5 xl:row-start-4 xl:pt-1">
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner tone="error" title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"} detail="排序和聊天室會在恢復連線後同步。">
 							{isConnectionStopped && (
@@ -2692,30 +2684,34 @@ export default function MeetingRoom() {
 						<div className="order-last col-span-2 grid grid-cols-2 gap-2 sm:order-none sm:col-span-1 sm:flex sm:justify-center" role="group" aria-label="發言方式">
 							<Button
 								type="button"
-								variant={micMode === "public" ? "destructive" : "outline"}
-								className={cn("h-9 gap-2 px-4 text-sm", micMode !== "public" && "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive")}
+								variant={micMode === "public" && !isNotCapturing ? "destructive" : "outline"}
+								className={cn(
+									"h-9 gap-2 px-4 text-sm",
+									(micMode !== "public" || isNotCapturing) && "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive",
+									isNotCapturing && "border-dashed"
+								)}
 								aria-pressed={micMode === "public"}
 								aria-label={`公開發言，${publicMicToggleLabel}`}
 								title={publicMicToggleLabel}
 								disabled={isMicUnavailable}
 								onClick={handlePublicMicActivation}
 							>
-								<Mic className="h-4 w-4" aria-hidden="true" />
-								公開發言
+								{isNotCapturing && micMode === "public" ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+								{isNotCapturing && micMode === "public" ? "公開發言 · 未收音" : "公開發言"}
 								<span className="touch:hidden">
 									<ShortcutKey label="Space" />
 								</span>
 							</Button>
 							<Button
 								type="button"
-								className="h-9 gap-2 px-4 text-sm"
-								variant={micMode === "private" && !isMicUnavailable ? "default" : "outline"}
+								className={cn("h-9 gap-2 px-4 text-sm", isNotCapturing && "border-dashed")}
+								variant={micMode === "private" && !isMicUnavailable && !isNotCapturing ? "default" : "outline"}
 								aria-pressed={micMode === "private"}
 								disabled={isMicUnavailable}
 								onClick={() => void handleMic("private")}
 							>
-								<Radio className="h-4 w-4" aria-hidden="true" />
-								悄悄話
+								{isNotCapturing && micMode === "private" ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
+								{isNotCapturing && micMode === "private" ? "悄悄話 · 未收音" : "悄悄話"}
 							</Button>
 						</div>
 						<div className="flex min-w-0 items-center justify-end gap-1">
@@ -2730,9 +2726,9 @@ export default function MeetingRoom() {
 									onClick={handleRankingComplete}
 								>
 									{isRankingCompleteVoted && <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
-									已完成排序
+									{isRankingCompleteVoted ? "已完成排序" : "我已完成排序"}
 									<span className="tabular-nums">
-										{rankingCompletionCount}/{rankingCompletionTotal}
+										{rankingCompletionCount}/{rankingCompletionTotal} 人
 									</span>
 								</Button>
 							)}
@@ -2810,7 +2806,7 @@ export default function MeetingRoom() {
 			)}
 
 			<aside
-				className={cn("relative col-start-1 row-start-2 min-h-0 min-w-0 xl:col-start-2 xl:row-start-1 xl:min-w-[var(--private-board-width)]", activeView !== "board" && "max-xl:hidden")}
+				className={cn("relative col-start-1 row-start-3 min-h-0 min-w-0 xl:col-start-2 xl:row-start-1 xl:min-w-[var(--private-board-width)]", activeView !== "board" && "max-xl:hidden")}
 				aria-label="個人筆記與聊天"
 			>
 				{!isPrivateBoardCollapsed && (
@@ -2889,6 +2885,7 @@ export default function MeetingRoom() {
 						onCollapse={isCompactLayout ? undefined : () => setIsPrivateBoardCollapsed(true)}
 						isCollapsed={isBoardHidden}
 						isCompactLayout={isCompactLayout}
+						cueSlot={cueSlot}
 						onRequestOpen={openPrivateBoard}
 						onIdeaBlockUnreadStateChange={setPrivateBoardIdeaBlockUnreadState}
 						onPublicChatUnreadCountChange={setPrivateBoardPublicChatUnreadCount}

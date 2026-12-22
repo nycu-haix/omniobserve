@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, CircleDashed, CornerDownLeft, Pencil, RotateCcw, Send, Trash2, UserRound, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleDashed, FileText, Pencil, RotateCcw, Send, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { DEFAULT_SESSION_PHASE, isGroupPhase, type SessionPhase } from "../../lib/sessionPhase";
 import { isSimilarityCueDisplayPhase } from "../../lib/similarityCueLifecycle";
@@ -422,16 +422,8 @@ export function IdeaBlockItem({
 											<RotateCcw className={cn("h-4 w-4", isRestoring && "animate-spin")} />
 										</Button>
 									)}
-									{!isDeleted && (
-										<Button
-											aria-label={`${shareButtonTitle}：${rowLabel}`}
-											className={cn("h-7 w-7", !canShareCurrentBlock && "touch:hidden")}
-											title={shareButtonTitle}
-											size="icon"
-											variant="ghost"
-											onClick={shareBlockToChat}
-											disabled={!canShareCurrentBlock}
-										>
+									{!isDeleted && canShareCurrentBlock && (
+										<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 w-7" title={shareButtonTitle} size="icon" variant="ghost" onClick={shareBlockToChat}>
 											<Send className="h-4 w-4" />
 										</Button>
 									)}
@@ -450,7 +442,7 @@ export function IdeaBlockItem({
 						</>
 					)}
 
-					{hasLinkedTranscript && (
+					{hasLinkedTranscript && !isEditingTitle && (
 						<Button
 							aria-label={`跳至逐字稿：${rowLabel}`}
 							title="跳至逐字稿"
@@ -462,7 +454,7 @@ export function IdeaBlockItem({
 								onJumpToTranscript?.(block);
 							}}
 						>
-							<CornerDownLeft className="h-4 w-4" />
+							<FileText className="h-4 w-4" />
 						</Button>
 					)}
 				</div>

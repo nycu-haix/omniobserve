@@ -15,9 +15,10 @@ interface SimilarityCueProps {
 	canJumpToBlock?: (blockId: string) => boolean;
 	topContent?: ReactNode;
 	isCompactLayout?: boolean;
+	cueSlot?: HTMLElement | null;
 }
 
-export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent, isCompactLayout = false }: SimilarityCueProps) {
+export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent, isCompactLayout = false, cueSlot = null }: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
 
 	useEffect(() => {
@@ -45,8 +46,10 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 	const cueStack = (
 		<div
 			className={cn(
-				"fixed right-4 z-50 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2",
-				isCompactLayout ? "top-[4.5rem] max-h-[calc(100dvh-13rem)] overflow-y-auto short:top-14 short:max-h-[calc(100dvh-7.5rem)]" : "bottom-20"
+				"flex flex-col gap-2",
+				isCompactLayout
+					? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:flex-row short:[&>*]:min-w-0 short:[&>*]:flex-1"
+					: "fixed bottom-20 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
 			)}
 		>
 			{topContent}
@@ -109,6 +112,10 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 		</div>
 	);
 
-	// On small screens the board is one of several views, so its cues must not depend on it being open.
-	return isCompactLayout ? createPortal(cueStack, document.body) : cueStack;
+	// On small screens the board is one of several views. Cues get their own row above all of them,
+	// so they show wherever the participant is and never cover the ranking.
+	if (isCompactLayout) {
+		return cueSlot ? createPortal(cueStack, cueSlot) : null;
+	}
+	return cueStack;
 }

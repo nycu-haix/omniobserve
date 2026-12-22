@@ -1,13 +1,7 @@
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
-import {
-	getActionReferenceDescription,
-	getComponentReferenceCategoryLabel,
-	getComponentReferenceDescription,
-	groupComponentReferenceOptions,
-	isBackgroundReferenceOption
-} from "../lib/taskItemReference";
+import { getActionReferenceDescription, getComponentReferenceCategoryLabel, getComponentReferenceDescription, groupComponentReferenceOptions } from "../lib/taskItemReference";
 import { cn } from "../lib/utils";
 import {
 	createPrivatePhaseTaskItem,
@@ -160,15 +154,12 @@ function KeywordChip({
 }) {
 	const description = kind === "component" ? getComponentReferenceDescription(option) : getActionReferenceDescription(option);
 	const categoryLabel = kind === "component" ? getComponentReferenceCategoryLabel(option) : "";
-	const isBackgroundComponent = kind === "component" && isBackgroundReferenceOption(option);
 	return (
 		<button
 			type="button"
 			className={cn(
 				"inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-left text-xs font-medium leading-5 touch:min-h-11 touch:text-sm shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-				isBackgroundComponent && "border-cyan-500/45 bg-cyan-50/80 text-cyan-950 hover:border-cyan-600/70 dark:border-cyan-300/30 dark:bg-cyan-950/30 dark:text-cyan-100",
-				isSelected && !isBackgroundComponent && "border-primary bg-primary/10 text-primary",
-				isSelected && isBackgroundComponent && "border-cyan-600 bg-cyan-100 text-cyan-950 ring-1 ring-cyan-500/30 dark:border-cyan-300 dark:bg-cyan-900/50 dark:text-cyan-50"
+				isSelected && "border-primary bg-primary text-primary-foreground hover:border-primary"
 			)}
 			onClick={onSelect}
 			aria-pressed={isSelected}
@@ -180,6 +171,7 @@ function KeywordChip({
 					{categoryLabel}
 				</span>
 			)}
+			{isSelected && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
 			<span className="min-w-0 break-words">{option.label_zh}</span>
 		</button>
 	);
@@ -212,15 +204,18 @@ function PrivatePhaseTaskItemRow({
 	const deleteLabel = getPrivatePhaseTaskItemActionLabel("刪除", item, index);
 
 	return (
-		<div className={cn("flex min-h-10 select-none flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-background px-3 py-2 transition-colors", (isMoving || isDeleting) && "opacity-60")}>
-			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary">{item.priority || index + 1}</span>
-			<div className="grid min-w-[min(12rem,70%)] flex-1 gap-0.5">
-				<div className="break-words text-sm font-medium leading-6">{item.statement}</div>
-				<div className="min-w-0 truncate text-xs text-muted-foreground">
-					{item.component_label} / {item.action_label}
-				</div>
+		<div
+			className={cn(
+				"grid min-h-10 select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg border bg-background px-3 py-2 transition-colors max-md:pb-1",
+				(isMoving || isDeleting) && "opacity-60"
+			)}
+		>
+			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary md:row-span-2">{item.priority || index + 1}</span>
+			<div className="min-w-0 break-words text-sm font-medium leading-6 max-md:col-span-2 md:self-end">{item.statement}</div>
+			<div className="col-start-2 row-start-2 min-w-0 text-xs leading-5 text-muted-foreground md:self-start">
+				{item.component_label} / {item.action_label}
 			</div>
-			<div className="ml-auto flex shrink-0 items-center gap-1">
+			<div className="col-start-3 flex shrink-0 items-center max-md:row-start-2 md:row-span-2 md:row-start-1 md:gap-1">
 				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={upLabel} aria-label={upLabel} disabled={isFirst || isMoving || isDeleting} onClick={() => onMove(item.id, -1)}>
 					<ArrowUp className="h-4 w-4" />
 				</Button>
@@ -501,7 +496,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						}}
 					/>
 				</div>
-				<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+				<div className="sticky bottom-0 z-10 order-last -mx-3 -mb-3 flex items-center gap-2 rounded-b-md border-t bg-background p-3">
 					<div className="min-w-0 flex-1 rounded-md bg-muted px-3 py-2 text-sm leading-6 text-foreground">
 						<span className="break-words">{previewStatement || (selectedComponent ? "再選一個改善動作" : "先選海報元件，再選改善動作")}</span>
 					</div>

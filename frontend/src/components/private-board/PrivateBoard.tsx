@@ -57,6 +57,7 @@ interface PrivateBoardProps {
 	onCollapse?: () => void;
 	isCollapsed?: boolean;
 	isCompactLayout?: boolean;
+	cueSlot?: HTMLElement | null;
 	onRequestOpen?: () => void;
 	onIdeaBlockUnreadStateChange?: (state: IdeaBlockUnreadState) => void;
 	onPublicChatUnreadCountChange?: (count: number) => void;
@@ -1415,6 +1416,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		onCollapse,
 		isCollapsed = false,
 		isCompactLayout = false,
+		cueSlot = null,
 		onRequestOpen,
 		onIdeaBlockUnreadStateChange,
 		onPublicChatUnreadCountChange
@@ -3890,6 +3892,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				canJumpToBlock={canJumpToRenderedBlock}
 				topContent={notificationCueContent}
 				isCompactLayout={isCompactLayout}
+				cueSlot={cueSlot}
 			/>
 		</>
 	);
@@ -3900,7 +3903,7 @@ function PhaseBadge({ phase }: { phase: SessionPhase }) {
 	return (
 		<div
 			className={cn(
-				"shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold uppercase tracking-wide",
+				"shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold",
 				isGroupPhase(phase) ? "border-primary/25 bg-primary/10 text-primary" : "border-muted-foreground/20 bg-muted text-muted-foreground"
 			)}
 		>
