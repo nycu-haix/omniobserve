@@ -104,7 +104,7 @@ async function startPrivateAgent() {
 		log(`會議名稱：${getRoomName()}`);
 		log(`音訊 WebSocket：${VAD_WS_URL}`);
 
-		window.showAgentStatus?.("正在連線…");
+		window.showAgentStatus?.("正在連線…", "connecting");
 		log("正在連接音訊服務…");
 		await connectVadWebSocket();
 
@@ -135,7 +135,7 @@ async function startPrivateAgent() {
 
 		// log(`✅ Private Agent started, browser sampleRate=${audioContext.sampleRate}`);
 	} catch (err) {
-		log("個人音訊啟動失敗\n  技術細節：" + (err.message || err));
+		log("悄悄話音訊啟動失敗\n  技術細節：" + (err.message || err));
 		console.error(err);
 
 		hasStartedAgent = false;
@@ -150,7 +150,7 @@ async function startPrivateAgent() {
 async function stopPrivateAgent() {
 	if (!hasStartedAgent && isStoppingAgent) return;
 
-	log("正在停止個人音訊測試…");
+	log("正在停止悄悄話音訊測試…");
 
 	isStoppingAgent = true;
 	hasStartedAgent = false;
@@ -226,8 +226,8 @@ async function stopPrivateAgent() {
 	pendingPcm = new Float32Array(0);
 	sentChunkCount = 0;
 
-	window.showAgentStatus?.("測試已停止");
-	log("個人音訊測試已停止");
+	window.showAgentStatus?.("測試已停止", "stopped");
+	log("悄悄話音訊測試已停止");
 }
 
 function connectVadWebSocket() {
@@ -278,7 +278,8 @@ function connectVadWebSocket() {
 		vadWs.onmessage = event => {
 			if (typeof event.data !== "string" || isStoppingAgent || !hasStartedAgent) return;
 			try {
-				const { type } = JSON.parse(event.data);
+				const { type, text } = JSON.parse(event.data);
+				if ((type === "transcript" || type === "transcript.final") && text?.trim()) window.showRecognition?.();
 				if (type === "asr_error" || type === "transcript_error" || type === "pipeline_error") {
 					window.showAgentStatus?.("音訊服務無法完成語音辨識，請稍後再試。", "error", false, "音訊服務");
 				}
@@ -337,7 +338,7 @@ function startMicPipeline() {
 			const wallSec = (now - wallStart) / 1000;
 			const ratio = wallSec > 0.1 ? audioSec / wallSec : 0;
 
-			log(`個人音訊秒數=${audioSec.toFixed(2)}, ` + `wallSec=${wallSec.toFixed(2)}, ` + `ratio=${ratio.toFixed(2)}`);
+			log(`悄悄話音訊秒數=${audioSec.toFixed(2)}, ` + `wallSec=${wallSec.toFixed(2)}, ` + `ratio=${ratio.toFixed(2)}`);
 		}
 
 		const pcmRms = calculateRms(downsampled);
@@ -349,13 +350,13 @@ function startMicPipeline() {
 			if (now - lastLevelLogTime > 1000) {
 				lastLevelLogTime = now;
 
-				log(`${pcmPeak >= 0.98 ? "音量過大" : pcmRms < 0.01 ? "音量過低" : "音量正常"} · 個人 PCM rms=${pcmRms.toFixed(6)}, ` + `peak=${pcmPeak.toFixed(6)}, ` + `ws=${vadWs?.readyState}, ` + `chunks=${sentChunkCount}`);
+				log(`${pcmPeak >= 0.98 ? "音量過大" : pcmRms < 0.01 ? "音量過低" : "音量正常"} · 悄悄話 PCM rms=${pcmRms.toFixed(6)}, ` + `peak=${pcmPeak.toFixed(6)}, ` + `ws=${vadWs?.readyState}, ` + `chunks=${sentChunkCount}`);
 			}
 		}
 
 		if ((pcmRms > 0.0005 || pcmPeak > 0.01) && !hasReceivedAudioInput) {
 			hasReceivedAudioInput = true;
-			log("已收到個人麥克風音訊");
+			log("已收到悄悄話麥克風音訊");
 		}
 
 		appendAndSendContinuousPcm(downsampled);
@@ -439,7 +440,7 @@ function appendAndSendContinuousPcm(newPcm) {
 			sentChunkCount++;
 
 			if (sentChunkCount % 100 === 0) {
-				log(`已傳送個人 PCM 區塊： ${sentChunkCount}, ws=${vadWs?.readyState}`);
+				log(`已傳送悄悄話 PCM 區塊： ${sentChunkCount}, ws=${vadWs?.readyState}`);
 			}
 		}
 

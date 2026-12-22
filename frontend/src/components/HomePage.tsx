@@ -218,7 +218,7 @@ export function HomePage() {
 	};
 	const errorMessage = !isParticipantIdValid ? "請輸入數字作為參與者編號。" : conflict ? `編號 ${participantId} 已有人使用。` : "";
 	return (
-		<main className="grid min-h-dvh content-center bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-3 [&_button:disabled]:opacity-100 [&_button:disabled]:bg-slate-100 [&_button:disabled]:text-slate-600 motion-reduce:[&_*]:transition-none">
+		<main className="grid min-h-dvh content-center bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-3 motion-reduce:[&_*]:transition-none">
 			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-4 [@media(max-height:480px)]:space-y-1">
 				<header className="space-y-1.5 [@media(max-height:480px)]:sr-only">
 					<p className="text-sm font-medium text-slate-600">OmniObserve</p>
@@ -354,8 +354,13 @@ export function HomePage() {
 									無法存取剪貼簿，請長按上方連結或使用鍵盤手動複製。
 								</p>
 							)}
+							{canUseLink && (
+								<p id="link-recipient" className="break-all text-sm font-medium">
+									參與者 {participantId} · {displayName.trim() || "User"} 的連結
+								</p>
+							)}
 							<div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
-								<Button type="button" className="h-11 gap-1 px-1" onClick={copyUrl} disabled={!canUseLink}>
+								<Button type="button" className="h-11 gap-1 px-1" aria-describedby={canUseLink ? "link-recipient" : undefined} onClick={copyUrl} disabled={!canUseLink}>
 									{copied ? <Check className="size-4" /> : <Copy className="size-4" />}
 									<span aria-live="polite">{copied ? "已複製" : presenceUnavailable ? "複製未驗證連結" : "複製連結"}</span>
 								</Button>

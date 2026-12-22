@@ -1,14 +1,24 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Button } from "../ui/Button";
 
 export function RankingViewport({ count, children }: { count: number; children: ReactNode }) {
 	const viewport = useRef<HTMLDivElement>(null);
 	const [visible, setVisible] = useState(count);
+	const [atEnd, setAtEnd] = useState(false);
+	const nextColumn = () => {
+		const region = viewport.current!;
+		const next = region.querySelector("th:nth-child(3)");
+		if (!next) return;
+		const width = next.getBoundingClientRect().width;
+		region.scrollLeft = atEnd ? 0 : region.scrollLeft + width;
+	};
 	useEffect(() => {
 		const region = viewport.current!;
 		const update = () => {
 			const [, items, ...people] = region.querySelectorAll("th");
 			const left = items.getBoundingClientRect().right;
 			const masks = [];
+			setAtEnd(region.scrollWidth - region.scrollLeft <= region.clientWidth + 1);
 			if (region.scrollWidth - region.scrollLeft > region.clientWidth + 1) masks.push("linear-gradient(to right, black calc(100% - 1.25rem), transparent)");
 			if (region.scrollHeight - region.scrollTop > region.clientHeight + 1) masks.push("linear-gradient(to bottom, black calc(100% - 1.25rem), transparent)");
 			region.style.maskImage = masks.join(", ") || "none";
@@ -36,9 +46,14 @@ export function RankingViewport({ count, children }: { count: number; children: 
 					<p>
 						▲ 個人排序較前，▼ 較後，— 與 Public 相同，無資料表示無法比較。
 						{visible < count && (
-							<strong>
-								顯示 {visible}／{count} 位，左右捲動比較。
-							</strong>
+							<span className="mt-1 flex items-center justify-between gap-2">
+								<strong>
+									顯示 {visible}／{count} 位，左右捲動比較。
+								</strong>
+								<Button size="sm" variant="outline" onClick={nextColumn}>
+									{atEnd ? "回到第一欄" : "下一欄 →"}
+								</Button>
+							</span>
 						)}
 					</p>
 				) : (
@@ -46,7 +61,10 @@ export function RankingViewport({ count, children }: { count: number; children: 
 				)}
 			</div>
 			<div ref={viewport} className="overflow-auto rounded-lg border bg-background [mask-composite:intersect] xl:max-h-[calc(100dvh-16rem)]" tabIndex={0} role="region" aria-label="各參與者的排序差異">
-				<table className="w-full table-fixed border-separate border-spacing-0 text-left text-[13px] [&_td]:border-b" style={{ minWidth: 140 + 60 * count }}>
+				<table
+					className="w-full table-fixed border-separate border-spacing-0 text-left text-[13px] [&_td]:border-b min-w-[calc(140px+var(--people)*50px)] md:min-w-[calc(140px+var(--people)*60px)]"
+					style={{ "--people": count } as CSSProperties}
+				>
 					<colgroup>
 						<col className="w-7" />
 						<col className={count ? "w-28" : undefined} />
