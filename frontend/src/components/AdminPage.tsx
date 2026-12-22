@@ -931,7 +931,9 @@ export function AdminPage() {
 	const [publicNowError, setPublicNowError] = useState<string | null>(null);
 	const [clockNowMs, setClockNowMs] = useState(() => Date.now());
 	const confirmation = useRef<HTMLDialogElement>(null);
-	const [pendingSwitch, setPendingSwitch] = useState<{ phase: SessionPhase } | { condition: CueCondition } | { countdown: string } | null>(null);
+	const [pendingSwitch, setPendingSwitch] = useState<
+		{ participant: ParticipantPresence; role: ParticipantRole } | { phase: SessionPhase } | { condition: CueCondition } | { countdown: string } | null
+	>(null);
 	const [currentPhase, setCurrentPhase] = useState<SessionPhase | null>(null);
 	const [taskPhases, setTaskPhases] = useState<SessionPhaseOption[]>(DEFAULT_SESSION_PHASE_OPTIONS);
 	const [cueCondition, setCueCondition] = useState<CueCondition | null>(null);
@@ -1525,6 +1527,10 @@ export function AdminPage() {
 	const confirmSwitch = () => {
 		confirmation.current?.close();
 		if (!pendingSwitch || !adminConnected) return;
+		if ("role" in pendingSwitch) {
+			void setParticipantRole(pendingSwitch.participant, pendingSwitch.role);
+			return;
+		}
 		if ("phase" in pendingSwitch) {
 			const { phase } = pendingSwitch;
 			if (phase !== currentPhase) runCommand({ type: "switch_phase", phase }, `已切換至 ${getSessionPhaseLabel(phase, taskPhases)}`);
@@ -2038,13 +2044,15 @@ export function AdminPage() {
 	const switchTitle =
 		pendingSwitch === null
 			? ""
-			: "phase" in pendingSwitch
-				? `切換至 ${getSessionPhaseLabel(pendingSwitch.phase, taskPhases)}`
-				: "condition" in pendingSwitch
-					? `切換至 ${pendingSwitch.condition === "experimental" ? "實驗組" : "對照組"}`
-					: timerAction === "清除"
-						? "清除倒數"
-						: `重設倒數為 ${formatDurationLabel(pendingSwitch.countdown)}`;
+			: "role" in pendingSwitch
+				? `將 ${getParticipantLabel(pendingSwitch.participant.id)} 改為 ${PARTICIPANT_ROLE_LABELS[pendingSwitch.role]}`
+				: "phase" in pendingSwitch
+					? `切換至 ${getSessionPhaseLabel(pendingSwitch.phase, taskPhases)}`
+					: "condition" in pendingSwitch
+						? `切換至 ${pendingSwitch.condition === "experimental" ? "實驗組" : "對照組"}`
+						: timerAction === "清除"
+							? "清除倒數"
+							: `重設倒數為 ${formatDurationLabel(pendingSwitch.countdown)}`;
 	const filtered = selectedUserId !== "all" || !!normalizedQuery;
 	const resetFilters = () => {
 		setQuery("");
@@ -2085,20 +2093,22 @@ export function AdminPage() {
 				</h2>
 				<p id="switch-effect" className="mt-2 text-sm leading-6 text-slate-700">
 					{pendingSwitch &&
-						("countdown" in pendingSwitch
-							? "目前的倒數將停止，所有參與者的計時器會一起更新。"
-							: "phase" in pendingSwitch
-								? "所有參與者會同時切換階段。"
-								: pendingSwitch.condition === "experimental"
-									? "所有參與者將改用實驗組條件，在適用階段顯示相似提示。"
-									: "所有參與者將改用對照組條件，停用相似提示。")}
+						("role" in pendingSwitch
+							? `${getParticipantLabel(pendingSwitch.participant.id)} 的麥克風會停止收音，也不再產生逐字稿。`
+							: "countdown" in pendingSwitch
+								? "目前的倒數將停止，所有參與者的計時器會一起更新。"
+								: "phase" in pendingSwitch
+									? "所有參與者會同時切換階段。"
+									: pendingSwitch.condition === "experimental"
+										? "所有參與者將改用實驗組條件，在適用階段顯示相似提示。"
+										: "所有參與者將改用對照組條件，停用相似提示。")}
 				</p>
 				<div className="mt-5 flex justify-end gap-2">
 					<Button variant="outline" onClick={() => confirmation.current?.close()}>
 						取消
 					</Button>
 					<Button disabled={!adminConnected} onClick={confirmSwitch}>
-						確認{timerChange === null ? "切換" : timerAction}
+						確認{pendingSwitch && "role" in pendingSwitch ? "變更" : timerChange === null ? "切換" : timerAction}
 					</Button>
 				</div>
 			</dialog>
@@ -2486,7 +2496,12 @@ export function AdminPage() {
 															aria-label={`${name} 的角色`}
 															className={cn("h-9 rounded-md border border-input px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
 															value={participantRole}
-															onChange={e => void setParticipantRole(participant, e.target.value as ParticipantRole)}
+															onChange={e => {
+																const role = e.target.value as ParticipantRole;
+																// Only ask when the change cuts off someone who is being recorded.
+																if (isAudioTranscriptionRole(participantRole) && !isAudioTranscriptionRole(role)) requestSwitch({ participant, role });
+																else void setParticipantRole(participant, role);
+															}}
 															disabled={roleUpdatingParticipantId !== null || !presenceConnected}
 														>
 															{PARTICIPANT_ROLE_OPTIONS.map(role => (
