@@ -3762,10 +3762,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								</div>
 								<div className="grid gap-1">
 									{publicSubtitleLines.map(line => (
-										<div key={line.id} className="min-w-0 text-sm leading-6">
+										<p key={line.id} className="line-clamp-2 min-w-0 text-sm leading-6">
 											{line.displayName && <span className="mr-1 font-semibold text-muted-foreground">{line.displayName}:</span>}
-											<span className="overflow-hidden text-ellipsis [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">{line.text}</span>
-										</div>
+											{line.text}
+										</p>
 									))}
 								</div>
 							</section>
