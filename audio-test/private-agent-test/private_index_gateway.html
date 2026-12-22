@@ -1,95 +1,285 @@
 <!doctype html>
-<html>
-	<head>
-		<meta charset="UTF-8" />
-		<title>Private Audio Agent</title>
-		<style>
-			body {
-				font-family: Arial, sans-serif;
-				padding: 16px;
-			}
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Private Audio Agent</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8fafc;
+        color: #0f172a;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      main {
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: clamp(20px, 6vh, 64px) 24px;
+      }
+      h1,
+      h2,
+      p,
+      pre {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(22px, 3vw, 30px);
+        line-height: 1.25;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      header {
+        margin-bottom: 20px;
+      }
+      p,
+      small {
+        font-size: 14px;
+        color: #475569;
+      }
+      header p {
+        margin-top: 8px;
+      }
+      section {
+        min-width: 0;
+        border: 1px solid #dbe3ed;
+        border-radius: 8px;
+        background: white;
+        padding: 18px;
+      }
+      .layout,
+      .stack,
+      .fields {
+        display: grid;
+        gap: 16px;
+        align-items: start;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .layout {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      }
+      .fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .wide {
+        grid-column: 1/-1;
+      }
+      label {
+        display: grid;
+        gap: 5px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button,
+      input,
+      select {
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 10px;
+        color: inherit;
+        background: white;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font: inherit;
+      }
+      input,
+      select {
+        width: 100%;
+        font-size: 16px;
+        font-weight: 400;
+      }
+      button {
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button.primary {
+        color: white;
+        background: #0f172a;
+        border-color: #0f172a;
+      }
+      button:hover:enabled {
+        box-shadow: 0 0 0 1px #475569;
+      }
+      button:disabled {
+        color: #596577;
+        background: #f1f5f9;
+        border-color: #e2e8f0;
+        cursor: not-allowed;
+      }
+      :focus-visible {
+        outline: 3px solid #0369a1;
+        outline-offset: 2px;
+      }
+      .actions,
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        flex: 1 1 auto;
+      }
+      .notice {
+        background: #f1f5f9;
+        border-radius: 6px;
+        color: #334155;
+        padding: 10px 12px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .error {
+        background: #fef2f2;
+        color: #991b1b;
+      }
+      .running,
+      .public {
+        background: #ecfdf5;
+        color: #065f46;
+      }
+      pre {
+        margin-top: 12px;
+        max-height: 42vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 6px;
+        padding: 14px;
+        font:
+          13px/1.65 ui-monospace,
+          monospace;
+      }
+      pre:empty {
+        padding: 26px 14px;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        color: #475569;
+        text-align: center;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      pre:empty::before {
+        content: "啟動後，這裡會顯示連線與音訊事件。";
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 24px 14px;
+        }
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        section {
+          padding: 14px;
+        }
+        .stack,
+        .layout {
+          gap: 12px;
+        }
+      }
+      @media (max-height: 480px) {
+        main {
+          padding: 14px;
+        }
+        header {
+          margin-bottom: 12px;
+        }
+        pre {
+          max-height: 60vh;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Private Audio Agent</h1>
+        <p>測試個人麥克風與音訊傳送。開始後請允許瀏覽器使用麥克風。</p>
+      </header>
+      <div class="layout">
+        <section class="stack">
+          <h2>個人音訊設定</h2>
+          <div class="fields">
+            <label class="wide">
+              會議名稱
+              <input id="roomNameInput" value="lost-at-sea" />
+            </label>
+            <label>
+              參與者編號
+              <input id="userIdInput" value="user_001" />
+            </label>
+            <label>
+              顯示名稱
+              <input id="displayNameInput" value="User 001" />
+            </label>
+          </div>
+          <div class="notice" role="status" id="connection">等待啟動</div>
+          <div class="actions">
+            <button id="startBtn" class="primary" disabled>開始測試</button>
+            <button id="stopBtn" disabled>停止測試</button>
+          </div>
+        </section>
+        <section>
+          <h2>事件紀錄</h2>
+          <pre id="log" role="region" tabindex="0" aria-label="技術紀錄"></pre>
+        </section>
+      </div>
+    </main>
+    <script>
+      function showAgentStatus(message, state = "") {
+        const status = document.getElementById("connection");
+        status.className = ("notice " + state).trim();
+        status.textContent = message;
+      }
+      function agentLoadError() {
+        showAgentStatus("無法載入測試工具，請確認連線與設定後重新整理。", "error");
+        document.getElementById("startBtn").disabled = true;
+      }
+    </script>
+    <script>
+      (() => {
+        const pageParams = new URLSearchParams(window.location.search);
 
-			button {
-				padding: 8px 14px;
-				margin-right: 8px;
-				margin-bottom: 12px;
-			}
+        window.AGENT_API_WS_URL = pageParams.get("apiWsUrl") || "ws://" + window.location.hostname + ":8001/ws/audio";
 
-			input {
-				padding: 6px;
-				margin: 4px 0;
-				width: 260px;
-			}
+        window.AGENT_USER_ID = pageParams.get("userId") || "user_001";
 
-			label {
-				display: block;
-				margin-top: 8px;
-			}
+        window.AGENT_DISPLAY_NAME = pageParams.get("displayName") || "User 001";
 
-			pre {
-				background: #111;
-				color: #eee;
-				padding: 12px;
-				white-space: pre-wrap;
-				min-height: 300px;
-				max-height: 600px;
-				overflow-y: auto;
-			}
-		</style>
-	</head>
-	<body>
-		<h1>Private Audio Agent</h1>
+        window.AGENT_ROOM_NAME = pageParams.get("roomName") || "lost-at-sea";
 
-		<label>
-			User ID:
-			<input id="userIdInput" value="user_001" />
-		</label>
+        const userIdInput = document.getElementById("userIdInput");
+        const displayNameInput = document.getElementById("displayNameInput");
+        const roomNameInput = document.getElementById("roomNameInput");
 
-		<label>
-			Display Name:
-			<input id="displayNameInput" value="User 001" />
-		</label>
+        userIdInput.value = window.AGENT_USER_ID;
+        displayNameInput.value = window.AGENT_DISPLAY_NAME;
+        roomNameInput.value = window.AGENT_ROOM_NAME;
 
-		<label>
-			Room Name:
-			<input id="roomNameInput" value="lost-at-sea" />
-		</label>
+        const agentScript = document.createElement("script");
+        agentScript.src = "./private_agent_gateway.js?v=" + Date.now();
 
-		<button id="startBtn">Start Private Agent</button>
-		<button id="stopBtn" disabled>Stop Private Agent</button>
+        agentScript.onload = () => {
+          document.getElementById("startBtn").disabled = false;
+        };
+        agentScript.onerror = () => {
+          agentLoadError();
+          const logBox = document.getElementById("log");
+          logBox.textContent += "\nFailed to load private_agent_gateway.js";
+        };
 
-		<pre id="log"></pre>
-
-		<script>
-			(() => {
-				const pageParams = new URLSearchParams(window.location.search);
-
-				window.AGENT_API_WS_URL = pageParams.get("apiWsUrl") || "ws://" + window.location.hostname + ":8001/ws/audio";
-
-				window.AGENT_USER_ID = pageParams.get("userId") || "user_001";
-
-				window.AGENT_DISPLAY_NAME = pageParams.get("displayName") || "User 001";
-
-				window.AGENT_ROOM_NAME = pageParams.get("roomName") || "lost-at-sea";
-
-				const userIdInput = document.getElementById("userIdInput");
-				const displayNameInput = document.getElementById("displayNameInput");
-				const roomNameInput = document.getElementById("roomNameInput");
-
-				userIdInput.value = window.AGENT_USER_ID;
-				displayNameInput.value = window.AGENT_DISPLAY_NAME;
-				roomNameInput.value = window.AGENT_ROOM_NAME;
-
-				const agentScript = document.createElement("script");
-				agentScript.src = "./private_agent_gateway.js?v=" + Date.now();
-
-				agentScript.onerror = () => {
-					const logBox = document.getElementById("log");
-					logBox.textContent += "\nFailed to load private_agent_gateway.js";
-				};
-
-				document.body.appendChild(agentScript);
-			})();
-		</script>
-	</body>
+        document.body.appendChild(agentScript);
+      })();
+    </script>
+  </body>
 </html>

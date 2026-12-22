@@ -1,24 +1,4 @@
-import {
-	AlertCircle,
-	ArrowRight,
-	Check,
-	ClipboardList,
-	Clock,
-	Copy,
-	Download,
-	Eye,
-	FileText,
-	Lightbulb,
-	Link2,
-	MessageSquare,
-	Radio,
-	RefreshCw,
-	Search,
-	Undo2,
-	UserCheck,
-	Users,
-	X
-} from "lucide-react";
+import { AlertCircle, ArrowRight, Check, ClipboardList, Clock, Copy, Download, FileText, Lightbulb, Link2, MessageSquare, Radio, RefreshCw, Search, Undo2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
 	getInitialLatestTranscriptIdeaBlockStatus,
@@ -47,10 +27,10 @@ import { cn } from "../lib/utils";
 import { apiUrl, fetchTaskConfig, type Phase1BuilderOption, type TaskConfigItem } from "../services/api";
 import { normalizePresenceParticipantsPayload, type ParticipantPresence } from "../services/presence";
 import type { PublicChatMessage } from "../types";
+import { commandResult, type AdminCommand } from "./admin/commands";
 import { PublicChatComposer, PublicChatMessages } from "./private-board/PublicChatPanel";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
-import { ScrollArea } from "./ui/ScrollArea";
 
 interface RealtimeMessage {
 	type?: string;
@@ -348,7 +328,7 @@ const EMPTY_PUBLIC_NOW_DIAGNOSTICS: PublicNowDiagnostics = {
 };
 
 function getAdminAvailableLayoutWidth() {
-	return window.innerWidth - 32 - 32;
+	return window.innerWidth - 32 - 48;
 }
 
 function clampAdminLeftSidebarWidth(width: number, rightSidebarWidth: number) {
@@ -376,11 +356,11 @@ function durationSecondsFromMinutes(value: string) {
 function formatDurationLabel(value: string) {
 	const seconds = durationSecondsFromMinutes(value);
 	if (seconds <= 0) {
-		return "No Timer";
+		return "（不計時）";
 	}
 	const minutes = Math.floor(seconds / 60);
 	const remainder = seconds % 60;
-	return remainder === 0 ? `${minutes} Min` : `${minutes}:${remainder.toString().padStart(2, "0")}`;
+	return remainder === 0 ? `${minutes} 分` : `${minutes}:${remainder.toString().padStart(2, "0")}`;
 }
 
 function getRoomName() {
@@ -411,6 +391,16 @@ function createClientMessageId(prefix: string) {
 
 function buildSessionApiUrl(roomName: string, path: string) {
 	return apiUrl(`/api/sessions/${encodeURIComponent(roomName)}${path}`);
+}
+
+async function readFailureDetail(response: Response) {
+	const text = await response.text();
+	try {
+		const payload = JSON.parse(text);
+		return typeof payload?.detail === "string" ? payload.detail : `HTTP ${response.status}`;
+	} catch {
+		return text;
+	}
 }
 
 function getDownloadFilename(response: Response, fallback: string) {
@@ -836,7 +826,9 @@ function useAdminRealtimeSocket(source: "admin" | "board", sessionId: string, ad
 	const sendMessage = useCallback((msg: object) => {
 		if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
 			socketRef.current.send(JSON.stringify(msg));
+			return true;
 		}
+		return false;
 	}, []);
 
 	return { isConnected, lastMessage, sendMessage };
@@ -914,11 +906,24 @@ function ConnectionBadge({ connected }: { connected: boolean }) {
 	return (
 		<Badge variant={connected ? "secondary" : "outline"} className={cn("gap-2", connected ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "text-muted-foreground")}>
 			<span className={cn("h-2 w-2 rounded-full", connected ? "bg-emerald-500" : "bg-muted-foreground")} />
-			{connected ? "connected" : "disconnected"}
+			{connected ? "已連線" : "未連線"}
 		</Badge>
 	);
 }
 
+function ErrorNotice({ children, detail }: { children: React.ReactNode; detail?: string | null }) {
+	return (
+		<div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm leading-5 text-red-900">
+			{children}
+			{detail && (
+				<details className="mt-1 text-xs text-red-800">
+					<summary className="cursor-pointer py-1 font-medium">技術資訊</summary>
+					<p className="whitespace-pre-wrap break-all">{detail}</p>
+				</details>
+			)}
+		</div>
+	);
+}
 function EmptyState({ title, detail }: { title: string; detail: string }) {
 	return (
 		<div className="grid min-h-32 place-items-center rounded-lg border border-dashed bg-background p-4 text-center">
@@ -945,7 +950,7 @@ function AdminPhaseTimer({ endTimeMs }: { endTimeMs: number }) {
 	const minutes = Math.floor(timeLeft / 60);
 	const seconds = timeLeft % 60;
 	return (
-		<span className="font-mono text-sm font-semibold">
+		<span className="font-mono text-base font-semibold tabular-nums">
 			{minutes}:{seconds.toString().padStart(2, "0")}
 		</span>
 	);
@@ -954,6 +959,22 @@ function AdminPhaseTimer({ endTimeMs }: { endTimeMs: number }) {
 export function AdminPage() {
 	const roomName = useMemo(() => getRoomName(), []);
 	const adminClientId = useMemo(() => createAdminClientId(), []);
+	const [view, setView] = useState<"controls" | "ideas" | "records">("controls");
+	const [commandStatus, setCommandStatus] = useState<{ text: string; error?: boolean } | null>(null);
+	const pendingCommand = useRef<{ command: AdminCommand; success: string } | null>(null);
+	const statusTimer = useRef<number | undefined>(undefined);
+	const nowTimer = useRef<number | undefined>(undefined);
+	const [rankingsCopyFailed, setRankingsCopyFailed] = useState(false);
+	const [chatLoading, setChatLoading] = useState(true);
+	const [chatLoadFailed, setChatLoadFailed] = useState(false);
+	const [taskConfigFailed, setTaskConfigFailed] = useState(false);
+	useEffect(
+		() => () => {
+			window.clearTimeout(statusTimer.current);
+			window.clearTimeout(nowTimer.current);
+		},
+		[]
+	);
 	const [activeTab, setActiveTab] = useState<AdminTab>("ranking");
 	const [boardState, setBoardState] = useState<BoardStateMessage | null>(null);
 	const [adminRankingState, setAdminRankingState] = useState<AdminRankingStateMessage | null>(null);
@@ -1084,7 +1105,6 @@ export function AdminPage() {
 
 	const loadAdminApiData = useCallback(async () => {
 		setIsApiLoading(true);
-		setApiError(null);
 
 		try {
 			const [transcriptsResponse, ideaBlocksResponse, similaritiesResponse] = await Promise.all([
@@ -1111,6 +1131,7 @@ export function AdminPage() {
 			setTranscripts(current => upsertById(current, nextTranscripts));
 			setIdeaBlocks(current => upsertById(current, nextIdeaBlocks));
 			setSimilarities(nextSimilarities);
+			setApiError(null);
 			setLastApiLoadedAt(
 				new Intl.DateTimeFormat("zh-TW", {
 					hour: "2-digit",
@@ -1129,11 +1150,15 @@ export function AdminPage() {
 	const loadChatHistory = useCallback(async () => {
 		try {
 			const response = await fetch(buildSessionApiUrl(roomName, "/chat-messages"));
-			if (!response.ok) return;
+			if (!response.ok) throw new Error(String(response.status));
 			const chatMessagesFromDb = ((await response.json()) as ChatMessageResponse[]).map(item => chatMessageResponseToMessage(item, adminClientId));
 			setPublicChatMessages(prev => mergePublicChatMessages(chatMessagesFromDb, prev));
+			setChatLoadFailed(false);
 		} catch (error) {
 			console.warn("[admin] failed to load chat history", error);
+			setChatLoadFailed(true);
+		} finally {
+			setChatLoading(false);
 		}
 	}, [adminClientId, roomName]);
 
@@ -1147,6 +1172,18 @@ export function AdminPage() {
 	}, []);
 
 	const recordEvent = (message: RealtimeMessage) => {
+		const pending = pendingCommand.current;
+		if (pending) {
+			const result = commandResult(pending.command, message);
+			if (result) {
+				window.clearTimeout(statusTimer.current);
+				pendingCommand.current = null;
+				if (result === "confirmed") {
+					setCommandStatus({ text: pending.success });
+					statusTimer.current = window.setTimeout(() => setCommandStatus(null), 3000);
+				} else setCommandStatus({ text: "無法儲存排序，階段未切換。請重試。", error: true });
+			}
+		}
 		const receivedAtMs = Date.now();
 		const receivedAt = new Intl.DateTimeFormat("zh-TW", {
 			hour: "2-digit",
@@ -1196,10 +1233,12 @@ export function AdminPage() {
 				adminConnectionCount: normalizeOptionalNumberValue(message.adminConnectionCount ?? message.admin_connection_count),
 				transcriptSegmentId: normalizeOptionalStringValue(message.transcriptSegmentId ?? message.transcript_segment_id)
 			});
+			window.clearTimeout(nowTimer.current);
 			setIsSettingPublicNow(false);
 			setPublicNowError(null);
 		}
 		if (message.type === "public_context_component_error") {
+			window.clearTimeout(nowTimer.current);
 			setIsSettingPublicNow(false);
 			setPublicNowError(typeof message.reason === "string" ? message.reason : "NOW component update failed");
 		}
@@ -1347,6 +1386,7 @@ export function AdminPage() {
 
 		if (message.type === "public_chat_message") {
 			const chatPayload = message.payload as PublicChatMessagePayload;
+			if (chatPayload.clientMessageId && publicChatMessagesRef.current.some(item => item.isOwn && item.isPending && item.clientMessageId === chatPayload.clientMessageId)) setPublicChatError(null);
 			setPublicChatMessages(prev => {
 				const nextMessages = mergePublicChatMessages(prev, [publicChatPayloadToMessage(chatPayload, adminClientId)]);
 				setIsSendingPublicChat(nextMessages.some(item => item.isOwn && item.isPending));
@@ -1369,7 +1409,7 @@ export function AdminPage() {
 			} else {
 				setIsSendingPublicChat(publicChatMessagesRef.current.some(item => item.isOwn && item.isPending));
 			}
-			setPublicChatError((message.reason as string) || "公開訊息傳送失敗");
+			setPublicChatError("公開訊息傳送失敗，請確認連線後再試。");
 		}
 	};
 
@@ -1404,6 +1444,7 @@ export function AdminPage() {
 					return;
 				}
 				console.error("Failed to load task config", error);
+				setTaskConfigFailed(true);
 			}
 		};
 
@@ -1517,19 +1558,24 @@ export function AdminPage() {
 		const direction = event.key === "ArrowLeft" ? 1 : -1;
 		setRightSidebarWidth(current => clampAdminRightSidebarWidth(current + direction * 24, leftSidebarWidth));
 	};
-	const switchPhase = (phase: SessionPhase) => {
-		sendAdminMessage({ type: "switch_phase", phase });
+	const runCommand = (command: AdminCommand, success: string) => {
+		window.clearTimeout(statusTimer.current);
+		pendingCommand.current = null;
+		if (!sendAdminMessage(command)) {
+			setCommandStatus({ text: "管理連線中斷，請在重新連線後再試。", error: true });
+			return;
+		}
+		pendingCommand.current = { command, success };
+		setCommandStatus({ text: "正在確認變更…" });
+		statusTimer.current = window.setTimeout(() => {
+			pendingCommand.current = null;
+			setCommandStatus({ text: "尚未收到確認，請核對目前狀態後再試。", error: true });
+		}, 5000);
 	};
-	const startCountdown = (minutesValue: string) => {
-		sendAdminMessage({ type: "set_countdown", duration_s: durationSecondsFromMinutes(minutesValue) });
-	};
-	const clearCountdown = () => {
-		sendAdminMessage({ type: "set_countdown", duration_s: 0 });
-	};
-	const setSessionCueCondition = (condition: CueCondition) => {
-		sendAdminMessage({ type: "set_cue_condition", condition });
-		setCueCondition(condition);
-	};
+	const switchPhase = (phase: SessionPhase) => runCommand({ type: "switch_phase", phase }, `已切換至 ${getSessionPhaseLabel(phase, taskPhases)}`);
+	const startCountdown = (value: string) => runCommand({ type: "set_countdown", duration_s: durationSecondsFromMinutes(value) }, durationSecondsFromMinutes(value) ? "已啟動倒數" : "已清除倒數");
+	const clearCountdown = () => runCommand({ type: "set_countdown", duration_s: 0 }, "已清除倒數");
+	const setSessionCueCondition = (condition: CueCondition) => runCommand({ type: "set_cue_condition", condition }, condition === "experimental" ? "已切換至實驗組" : "已切換至對照組");
 	const setPublicNowTargets = ({ componentIds = [], taskItemIds = [] }: { componentIds?: string[]; taskItemIds?: number[] }) => {
 		if (isSettingPublicNow) {
 			return;
@@ -1542,7 +1588,8 @@ export function AdminPage() {
 			taskItemIds,
 			clear: componentIds.length === 0 && taskItemIds.length === 0
 		});
-		window.setTimeout(() => {
+		nowTimer.current = window.setTimeout(() => {
+			setPublicNowError("未收到伺服器確認");
 			setIsSettingPublicNow(false);
 		}, 5000);
 	};
@@ -1612,7 +1659,13 @@ export function AdminPage() {
 	const copyRankings = async () => {
 		const text = generateRankingsExport();
 		if (!text) return;
-		await navigator.clipboard.writeText(text);
+		try {
+			await navigator.clipboard.writeText(text);
+			setRankingsCopyFailed(false);
+		} catch {
+			setRankingsCopyFailed(true);
+			return;
+		}
 		setRankingsCopied(true);
 		window.setTimeout(() => setRankingsCopied(false), 2000);
 	};
@@ -1642,7 +1695,7 @@ export function AdminPage() {
 			const params = new URLSearchParams({ cue_condition: cueCondition });
 			const response = await fetch(buildSessionApiUrl(roomName, `/task-package.zip?${params.toString()}`));
 			if (!response.ok) {
-				const detail = await response.text();
+				const detail = await readFailureDetail(response);
 				throw new Error(detail || `Task package export failed (${response.status})`);
 			}
 			const blob = await response.blob();
@@ -1676,7 +1729,7 @@ export function AdminPage() {
 				body: JSON.stringify({ role: nextRole })
 			});
 			if (!response.ok) {
-				const detail = await response.text();
+				const detail = await readFailureDetail(response);
 				throw new Error(detail || `Failed to update participant role (${response.status})`);
 			}
 			const payload = (await response.json()) as { participant_role?: unknown };
@@ -1705,7 +1758,7 @@ export function AdminPage() {
 		taskItemIds: publicNowTaskItemIds,
 		targetCount: publicNowTargetCount
 	});
-	const publicNowSourceLabel = publicNowSource === "manual" ? "manual" : publicNowSource === "auto" ? "auto" : publicNowSource === "manual_clear" ? "cleared" : "idle";
+	const publicNowSourceLabel = publicNowSource === "manual" ? "手動" : publicNowSource === "auto" ? "自動" : publicNowSource === "manual_clear" ? "已清除" : "待命";
 	const publicNowAgeMs = computePublicNowAgeMs({
 		stateUpdatedAtMs: publicNowDiagnostics.stateUpdatedAtMs,
 		adminBroadcastAtMs: publicNowDiagnostics.adminBroadcastAtMs,
@@ -1717,9 +1770,9 @@ export function AdminPage() {
 		ageMs: publicNowAgeMs,
 		staleBudgetMs: PUBLIC_NOW_STALE_BUDGET_MS
 	});
-	const publicNowStatusLabel = publicNowTargetCount === 0 ? "none" : isPublicNowStateStale ? "STALE" : "fresh";
+	const publicNowStatusLabel = publicNowTargetCount === 0 ? "無" : isPublicNowStateStale ? "已過期" : "最新";
 	const publicNowLatencyParts = [
-		`age ${formatPublicNowLatency(publicNowAgeMs)}`,
+		publicNowAgeMs !== null ? `更新於 ${formatPublicNowLatency(publicNowAgeMs)} 前` : null,
 		publicNowDiagnostics.displayLatencyMs !== null ? `display ${formatPublicNowLatency(publicNowDiagnostics.displayLatencyMs)}` : null,
 		publicNowDiagnostics.eventToStateMs !== null ? `backend ${formatPublicNowLatency(publicNowDiagnostics.eventToStateMs)}` : null,
 		publicNowDiagnostics.matchingDurationMs !== null ? `match ${formatPublicNowLatency(publicNowDiagnostics.matchingDurationMs)}` : null
@@ -1851,7 +1904,7 @@ export function AdminPage() {
 
 		const frame = window.requestAnimationFrame(() => {
 			const target = pendingJumpBlockIds.map(blockId => ideaBlockRefs.current.get(blockId)).find((node): node is HTMLElement => !!node);
-			target?.scrollIntoView({ block: "center", behavior: "smooth" });
+			target?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
 			setPendingJumpBlockIds([]);
 		});
 
@@ -1987,16 +2040,24 @@ export function AdminPage() {
 		}
 	};
 
+	const connected = adminConnected && boardConnected && presenceConnected;
+	const disconnected = [!adminConnected && "管理", !boardConnected && "白板", !presenceConnected && "Presence"].filter(Boolean).join("、");
+	const filtered = selectedUserId !== "all" || !!normalizedQuery;
+	const resetFilters = () => {
+		setQuery("");
+		setSelectedUserId("all");
+	};
 	if (joinRejectedMessage) {
 		return (
-			<main className="grid min-h-screen place-items-center bg-muted/40 p-4 text-foreground">
+			<main className="grid min-h-screen place-items-center bg-muted/40 p-4 text-foreground [--muted-foreground:215_20%_37%]">
 				<section className="grid max-w-md gap-4 rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
 					<div className="flex items-center gap-3">
 						<AlertCircle className="h-5 w-5 text-destructive" aria-hidden="true" />
-						<h1 className="text-lg font-semibold">不能進入這個 session</h1>
+						<h1 className="text-lg font-semibold">無法進入管理頁面</h1>
 					</div>
 					<p className="text-sm leading-6 text-muted-foreground">{joinRejectedMessage}</p>
-					<Button type="button" onClick={() => window.location.assign("/")}>
+					<p className="text-sm text-slate-600">請關閉重複的管理分頁後重新整理，或回首頁選擇其他會議。</p>
+					<Button type="button" className="h-11" onClick={() => window.location.assign("/")}>
 						回到首頁
 					</Button>
 				</section>
@@ -2006,292 +2067,283 @@ export function AdminPage() {
 
 	return (
 		<main
-			className="grid min-h-screen grid-cols-1 gap-4 bg-muted/40 p-4 text-foreground xl:h-screen xl:grid-cols-[var(--admin-left-sidebar-width)_minmax(0,1fr)_var(--admin-right-sidebar-width)] xl:overflow-hidden"
+			className="flex h-dvh min-h-0 flex-col bg-muted/40 text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] [&_button]:min-h-6 [&_button:disabled]:opacity-100 [&_button:disabled]:bg-slate-100 [&_button:disabled]:text-slate-600 [&_button:disabled]:shadow-none [&_button[aria-pressed=true]:disabled]:bg-slate-600 [&_button[aria-pressed=true]:disabled]:text-white max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
 			style={adminLayoutStyle}
 		>
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
-			<aside className="relative min-h-0 min-w-[var(--admin-left-sidebar-width)] xl:h-full">
-				<button
-					type="button"
-					className="absolute -right-3 top-1/2 z-10 hidden h-24 w-2 -translate-y-1/2 cursor-col-resize rounded-full bg-border transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
-					aria-label="調整左側 Admin 欄寬"
-					aria-orientation="vertical"
-					aria-valuemin={MIN_ADMIN_LEFT_SIDEBAR_WIDTH}
-					aria-valuenow={leftSidebarWidth}
-					role="separator"
-					onPointerDown={handleLeftSidebarResizeStart}
-					onKeyDown={handleLeftSidebarResizeKeyDown}
-				/>
-				<div className="flex h-full flex-col gap-4 overflow-y-auto xl:pr-1">
-					<section className="shrink-0 rounded-lg border bg-card p-4 text-card-foreground">
-						<div className="mb-4 flex items-start justify-between gap-3">
-							<div className="min-w-0">
-								<p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Admin monitor</p>
-								<h1 className="truncate text-xl font-semibold">{roomName}</h1>
-							</div>
-							<Badge variant="outline">live</Badge>
-						</div>
-						<div className="grid gap-3 text-sm">
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Board WS</span>
-								<ConnectionBadge connected={boardConnected} />
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Admin WS</span>
-								<ConnectionBadge connected={adminConnected} />
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Presence WS</span>
-								<ConnectionBadge connected={presenceConnected} />
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Participants</span>
-								<span className="font-medium">{analysisParticipantCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Ranking roles</span>
-								<span className="font-medium">{adminRankingParticipantCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">ASR-enabled roles</span>
-								<span className="font-medium">{transcriptionEnabledCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Non-ranking roles</span>
-								<span className="font-medium">{nonRankingParticipantCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Admin participant</span>
-								<span className="min-w-0 truncate font-medium" title={adminClientId}>
-									{ADMIN_PARTICIPANT_ID}
-								</span>
-							</div>
-						</div>
-					</section>
 
-					<section className="rounded-lg border bg-card p-4 text-card-foreground">
-						<header className="mb-3 flex items-center gap-2">
-							<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-							<h2 className="text-sm font-semibold">Phase Controls</h2>
-						</header>
-						<div className="grid gap-3">
-							<div className="flex items-start justify-between gap-3 rounded-md border bg-background px-3 py-2 text-sm">
-								<div className="min-w-0">
-									<div className="break-words font-medium leading-5">{getSessionPhaseLabel(currentPhase, taskPhases)}</div>
-									<div className="text-xs text-muted-foreground">Current phase</div>
+			<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3">
+				<div className="flex w-full min-w-0 items-center gap-2 md:w-auto md:flex-1 max-md:justify-between">
+					<h1 className="min-w-0 truncate text-sm font-semibold md:text-base xl:text-lg" title={roomName}>
+						<span className="mr-2 text-xs font-medium text-slate-600">Admin</span>
+						{roomName}
+					</h1>
+					<span
+						role="status"
+						className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium", connected ? "bg-emerald-50 text-emerald-900" : "bg-amber-100 text-amber-950")}
+					>
+						<span className={cn("size-2 rounded-full", connected ? "bg-emerald-600" : "bg-amber-700")} />
+						{connected ? "已連線" : !adminConnected && !boardConnected && !presenceConnected ? "未連線" : "部分中斷"}
+					</span>
+				</div>
+				<div className="flex w-full items-center justify-between gap-2 text-sm md:w-auto md:gap-4 xl:text-base">
+					<span className="flex min-w-0 items-center gap-2 font-semibold">
+						<Radio className="size-4 shrink-0 text-slate-600" />
+						{getSessionPhaseLabel(currentPhase, taskPhases)}
+					</span>
+					<span className="flex items-center gap-2 rounded-md bg-muted px-2 py-1">
+						<Clock className="size-4" />
+						{timerEndTime > 0 ? <AdminPhaseTimer endTimeMs={timerEndTime} /> : <span className="font-mono text-sm">--:--</span>}
+					</span>
+					<span className="shrink-0 text-sm font-medium">{isExperimentalCondition ? "實驗組" : "對照組"}</span>
+				</div>
+				<nav className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 md:max-lg:w-64 lg:w-80 xl:hidden" aria-label="管理頁面">
+					{(
+						[
+							["controls", "控制"],
+							["ideas", "想法"],
+							["records", "排序與紀錄"]
+						] as const
+					).map(([id, label]) => (
+						<Button key={id} data-admin-view={id} aria-pressed={view === id} className="gap-1.5 px-1" variant={view === id ? "default" : "ghost"} onClick={() => setView(id)}>
+							{id === "controls" ? <Radio className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4 max-[370px]:hidden md:max-lg:hidden" />}
+							{label}
+						</Button>
+					))}
+				</nav>
+			</header>
+			{!connected && (
+				<div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1 text-sm text-amber-950">
+					<span>
+						{disconnected}未連線，資料可能已過期。{!adminConnected && "暫停會議控制與聊天傳送。"}
+					</span>
+					<Button size="sm" variant="outline" className="shrink-0" onClick={() => window.location.reload()}>
+						重新連線
+					</Button>
+				</div>
+			)}
+			<div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-6 p-2 md:p-4 xl:grid-cols-[var(--admin-left-sidebar-width)_minmax(0,1fr)_var(--admin-right-sidebar-width)]">
+				<aside aria-label="會議控制" className={cn("relative min-h-0 min-w-0", view !== "controls" && "max-xl:hidden")}>
+					<button
+						type="button"
+						className="absolute -right-6 top-1/2 z-10 hidden h-24 w-6 -translate-y-1/2 cursor-col-resize touch-none rounded-md after:mx-auto after:block after:h-16 after:w-1.5 after:rounded-full after:bg-slate-300 hover:after:bg-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
+						aria-label="調整左側 Admin 欄寬"
+						aria-orientation="vertical"
+						aria-valuemax={clampAdminLeftSidebarWidth(Infinity, rightSidebarWidth)}
+						aria-valuemin={MIN_ADMIN_LEFT_SIDEBAR_WIDTH}
+						aria-valuenow={leftSidebarWidth}
+						role="separator"
+						onPointerDown={handleLeftSidebarResizeStart}
+						onKeyDown={handleLeftSidebarResizeKeyDown}
+					/>
+
+					<div className="grid h-full grid-cols-1 content-start items-start gap-3 overflow-y-auto md:max-xl:grid-cols-2">
+						<div className="grid min-w-0 gap-3">
+							<section className="grid gap-3 rounded-lg border bg-card p-3">
+								<div className="flex items-center justify-between gap-2">
+									<h2 className="flex items-center gap-2 text-sm font-semibold">
+										<Radio className="size-4 text-slate-600" />
+										會議階段
+									</h2>
+									<Badge variant={isGroupPhase(currentPhase) ? "secondary" : "outline"}>{currentPhase}</Badge>
 								</div>
-								<Badge variant={isGroupPhase(currentPhase) ? "secondary" : "outline"} className="max-w-32 shrink-0 truncate" title={currentPhase}>
-									{currentPhase}
-								</Badge>
-							</div>
-							<div className="flex min-w-0 flex-wrap gap-2">
-								{taskPhases.map(phase => (
-									<Button
-										key={phase.id}
-										type="button"
-										variant={currentPhase === phase.id ? "default" : "outline"}
-										className="h-auto min-h-9 min-w-0 flex-1 basis-32 whitespace-normal px-3 py-2 text-center leading-5"
-										title={phase.label}
-										aria-pressed={currentPhase === phase.id}
-										onClick={() => switchPhase(phase.id)}
-									>
-										{phase.label}
-									</Button>
-								))}
-							</div>
-						</div>
-					</section>
-
-					<section className="rounded-lg border bg-card p-4 text-card-foreground">
-						<header className="mb-3 flex items-center justify-between gap-3">
-							<div className="flex items-center gap-2">
-								<Clock className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-								<h2 className="text-sm font-semibold">Countdown</h2>
-							</div>
-							{timerEndTime > 0 ? <AdminPhaseTimer endTimeMs={timerEndTime} /> : <span className="font-mono text-sm font-semibold text-muted-foreground">--:--</span>}
-						</header>
-						<div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2">
-							<label className="sr-only" htmlFor="countdown-duration">
-								Countdown duration (minutes)
-							</label>
-							<input
-								id="countdown-duration"
-								aria-label="Countdown duration in minutes"
-								className="h-9 min-w-0 rounded-md border bg-background px-3 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-								inputMode="decimal"
-								type="text"
-								value={countdownDurationMinutes}
-								onChange={event => setCountdownDurationMinutes(event.target.value)}
-							/>
-							<Button onClick={() => startCountdown(countdownDurationMinutes)}>Start {formatDurationLabel(countdownDurationMinutes)}</Button>
-							<Button variant="secondary" onClick={clearCountdown}>
-								Clear
-							</Button>
-						</div>
-					</section>
-
-					<section className="rounded-lg border bg-card p-4 text-card-foreground">
-						<header className="mb-3 flex items-center gap-2">
-							<Lightbulb className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-							<h2 className="text-sm font-semibold">Cue Condition</h2>
-						</header>
-						<div className="grid gap-3">
-							<div className="flex items-center justify-between gap-3 rounded-md border bg-background px-3 py-2 text-sm">
-								<div className="min-w-0">
-									<div className="font-medium">{isExperimentalCondition ? "實驗組" : "對照組"}</div>
-									<div className="text-xs text-muted-foreground">{isSimilarityCueActive ? "Similarity cue on" : "Similarity cue off"}</div>
+								{taskConfigFailed && <ErrorNotice>無法取得任務設定，請重新整理以確認階段與項目。</ErrorNotice>}
+								<div className={cn("grid gap-1.5", taskPhases.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+									{taskPhases.map(phase => (
+										<Button
+											key={phase.id}
+											type="button"
+											variant={currentPhase === phase.id ? "default" : "outline"}
+											className="h-auto min-h-9 min-w-0 whitespace-normal px-1 py-1 text-center leading-5"
+											title={phase.label}
+											aria-pressed={currentPhase === phase.id}
+											disabled={!adminConnected}
+											onClick={() => switchPhase(phase.id)}
+										>
+											{phase.label}
+										</Button>
+									))}
 								</div>
-								<Badge variant={isExperimentalCondition ? "secondary" : "outline"}>{isExperimentalCondition ? "cue on" : "cue off"}</Badge>
-							</div>
-							<div className="grid grid-cols-2 gap-2">
-								<Button type="button" variant={isExperimentalCondition ? "default" : "outline"} onClick={() => setSessionCueCondition("experimental")}>
-									實驗組
-								</Button>
-								<Button type="button" variant={!isExperimentalCondition ? "default" : "outline"} onClick={() => setSessionCueCondition("control")}>
-									對照組
-								</Button>
-							</div>
-						</div>
-					</section>
-
-					<section className="rounded-lg border bg-card p-4 text-card-foreground">
-						<header className="mb-3 flex items-center gap-2">
-							<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-							<h2 className="text-sm font-semibold">Public NOW</h2>
-						</header>
-						<div className="grid gap-3">
-							<div className="flex items-start justify-between gap-3 rounded-md border bg-background px-3 py-2 text-sm">
-								<div className="min-w-0">
-									<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
-									<div className="text-xs leading-5 text-muted-foreground">
-										{publicNowSourceLabel} · {publicNowMatchCount} blocks · {publicNowDeliveredCount} boards
-									</div>
-									<div className={cn("text-xs leading-5", isPublicNowStateStale ? "text-amber-700" : "text-muted-foreground")}>
-										{publicNowLatencyParts.join(" · ")}
-										{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
+								<div className="grid gap-2 border-t pt-3">
+									<label htmlFor="countdown-duration" className="flex items-center gap-2 text-sm font-semibold">
+										<Clock className="size-4 text-slate-600" />
+										倒數時間（分鐘）
+									</label>
+									<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-2">
+										<input
+											id="countdown-duration"
+											className="min-w-0 rounded-md border bg-background px-3 text-sm"
+											inputMode="decimal"
+											type="text"
+											value={countdownDurationMinutes}
+											onChange={e => setCountdownDurationMinutes(e.target.value)}
+										/>
+										<Button className="h-auto min-h-9 whitespace-normal px-2" disabled={!adminConnected} onClick={() => startCountdown(countdownDurationMinutes)}>
+											開始 {formatDurationLabel(countdownDurationMinutes)}
+										</Button>
+										<Button disabled={!adminConnected} variant="secondary" onClick={clearCountdown}>
+											清除
+										</Button>
 									</div>
 								</div>
-								<Badge
-									variant={publicNowTargetCount > 0 ? "secondary" : "outline"}
-									className={cn("shrink-0", isPublicNowStateStale ? "border-amber-300 bg-amber-50 text-amber-900" : undefined)}
-									title={`Stale after ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)}`}
-								>
-									{publicNowStatusLabel}
-								</Badge>
-							</div>
-							{publicNowTargets.length > 0 ? (
-								<div className="flex flex-wrap gap-2">
-									{publicNowTargets.map(target => {
-										const isSelected = target.kind === "component" ? publicNowComponentIds.includes(target.id) : publicNowTaskItemIds.includes(target.taskItemId);
-										return (
+								<div className="grid gap-2 border-t pt-3">
+									<div className="flex items-center justify-between gap-2">
+										<h2 className="flex items-center gap-2 text-sm font-semibold">
+											<Lightbulb className="size-4 text-slate-600" />
+											提示條件
+										</h2>
+										<span className="text-xs text-slate-600">{isSimilarityCueActive ? "目前顯示相似提示" : "目前不顯示相似提示"}</span>
+									</div>
+									<div className="grid grid-cols-2 gap-2">
+										{(["experimental", "control"] as const).map(condition => (
 											<Button
-												key={`${target.kind}-${target.id}`}
-												type="button"
-												size="sm"
-												variant={isSelected ? "default" : "outline"}
-												className="h-auto min-h-8 max-w-full justify-start whitespace-normal break-words px-2 py-1 text-left text-xs leading-5"
-												onClick={() => selectPublicNowTarget(target)}
-												disabled={isSettingPublicNow || !adminConnected}
-												title={target.title}
+												key={condition}
+												disabled={!adminConnected}
+												aria-pressed={cueCondition === condition}
+												variant={cueCondition === condition ? "default" : "outline"}
+												onClick={() => setSessionCueCondition(condition)}
 											>
-												<span className="whitespace-normal break-words text-left">{target.label}</span>
+												{condition === "experimental" ? "實驗組" : "對照組"}
 											</Button>
-										);
-									})}
+										))}
+									</div>
 								</div>
-							) : (
-								<p className="rounded-md border border-dashed bg-background p-3 text-xs leading-5 text-muted-foreground">這個 task 沒有可手動指定的 NOW target。</p>
-							)}
-							<div className="flex items-center justify-between gap-2">
-								<Button type="button" size="sm" variant="secondary" onClick={clearPublicNowTargets} disabled={isSettingPublicNow || !adminConnected || publicNowTargetCount === 0}>
-									Clear NOW
-								</Button>
-								{isSettingPublicNow && <span className="text-xs text-muted-foreground">Updating...</span>}
-							</div>
-							{publicNowError && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-xs leading-5 text-destructive">{publicNowError}</p>}
+								{commandStatus && (
+									<p role="status" className={cn("rounded-md p-2 text-sm", commandStatus.error ? "bg-red-50 text-red-900" : "bg-emerald-50 text-emerald-900")}>
+										{commandStatus.text}
+									</p>
+								)}
+								<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+									<div className="grid gap-0.5 text-xs text-slate-600">
+										<span className="font-medium text-foreground">任務資料包 · ZIP</span>
+										<span>{isExperimentalCondition ? "with_cue" : "no_cue"}</span>
+									</div>
+									<Button variant="outline" className="gap-2" onClick={() => void downloadTaskPackage()} disabled={isExportingTaskPackage}>
+										<Download className="size-4" />
+										{isExportingTaskPackage ? "匯出中…" : "Export 匯出"}
+									</Button>
+								</div>
+								{lastTaskPackageDownloadedAt && (
+									<p role="status" className="text-xs text-slate-600">
+										上次匯出 {lastTaskPackageDownloadedAt}
+									</p>
+								)}
+								{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗，請確認連線後重試。</ErrorNotice>}
+							</section>
+							<section className="rounded-lg border bg-card p-3 text-card-foreground">
+								<header className="mb-3 flex items-center gap-2">
+									<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+									<h2 className="text-sm font-semibold">Public NOW</h2>
+									<Button
+										type="button"
+										size="sm"
+										className="ml-auto"
+										variant="secondary"
+										onClick={clearPublicNowTargets}
+										disabled={isSettingPublicNow || !adminConnected || publicNowTargetCount === 0}
+									>
+										清除 NOW
+									</Button>
+								</header>
+								<div className="grid gap-3">
+									<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-2 text-sm">
+										<div className="min-w-0">
+											<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
+											<div className="text-xs leading-5 text-muted-foreground">
+												{publicNowSourceLabel} · {publicNowMatchCount} 則想法 · {publicNowDeliveredCount} 個白板
+											</div>
+											<div className={cn("text-xs leading-5", isPublicNowStateStale ? "text-amber-700" : "text-muted-foreground")}>
+												{publicNowLatencyParts.join(" · ")}
+												{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
+											</div>
+										</div>
+										<Badge
+											variant={publicNowTargetCount > 0 ? "secondary" : "outline"}
+											className={cn("shrink-0", isPublicNowStateStale ? "border-amber-300 bg-amber-50 text-amber-900" : undefined)}
+											title={`Stale after ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)}`}
+										>
+											{publicNowStatusLabel}
+										</Badge>
+									</div>
+									{publicNowTargets.length > 0 ? (
+										<div className="flex flex-wrap gap-1.5">
+											{publicNowTargets.map(target => {
+												const isSelected = target.kind === "component" ? publicNowComponentIds.includes(target.id) : publicNowTaskItemIds.includes(target.taskItemId);
+												return (
+													<Button
+														key={`${target.kind}-${target.id}`}
+														type="button"
+														size="sm"
+														variant={isSelected ? "default" : "outline"}
+														className="h-auto min-h-8 max-w-full flex-auto whitespace-normal break-words px-2 py-1 text-center text-xs leading-5"
+														aria-pressed={isSelected}
+														onClick={() => selectPublicNowTarget(target)}
+														disabled={isSettingPublicNow || !adminConnected}
+														title={target.title}
+													>
+														<span className="whitespace-normal break-words text-left">{target.label}</span>
+													</Button>
+												);
+											})}
+										</div>
+									) : (
+										<p className="rounded-md border border-dashed bg-background p-3 text-xs leading-5 text-muted-foreground">這項任務沒有可手動指定的討論項目。</p>
+									)}
+									{isSettingPublicNow && (
+										<p role="status" className="text-xs">
+											正在更新…
+										</p>
+									)}
+									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
+								</div>
+							</section>
 						</div>
-					</section>
-
-					<section className="rounded-lg border bg-card p-4 text-card-foreground">
-						<header className="mb-3 flex items-center gap-2">
-							<Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-							<h2 className="text-sm font-semibold">Presence</h2>
-						</header>
-						{participantRoleError && <p className="mb-3 rounded-md border border-destructive/30 bg-destructive/5 p-2 text-xs leading-5 text-destructive">{participantRoleError}</p>}
-						{participants.length > 0 ? (
-							<div className="grid min-w-[296px] gap-2">
-								{participants.map(participant => (
-									<div key={participant.id} className="grid min-w-[296px] gap-1 rounded-lg border bg-background px-3 py-2 text-sm" title={`Participant ID ${participant.id}`}>
-										{(() => {
+						<div className="grid min-w-0 gap-3">
+							<section className="rounded-lg border bg-card p-3">
+								<header className="mb-3 flex items-center gap-2">
+									<Users className="size-4 text-slate-600" />
+									<h2 className="text-sm font-semibold">Presence · 在場人員</h2>
+									<Badge variant="secondary">{participants.length}</Badge>
+								</header>
+								{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
+								{participants.length ? (
+									<div className="grid gap-2">
+										{participants.map(participant => {
 											const latestTranscript = latestTranscripts[participant.id];
 											const participantRole = normalizeParticipantRole(participant.participant_role);
-											const isNonExperimentRole = participantRole === "facilitator" || participantRole === "test";
-											const isTranscriptionEnabled = participant.transcription_enabled;
+											const name = getParticipantLabel(participant.id);
 											return (
-												<>
-													<div className="flex items-start justify-between gap-3">
+												<div key={participant.id} className="grid gap-1 rounded-md border p-2.5">
+													<div className="flex items-center justify-between gap-2 text-sm">
 														<div className="min-w-0">
-															<div className="truncate font-medium">{getParticipantLabel(participant.id)}</div>
-															<div className="mt-0.5 text-xs text-muted-foreground">ID {participant.id}</div>
+															<p className="font-semibold">
+																{name} <span className="text-xs font-normal text-slate-600">ID {participant.id}</span>
+															</p>
+															<p className="mt-1 text-xs text-slate-600">
+																{participant.transcription_enabled ? "ASR on" : "ASR off"} · {participant.audio_connected ? participant.mic_mode : "麥克風關閉"}
+															</p>
+															{(participantRole === "test" || participantRole === "facilitator") && <p className="text-xs text-amber-900">非實驗角色</p>}
 														</div>
-														<div className="flex shrink-0 flex-col items-end gap-1">
-															<Badge
-																variant="outline"
-																className={cn("px-1.5 py-0 text-[10px]", isTranscriptionEnabled ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-slate-200 bg-slate-50 text-slate-700")}
-															>
-																{isTranscriptionEnabled ? "ASR on" : "ASR off"}
-															</Badge>
-															{isNonExperimentRole && (
-																<Badge variant="outline" className="bg-amber-50 px-1.5 py-0 text-[10px] text-amber-900">
-																	Non-experiment
-																</Badge>
-															)}
-															<div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-																<span className={cn("h-2 w-2 rounded-full", participant.audio_connected ? "bg-emerald-500" : "bg-muted-foreground")} />
-																<span>{participant.audio_connected ? participant.mic_mode : "mic off"}</span>
-															</div>
-														</div>
-													</div>
-													<div className="mt-2 grid min-w-[264px] grid-cols-2 gap-1 rounded-md border bg-muted p-1" role="radiogroup" aria-label={`Role for ${getParticipantLabel(participant.id)}`}>
-														{PARTICIPANT_ROLE_OPTIONS.map(role => {
-															const isSelected = participantRole === role;
-															return (
-																<button
-																	key={role}
-																	type="button"
-																	role="radio"
-																	aria-checked={isSelected}
-																	aria-label={`Mark ${role} ${getParticipantLabel(participant.id)}`}
-																	className={cn(
-																		"inline-flex h-8 min-w-[126px] items-center justify-center gap-1.5 rounded px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-																		isSelected ? PARTICIPANT_ROLE_SEGMENT_CLASSES[role] : "text-muted-foreground hover:bg-background hover:text-foreground",
-																		roleUpdatingParticipantId === participant.id && "opacity-60"
-																	)}
-																	onClick={() => void setParticipantRole(participant, role)}
-																	disabled={roleUpdatingParticipantId !== null || isSelected}
-																>
-																	{role === "participant" ? (
-																		<UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-																	) : role === "confederate" ? (
-																		<Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-																	) : role === "facilitator" ? (
-																		<Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-																	) : role === "test" ? (
-																		<AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-																	) : (
-																		<Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-																	)}
-																	<span className="truncate">{PARTICIPANT_ROLE_LABELS[role]}</span>
-																</button>
-															);
-														})}
+														<select
+															aria-label={`${name} 的角色`}
+															className={cn("h-9 rounded-md border px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
+															value={participantRole}
+															onChange={e => void setParticipantRole(participant, e.target.value as ParticipantRole)}
+															disabled={roleUpdatingParticipantId !== null || !presenceConnected}
+														>
+															{PARTICIPANT_ROLE_OPTIONS.map(role => (
+																<option key={role} value={role}>
+																	{PARTICIPANT_ROLE_LABELS[role]}
+																</option>
+															))}
+														</select>
 													</div>
 													{latestTranscript && (
 														<div className="mt-1 rounded-md bg-muted px-2 py-1.5 text-xs leading-5">
 															<div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
 																<div className="flex min-w-0 items-center gap-1.5">
 																	<span className="shrink-0">{latestTranscript.scope}</span>
-																	<Badge variant="outline" className={cn("px-1.5 py-0 text-[10px]", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
+																	<Badge variant="outline" className={cn("px-1.5 py-0 text-xs", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
 																		{LATEST_TRANSCRIPT_STATUS_LABELS[latestTranscript.ideaBlockStatus]}
 																	</Badge>
 																</div>
@@ -2300,535 +2352,591 @@ export function AdminPage() {
 															<p className="line-clamp-3 whitespace-pre-wrap break-words text-foreground">{latestTranscript.text}</p>
 														</div>
 													)}
-												</>
+												</div>
 											);
-										})()}
+										})}
 									</div>
-								))}
-							</div>
-						) : (
-							<EmptyState title="尚未收到 presence" detail="Presence WebSocket 會即時同步目前連到同一個 room 的 participant id 與 mic 狀態。" />
-						)}
-					</section>
-
-					<section className="rounded-lg border bg-card p-4 text-card-foreground">
-						<header className="mb-3 flex items-center gap-2">
-							<RefreshCw className={cn("h-4 w-4 text-muted-foreground", isApiLoading && "animate-spin")} aria-hidden="true" />
-							<h2 className="text-sm font-semibold">Live data</h2>
-						</header>
-						<div className="grid gap-3 text-sm">
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Participants</span>
-								<span className="font-medium">{analysisParticipantCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Ranking roles</span>
-								<span className="font-medium">{adminRankingParticipantCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">ASR-enabled roles</span>
-								<span className="font-medium">{transcriptionEnabledCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Non-ranking roles</span>
-								<span className="font-medium">{nonRankingParticipantCount}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Transcripts</span>
-								<span className="font-medium">{transcripts.length}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Idea blocks</span>
-								<span className="font-medium">{ideaBlocks.length}</span>
-							</div>
-							<div className="flex items-center justify-between gap-3">
-								<span className="text-muted-foreground">Similarity sync</span>
-								<span className="font-medium">{lastApiLoadedAt || "-"}</span>
-							</div>
-							<Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void loadAdminApiData()} disabled={isApiLoading}>
-								<RefreshCw className={cn("h-3.5 w-3.5", isApiLoading && "animate-spin")} aria-hidden="true" />
-								Refresh similarities
-							</Button>
-							{apiError && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-xs leading-5 text-destructive">{apiError}</p>}
+								) : (
+									<EmptyState
+										title={presenceConnected ? "目前沒有人在線上" : "無法取得在場名單"}
+										detail={presenceConnected ? "參與者加入此會議後，即可查看麥克風狀態與調整角色。" : "請確認網路後重新連線。"}
+									/>
+								)}
+							</section>
+							<section className="grid gap-3 rounded-lg border bg-card p-3 text-sm">
+								<h2 className="font-semibold">連線與同步</h2>
+								<p className="text-xs text-slate-600">
+									{roomName} · <span title={adminClientId}>{ADMIN_PARTICIPANT_ID}</span>
+								</p>
+								<div className="flex flex-wrap justify-between gap-2">
+									{(
+										[
+											["白板", boardConnected],
+											["管理", adminConnected],
+											["Presence", presenceConnected]
+										] as const
+									).map(([name, online]) => (
+										<div className="grid justify-items-start gap-1 text-xs" key={name}>
+											{name}
+											<ConnectionBadge connected={online} />
+										</div>
+									))}
+								</div>
+								<dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3">
+									{(
+										[
+											["參與分析", analysisParticipantCount],
+											["參與排序", adminRankingParticipantCount],
+											["ASR 開啟", transcriptionEnabledCount],
+											["不參與排序", nonRankingParticipantCount],
+											["逐字稿", transcripts.length],
+											["想法", ideaBlocks.length]
+										] as const
+									).map(([label, count]) => (
+										<div className="flex justify-between gap-1" key={label}>
+											<dt className="text-slate-600">{label}</dt>
+											<dd>{count}</dd>
+										</div>
+									))}
+								</dl>
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<span className="text-xs text-slate-600">上次同步 {lastApiLoadedAt || "—"}</span>
+									<Button variant="outline" size="sm" className="gap-2" onClick={() => void loadAdminApiData()} disabled={isApiLoading}>
+										<RefreshCw className={cn("size-3.5", isApiLoading && "motion-safe:animate-spin")} />
+										重新同步
+									</Button>
+								</div>
+								{apiError && <ErrorNotice detail={apiError}>逐字稿、想法與相似度同步失敗，系統每 5 秒會重試。</ErrorNotice>}
+							</section>
 						</div>
-					</section>
+					</div>
+				</aside>
 
-					<section className="rounded-lg border bg-card p-4 text-card-foreground">
-						<header className="mb-3 flex items-center gap-2">
-							<Download className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-							<h2 className="text-sm font-semibold">Task package</h2>
-						</header>
-						<div className="grid gap-3 text-sm">
-							<div className="flex items-center justify-between gap-3 rounded-md border bg-background px-3 py-2">
-								<div className="min-w-0">
-									<div className="truncate font-medium">{isExperimentalCondition ? "with_cue" : "no_cue"}</div>
-									<div className="text-xs text-muted-foreground">{getSessionPhaseLabel(currentPhase, taskPhases)}</div>
-								</div>
-								<Badge variant={isExperimentalCondition ? "secondary" : "outline"}>{isExperimentalCondition ? "cue on" : "cue off"}</Badge>
-							</div>
-							<Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void downloadTaskPackage()} disabled={isExportingTaskPackage}>
-								<Download className="h-3.5 w-3.5" aria-hidden="true" />
-								{isExportingTaskPackage ? "Exporting" : "Export this task"}
-							</Button>
-							{lastTaskPackageDownloadedAt && (
-								<div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-									<span>Last export</span>
-									<span className="font-medium">{lastTaskPackageDownloadedAt}</span>
-								</div>
+				<section
+					className={cn(
+						"flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-lg border bg-card md:max-xl:grid-cols-[22rem_minmax(0,1fr)] md:max-xl:grid-rows-1",
+						view === "ideas" ? "md:max-xl:grid" : "max-xl:hidden"
+					)}
+				>
+					<div className="grid grid-cols-1 auto-rows-max content-start shrink-0 gap-3 border-b p-3 md:max-xl:overflow-y-auto md:max-xl:border-b-0 md:max-xl:border-r">
+						<header className="flex items-center gap-2">
+							<Lightbulb className="size-4 text-slate-600" />
+							<h2 className="text-base font-semibold">想法區塊</h2>
+							<Badge variant="secondary">{filteredIdeaBlocks.length}</Badge>
+							{filtered && (
+								<Button className="ml-auto" variant="ghost" size="sm" onClick={resetFilters}>
+									清除篩選
+								</Button>
 							)}
-							{taskPackageError && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-xs leading-5 text-destructive">{taskPackageError}</p>}
-						</div>
-					</section>
-				</div>
-			</aside>
-
-			<section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground xl:h-full">
-				<header className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-					<div>
-						<div className="flex items-center gap-2 text-sm text-muted-foreground">
-							<Lightbulb className="h-4 w-4" aria-hidden="true" />
-							<span>WebSocket</span>
-						</div>
-						<h2 className="mt-1 text-lg font-semibold">Idea blocks</h2>
-					</div>
-					<Badge variant="secondary">{filteredIdeaBlocks.length} blocks</Badge>
-				</header>
-				<div className="grid gap-3 border-b p-4">
-					<div className="relative">
-						<Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-						<input
-							value={query}
-							onChange={event => setQuery(event.target.value)}
-							placeholder="Search transcripts and idea blocks"
-							className="h-9 w-full rounded-md border bg-background pl-9 pr-3 text-sm outline-none transition-colors focus:border-ring"
-						/>
-					</div>
-					<div className="flex flex-wrap gap-2">
-						<Button type="button" size="sm" variant={selectedUserId === "all" ? "secondary" : "outline"} onClick={() => setSelectedUserId("all")}>
-							All users
-						</Button>
-						{participantFilterOptions.map(userId => (
-							<Button key={userId} type="button" size="sm" variant={selectedUserId === userId ? "secondary" : "outline"} onClick={() => setSelectedUserId(userId)}>
-								{getParticipantLabel(userId)}
-							</Button>
-						))}
-					</div>
-					<div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-background px-3 py-2">
-						<div className="min-w-0 text-sm">
-							<div className="flex items-center gap-2 font-medium">
-								<Link2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-								<span>Manual cue</span>
+						</header>
+						{apiError && <ErrorNotice>同步失敗，想法可能不完整。系統每 5 秒會重試。</ErrorNotice>}
+						<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-2 xl:grid-cols-1">
+							<div className="relative">
+								<Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+								<input
+									value={query}
+									onChange={event => setQuery(event.target.value)}
+									type="search"
+									aria-label="搜尋逐字稿與想法"
+									placeholder="搜尋逐字稿與想法"
+									className="h-9 w-full rounded-md border bg-background pl-9 pr-3 text-sm outline-none placeholder:text-slate-600 focus:border-ring"
+								/>
 							</div>
-							<p className="mt-1 truncate text-xs text-muted-foreground">
-								{!isExperimentalCondition
-									? "Control condition: similarity cues are disabled"
-									: selectedCueBlocks.length > 0
-										? `${selectedCueSourceBlock ? `Source #${selectedCueSourceBlock.id} ${getParticipantLabel(selectedCueSourceBlock.user_id)}` : ""}${selectedCueTargetBlocks.length > 0 ? ` → ${selectedCueTargetBlocks.map(block => `#${block.id} ${getParticipantLabel(block.user_id)}`).join(" + ")}` : " → select related blocks"}`
-										: "Select a source block, then one or more related blocks"}
-							</p>
+							<select
+								aria-label="依參與者篩選"
+								className="min-w-0 rounded-md border bg-background px-2 text-sm xl:hidden"
+								value={selectedUserId}
+								onChange={e => setSelectedUserId(e.target.value === "all" ? "all" : Number(e.target.value))}
+							>
+								<option value="all">所有人</option>
+								{participantFilterOptions.map(userId => (
+									<option key={userId} value={userId}>
+										{getParticipantLabel(userId)}
+									</option>
+								))}
+							</select>
 						</div>
-						<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-							<div role="radiogroup" aria-label="Manual cue reason type" className="inline-flex rounded-md border bg-muted p-0.5">
-								{(["same", "different"] as const).map(reasonType => {
-									const isSelected = manualCueReasonType === reasonType;
+						<div className="hidden flex-wrap gap-2 xl:flex">
+							<Button type="button" size="sm" aria-pressed={selectedUserId === "all"} variant={selectedUserId === "all" ? "default" : "outline"} onClick={() => setSelectedUserId("all")}>
+								所有人
+							</Button>
+							{participantFilterOptions.map(userId => (
+								<Button
+									key={userId}
+									type="button"
+									size="sm"
+									className="h-auto min-h-8 max-w-full whitespace-normal"
+									aria-pressed={selectedUserId === userId}
+									variant={selectedUserId === userId ? "default" : "outline"}
+									onClick={() => setSelectedUserId(userId)}
+								>
+									{getParticipantLabel(userId)}
+								</Button>
+							))}
+						</div>
+						<div className="grid min-w-0 gap-2 rounded-md border bg-muted/40 p-2">
+							<div className="min-w-0 text-sm">
+								<div className="flex items-center gap-2 font-medium">
+									<Link2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+									<h3 className="font-semibold">手動提示 · Manual cue</h3>
+									{selectedCueBlocks.length > 0 && (
+										<Button size="sm" className="ml-auto gap-1" variant="outline" onClick={() => setSelectedCueBlockIds([])} disabled={isCreatingManualCue}>
+											<X className="size-3.5" />
+											清除選取
+										</Button>
+									)}
+								</div>
+								<p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
+									{!isExperimentalCondition
+										? "對照組已停用相似提示。"
+										: selectedCueBlocks.length > 0
+											? `${selectedCueSourceBlock ? `來源 #${selectedCueSourceBlock.id} ${getParticipantLabel(selectedCueSourceBlock.user_id)}` : ""}${selectedCueTargetBlocks.length > 0 ? ` → ${selectedCueTargetBlocks.map(block => `#${block.id} ${getParticipantLabel(block.user_id)}`).join(" + ")}` : " → 請選取相關想法"}`
+											: "先選取一則來源，再選取一則以上的相關想法。"}
+								</p>
+							</div>
+							<div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+								<div role="group" aria-label="手動提示的理由類型" className="inline-flex min-w-0 flex-wrap rounded-md border bg-muted p-0.5">
+									{(["same", "different"] as const).map(reasonType => {
+										const isSelected = manualCueReasonType === reasonType;
+										return (
+											<button
+												key={reasonType}
+												type="button"
+												aria-pressed={isSelected}
+												className={cn(
+													"h-7 whitespace-nowrap rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+													isSelected ? "bg-background text-foreground shadow-sm ring-1 ring-slate-400" : "text-muted-foreground hover:text-foreground"
+												)}
+												onClick={() => setManualCueReasonType(reasonType)}
+												disabled={isCreatingManualCue || !isExperimentalCondition}
+											>
+												{MANUAL_CUE_REASON_LABELS[reasonType]}
+											</button>
+										);
+									})}
+								</div>
+								<Button
+									type="button"
+									size="sm"
+									className="flex-1 gap-1 px-2 sm:flex-none"
+									onClick={() => void createManualCue()}
+									disabled={manualCuePairCount === 0 || isCreatingManualCue || !isExperimentalCondition}
+								>
+									<Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+									{isCreatingManualCue ? "Sending" : manualCuePairCount > 1 ? `Send ${manualCuePairCount} cues` : "Send cue"}
+								</Button>
+							</div>
+							{manualCueError && <ErrorNotice detail={manualCueError}>部分操作未完成，請核對歷程後再試。</ErrorNotice>}
+						</div>
+						{manualCueHistory.length > 0 && (
+							<div className="grid min-w-0 gap-2 overflow-hidden rounded-md border bg-background px-3 py-2">
+								<div className="flex items-center justify-between gap-2">
+									<div className="flex items-center gap-2 text-sm font-medium">
+										<Undo2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+										<span>手動提示歷程</span>
+									</div>
+									<Badge variant="outline">{manualCueHistory.length}</Badge>
+								</div>
+								<div className="grid max-h-44 min-w-0 gap-1.5 overflow-y-auto">
+									{manualCueHistory.map(similarity => (
+										<div key={similarity.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-md bg-muted/70 px-2 py-1.5 text-xs">
+											<div className="min-w-0 overflow-hidden">
+												<div className="flex flex-wrap min-w-0 max-w-full items-center gap-2 font-medium">
+													<span className="min-w-0">
+														#{similarity.idea_block_id_1} ↔ #{similarity.idea_block_id_2}
+													</span>
+													<Badge variant="outline" className={cn("shrink-0 px-1.5 py-0 text-xs", SIMILARITY_REASON_TAG_CLASSES[similarity.is_same_reason ? "same" : "different"])}>
+														{SIMILARITY_REASON_LABELS[similarity.is_same_reason ? "same" : "different"]}
+													</Badge>
+												</div>
+												<div
+													className="block max-w-full truncate text-muted-foreground"
+													title={`${similarity.idea_block_1.summary || "Idea block"} / ${similarity.idea_block_2.summary || "Idea block"}`}
+												>
+													{similarity.idea_block_1.summary || "Idea block"} / {similarity.idea_block_2.summary || "Idea block"}
+												</div>
+											</div>
+											<Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => void undoManualCue(similarity)} disabled={undoingManualCueId !== null}>
+												<Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+												{undoingManualCueId === similarity.id ? "Undoing" : "Undo"}
+											</Button>
+										</div>
+									))}
+								</div>
+							</div>
+						)}
+					</div>
+					<div className="min-w-0 shrink-0 p-3 md:overflow-y-auto xl:min-h-48 xl:flex-1">
+						{filteredIdeaBlocks.length > 0 ? (
+							<div className="grid grid-cols-1 gap-3">
+								{filteredIdeaBlocks.map(block => {
+									const isSelectedForCue = selectedCueBlockIds.includes(block.id);
+									const cueSelectionIndex = selectedCueBlockIds.indexOf(block.id);
+									const isCueSourceBlock = cueSelectionIndex === 0;
+									const similarityLinks = similarityLinksByBlockId.get(block.id) ?? [];
+									const sameReasonLinks = similarityLinks.filter(link => link.isSameReason);
+									const differentReasonLinks = similarityLinks.filter(link => !link.isSameReason);
+									const similarityReasonKind = getSimilarityReasonKind(sameReasonLinks.length > 0, differentReasonLinks.length > 0);
+									const relatedBlockIds = similarityLinks.map(link => link.relatedBlockId);
+									const validRelatedBlockIds = getValidIdeaBlockJumpTargetIds(ideaBlocks, relatedBlockIds);
+									const isHighlightedAsJumpTarget = highlightedIdeaBlockIds.includes(block.id);
 									return (
-										<button
-											key={reasonType}
-											type="button"
-											role="radio"
-											aria-checked={isSelected}
+										<article
+											key={block.id}
+											ref={node => registerIdeaBlockRef(block.id, node)}
 											className={cn(
-												"h-7 whitespace-nowrap rounded px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
-												isSelected ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+												"scroll-mt-4 rounded-lg border bg-background p-3 transition-colors transition-shadow",
+												isSelectedForCue && "border-primary bg-primary/5",
+												isHighlightedAsJumpTarget && "ring-2 ring-lime-500 ring-offset-2 ring-offset-background"
 											)}
-											onClick={() => setManualCueReasonType(reasonType)}
-											disabled={isCreatingManualCue}
 										>
-											{MANUAL_CUE_REASON_LABELS[reasonType]}
-										</button>
+											<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+												<div className="flex min-w-0 items-center gap-2">
+													<Badge variant="outline" title={`Participant ID ${block.user_id}`}>
+														{getParticipantLabel(block.user_id)}
+													</Badge>
+													<span className="truncate text-sm font-medium">想法 #{block.id}</span>
+												</div>
+												<div className="flex items-center gap-2">
+													{similarityReasonKind ? (
+														<button
+															type="button"
+															className={cn(
+																"inline-flex h-7 max-w-full shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+																SIMILARITY_REASON_TAG_CLASSES[similarityReasonKind]
+															)}
+															title={
+																validRelatedBlockIds.length > 0
+																	? `Jump to ${validRelatedBlockIds.length} related idea block${validRelatedBlockIds.length > 1 ? "s" : ""}`
+																	: "No available related idea block to jump to"
+															}
+															onClick={() => jumpToIdeaBlocks(validRelatedBlockIds)}
+															disabled={validRelatedBlockIds.length === 0}
+														>
+															<Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+															<span className="truncate">{getSimilarityReasonTagLabel(similarityReasonKind, similarityLinks.length)}</span>
+														</button>
+													) : (
+														block.similarity_id && <Badge variant="secondary">similarity</Badge>
+													)}
+													<Button
+														type="button"
+														size="sm"
+														variant={isCueSourceBlock ? "default" : isSelectedForCue ? "secondary" : "outline"}
+														aria-pressed={isSelectedForCue}
+														className="gap-1"
+														onClick={() => toggleCueBlockSelection(block.id)}
+														disabled={isCreatingManualCue || !isExperimentalCondition}
+													>
+														{isSelectedForCue && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+														{isCueSourceBlock ? "來源" : isSelectedForCue ? "已選取" : "選取"}
+													</Button>
+												</div>
+											</div>
+											<p className="text-sm font-semibold leading-6">{block.title || block.summary || "-"}</p>
+											{block.summary && block.summary !== block.title && <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{block.summary}</p>}
+											{similarityLinks.length > 0 && (
+												<div className="mt-3 flex flex-wrap gap-1.5" aria-label={`Similarity cue links for idea block ${block.id}`}>
+													{similarityLinks.map(link => {
+														const linkKind: SimilarityReasonKind = link.isSameReason ? "same" : "different";
+														const relatedBlock = ideaBlockById.get(link.relatedBlockId);
+														const canJumpToRelatedBlock = isValidIdeaBlockJumpTarget(relatedBlock, link.relatedBlockId);
+														const relatedParticipantLabel = relatedBlock ? getParticipantLabel(relatedBlock.user_id) : "Unknown participant";
+														return (
+															<button
+																key={link.id}
+																type="button"
+																className={cn(
+																	"inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+																	SIMILARITY_REASON_TAG_CLASSES[linkKind]
+																)}
+																title={
+																	canJumpToRelatedBlock
+																		? `${SIMILARITY_REASON_LABELS[linkKind]} cue to idea block #${link.relatedBlockId}: ${link.relatedSummary}`
+																		: `${SIMILARITY_REASON_LABELS[linkKind]} cue target #${link.relatedBlockId} is not available`
+																}
+																onClick={() => canJumpToRelatedBlock && jumpToIdeaBlocks([link.relatedBlockId])}
+																disabled={!canJumpToRelatedBlock}
+															>
+																<span className="shrink-0">{SIMILARITY_REASON_LABELS[linkKind]}</span>
+																<ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+																<span className="shrink-0 font-mono">#{link.relatedBlockId}</span>
+																<span className="min-w-0 max-w-36 truncate font-medium">{relatedParticipantLabel}</span>
+															</button>
+														);
+													})}
+												</div>
+											)}
+											{block.transcript && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-xs leading-5 text-muted-foreground">{block.transcript}</p>}
+										</article>
 									);
 								})}
 							</div>
-							{selectedCueBlocks.length > 0 && (
-								<Button type="button" size="sm" variant="ghost" className="gap-1" onClick={() => setSelectedCueBlockIds([])} disabled={isCreatingManualCue}>
-									<X className="h-3.5 w-3.5" aria-hidden="true" />
-									Clear
-								</Button>
-							)}
-							<Button type="button" size="sm" className="gap-2" onClick={() => void createManualCue()} disabled={manualCuePairCount === 0 || isCreatingManualCue || !isExperimentalCondition}>
-								<Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-								{isCreatingManualCue ? "Sending" : manualCuePairCount > 1 ? `Send ${manualCuePairCount} cues` : "Send cue"}
-							</Button>
-						</div>
-						{manualCueError && <p className="basis-full text-xs text-destructive">{manualCueError}</p>}
+						) : (
+							<EmptyState
+								title={filtered ? "找不到符合的想法" : apiError ? "目前無法載入想法" : !lastApiLoadedAt ? "正在載入想法…" : "尚無想法區塊"}
+								detail={filtered ? "請更換關鍵字或清除篩選。" : apiError ? "請確認連線，系統將自動重試。" : "參與者發言並產生想法後，會自動顯示在這裡。"}
+							/>
+						)}
 					</div>
-					{manualCueHistory.length > 0 && (
-						<div className="grid min-w-0 gap-2 overflow-hidden rounded-md border bg-background px-3 py-2">
-							<div className="flex items-center justify-between gap-2">
-								<div className="flex items-center gap-2 text-sm font-medium">
-									<Undo2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-									<span>Manual cue history</span>
-								</div>
-								<Badge variant="outline">{manualCueHistory.length}</Badge>
+				</section>
+
+				<aside aria-label="排序與紀錄" className={cn("relative min-h-0 min-w-0", view !== "records" && "max-xl:hidden")}>
+					<button
+						type="button"
+						className="absolute -left-6 top-1/2 z-10 hidden h-24 w-6 -translate-y-1/2 cursor-col-resize touch-none rounded-md after:mx-auto after:block after:h-16 after:w-1.5 after:rounded-full after:bg-slate-300 hover:after:bg-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
+						aria-label="調整右側 Admin 欄寬"
+						aria-orientation="vertical"
+						aria-valuemax={clampAdminRightSidebarWidth(Infinity, leftSidebarWidth)}
+						aria-valuemin={MIN_ADMIN_RIGHT_SIDEBAR_WIDTH}
+						aria-valuenow={rightSidebarWidth}
+						role="separator"
+						onPointerDown={handleRightSidebarResizeStart}
+						onKeyDown={handleRightSidebarResizeKeyDown}
+					/>
+					<div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
+						<header className="flex items-center justify-between gap-3 border-b p-3">
+							<div className="grid w-full grid-cols-3 rounded-lg bg-muted p-1">
+								<Button
+									aria-pressed={activeTab === "ranking"}
+									className={cn("px-1", activeTab === "ranking" && "bg-primary text-primary-foreground shadow-inner")}
+									variant={activeTab === "ranking" ? "default" : "ghost"}
+									onClick={() => setActiveTab("ranking")}
+								>
+									Ranking
+								</Button>
+								<Button
+									aria-pressed={activeTab === "transcript"}
+									className={cn("px-1", activeTab === "transcript" && "bg-primary text-primary-foreground shadow-inner")}
+									variant={activeTab === "transcript" ? "default" : "ghost"}
+									onClick={() => setActiveTab("transcript")}
+								>
+									逐字稿
+								</Button>
+								<Button
+									aria-pressed={activeTab === "chat"}
+									className={cn("px-1", activeTab === "chat" && "bg-primary text-primary-foreground shadow-inner")}
+									variant={activeTab === "chat" ? "default" : "ghost"}
+									onClick={() => setActiveTab("chat")}
+								>
+									聊天室
+								</Button>
 							</div>
-							<div className="grid min-w-0 gap-1.5 overflow-hidden">
-								{manualCueHistory.map(similarity => (
-									<div key={similarity.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-md bg-muted/70 px-2 py-1.5 text-xs">
-										<div className="min-w-0 overflow-hidden">
-											<div className="flex min-w-0 max-w-full items-center gap-2 overflow-hidden font-medium">
-												<span className="min-w-0 truncate">
-													#{similarity.idea_block_id_1} ↔ #{similarity.idea_block_id_2}
-												</span>
-												<Badge variant="outline" className={cn("shrink-0 px-1.5 py-0 text-[10px]", SIMILARITY_REASON_TAG_CLASSES[similarity.is_same_reason ? "same" : "different"])}>
-													{SIMILARITY_REASON_LABELS[similarity.is_same_reason ? "same" : "different"]}
-												</Badge>
-											</div>
-											<div
-												className="block max-w-full truncate text-muted-foreground"
-												title={`${similarity.idea_block_1.summary || "Idea block"} / ${similarity.idea_block_2.summary || "Idea block"}`}
-											>
-												{similarity.idea_block_1.summary || "Idea block"} / {similarity.idea_block_2.summary || "Idea block"}
-											</div>
+						</header>
+
+						<div key={activeTab} className="min-h-0 flex-1 overflow-y-auto p-3">
+							{activeTab === "ranking" && (
+								<div className="grid min-w-0 grid-cols-1 gap-3">
+									<header className="flex items-center justify-between gap-3">
+										<div className="flex items-center gap-2">
+											<ClipboardList className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+											<h2 className="text-sm font-semibold">排序比較</h2>
 										</div>
-										<Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => void undoManualCue(similarity)} disabled={undoingManualCueId !== null}>
-											<Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-											{undoingManualCueId === similarity.id ? "Undoing" : "Undo"}
-										</Button>
-									</div>
-								))}
-							</div>
-						</div>
-					)}
-				</div>
-				<ScrollArea className="min-h-0 flex-1 p-4" viewportProps={{ className: "overflow-x-hidden" }}>
-					{filteredIdeaBlocks.length > 0 ? (
-						<div className="grid gap-3">
-							{filteredIdeaBlocks.map(block => {
-								const isSelectedForCue = selectedCueBlockIds.includes(block.id);
-								const cueSelectionIndex = selectedCueBlockIds.indexOf(block.id);
-								const isCueSourceBlock = cueSelectionIndex === 0;
-								const similarityLinks = similarityLinksByBlockId.get(block.id) ?? [];
-								const sameReasonLinks = similarityLinks.filter(link => link.isSameReason);
-								const differentReasonLinks = similarityLinks.filter(link => !link.isSameReason);
-								const similarityReasonKind = getSimilarityReasonKind(sameReasonLinks.length > 0, differentReasonLinks.length > 0);
-								const relatedBlockIds = similarityLinks.map(link => link.relatedBlockId);
-								const validRelatedBlockIds = getValidIdeaBlockJumpTargetIds(ideaBlocks, relatedBlockIds);
-								const isHighlightedAsJumpTarget = highlightedIdeaBlockIds.includes(block.id);
-								return (
-									<article
-										key={block.id}
-										ref={node => registerIdeaBlockRef(block.id, node)}
-										className={cn(
-											"scroll-mt-4 rounded-lg border bg-background p-3 transition-colors transition-shadow",
-											isSelectedForCue && "border-primary bg-primary/5",
-											isHighlightedAsJumpTarget && "ring-2 ring-lime-500 ring-offset-2 ring-offset-background"
-										)}
-									>
-										<div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-											<div className="flex min-w-0 items-center gap-2">
-												<Badge variant="outline" title={`Participant ID ${block.user_id}`}>
-													{getParticipantLabel(block.user_id)}
-												</Badge>
-												<span className="truncate text-sm font-medium">idea block #{block.id}</span>
-											</div>
-											<div className="flex items-center gap-2">
-												{similarityReasonKind ? (
-													<button
-														type="button"
-														className={cn(
-															"inline-flex h-7 max-w-full shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-															SIMILARITY_REASON_TAG_CLASSES[similarityReasonKind]
-														)}
-														title={
-															validRelatedBlockIds.length > 0
-																? `Jump to ${validRelatedBlockIds.length} related idea block${validRelatedBlockIds.length > 1 ? "s" : ""}`
-																: "No available related idea block to jump to"
-														}
-														onClick={() => jumpToIdeaBlocks(validRelatedBlockIds)}
-														disabled={validRelatedBlockIds.length === 0}
-													>
-														<Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-														<span className="truncate">{getSimilarityReasonTagLabel(similarityReasonKind, similarityLinks.length)}</span>
-													</button>
-												) : (
-													block.similarity_id && <Badge variant="secondary">similarity</Badge>
-												)}
-												<Button
-													type="button"
-													size="sm"
-													variant={isCueSourceBlock ? "default" : isSelectedForCue ? "secondary" : "outline"}
-													className="gap-1"
-													onClick={() => toggleCueBlockSelection(block.id)}
-													disabled={isCreatingManualCue || !isExperimentalCondition}
-												>
-													{isSelectedForCue && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-													{isCueSourceBlock ? "Source" : isSelectedForCue ? "Selected" : "Select"}
+										{publicRankingSnapshot && (
+											<div className="flex shrink-0 items-center gap-1.5">
+												<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => void copyRankings()} aria-label="複製排序到剪貼簿">
+													{rankingsCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+													<span role="status">{rankingsCopied ? "已複製" : "複製"}</span>
+												</Button>
+												<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={downloadRankings} aria-label="下載排序 CSV 檔">
+													<Download className="h-3.5 w-3.5" aria-hidden="true" />
+													下載
 												</Button>
 											</div>
-										</div>
-										<p className="text-sm font-semibold leading-6">{block.title || block.summary || "-"}</p>
-										{block.summary && block.summary !== block.title && <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{block.summary}</p>}
-										{similarityLinks.length > 0 && (
-											<div className="mt-3 flex flex-wrap gap-1.5" aria-label={`Similarity cue links for idea block ${block.id}`}>
-												{similarityLinks.map(link => {
-													const linkKind: SimilarityReasonKind = link.isSameReason ? "same" : "different";
-													const relatedBlock = ideaBlockById.get(link.relatedBlockId);
-													const canJumpToRelatedBlock = isValidIdeaBlockJumpTarget(relatedBlock, link.relatedBlockId);
-													const relatedParticipantLabel = relatedBlock ? getParticipantLabel(relatedBlock.user_id) : "Unknown participant";
-													return (
-														<button
-															key={link.id}
-															type="button"
-															className={cn(
-																"inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
-																SIMILARITY_REASON_TAG_CLASSES[linkKind]
-															)}
-															title={
-																canJumpToRelatedBlock
-																	? `${SIMILARITY_REASON_LABELS[linkKind]} cue to idea block #${link.relatedBlockId}: ${link.relatedSummary}`
-																	: `${SIMILARITY_REASON_LABELS[linkKind]} cue target #${link.relatedBlockId} is not available`
-															}
-															onClick={() => canJumpToRelatedBlock && jumpToIdeaBlocks([link.relatedBlockId])}
-															disabled={!canJumpToRelatedBlock}
-														>
-															<span className="shrink-0">{SIMILARITY_REASON_LABELS[linkKind]}</span>
-															<ArrowRight className="h-3 w-3 shrink-0" aria-hidden="true" />
-															<span className="shrink-0 font-mono">#{link.relatedBlockId}</span>
-															<span className="min-w-0 max-w-36 truncate font-medium">{relatedParticipantLabel}</span>
-														</button>
-													);
-												})}
-											</div>
 										)}
-										{block.transcript && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-xs leading-5 text-muted-foreground">{block.transcript}</p>}
-									</article>
-								);
-							})}
-						</div>
-					) : (
-						<EmptyState title="尚無 idea blocks" detail="Idea blocks 會由 WebSocket 即時同步；產生或更新後會直接出現在這裡。" />
-					)}
-				</ScrollArea>
-			</section>
+									</header>
+									{publicRankingSnapshot ? (
+										<>
+											{rankingsCopyFailed && <ErrorNotice>無法存取剪貼簿，請改用下載按鈕儲存 CSV。</ErrorNotice>}
+											<p className="text-xs leading-5 text-slate-600">{privateRankingColumns.length ? "▲ 個人排序較前，▼ 較後。可左右捲動比較。" : "參與者加入並排序後，即可比較個人與公開排序。"}</p>
+											<div className="overflow-auto rounded-lg border bg-background xl:max-h-[calc(100dvh-18rem)]" tabIndex={0} role="region" aria-label="各參與者的排序差異">
+												<table className="w-full min-w-[256px] border-collapse text-left text-xs">
+													<thead className="sticky top-0 z-20 bg-muted">
+														<tr className="border-b bg-muted/60">
+															<th className="sticky left-0 z-10 w-8 min-w-8 bg-muted px-1 py-2 font-semibold text-muted-foreground">#</th>
+															<th className="sticky left-8 z-10 min-w-32 bg-muted px-2 py-2 font-semibold">
+																<div className="flex min-w-0 items-center justify-between gap-2">
+																	<span className="truncate">Public</span>
+																	<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-xs font-medium text-muted-foreground">r{publicRankingSnapshot.revision}</span>
+																</div>
+															</th>
+															{privateRankingColumns.map(column => (
+																<th key={column.key} className="min-w-16 px-1 py-1 text-center font-semibold">
+																	<div className="grid justify-items-center gap-0.5">
+																		<span>{column.label}</span>
+																		<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-xs font-medium text-muted-foreground">r{column.revision}</span>
+																	</div>
+																</th>
+															))}
+														</tr>
+													</thead>
+													<tbody>
+														{rankingRowIndexes.map(rowIndex => (
+															<tr key={rowIndex} className="border-b last:border-b-0">
+																<td className="sticky left-0 z-10 min-w-8 whitespace-nowrap bg-background px-1 py-2 font-semibold text-muted-foreground">{rowIndex + 1}</td>
+																<td className="sticky left-8 z-10 min-w-32 bg-background px-1 py-1 align-top">
+																	<span className="block whitespace-normal rounded-md bg-muted px-2 py-1 font-medium">
+																		{rankingLabels[publicRankingItems[rowIndex]] || publicRankingItems[rowIndex] || "-"}
+																	</span>
+																</td>
+																{privateRankingColumns.map(column => {
+																	const publicItemId = publicRankingItems[rowIndex];
+																	const privateOnlyItemId = getAdminRankingPrivateOnlyItemId({ publicItemId, privateItems: column.items, rowIndex });
+																	const conflict = getRankConflict(publicItemId, rowIndex + 1, column.rankIndexById);
+																	const privateOnlyLabel = privateOnlyItemId ? (rankingLabels[privateOnlyItemId] ?? privateOnlyItemId) : null;
+																	return (
+																		<td key={column.key} className="min-w-16 px-1 py-1 text-center align-middle">
+																			{privateOnlyLabel ? (
+																				<span className="block whitespace-normal rounded-md bg-muted px-2 py-1 text-left font-medium" title={privateOnlyLabel}>
+																					{privateOnlyLabel}
+																				</span>
+																			) : (
+																				<span
+																					className={cn(
+																						"inline-flex min-h-6 min-w-8 items-center justify-center rounded-md px-1.5 py-1 font-medium text-muted-foreground",
+																						!conflict?.isConflict && "bg-muted/60",
+																						conflict?.isConflict && "ring-1 ring-muted-foreground/30"
+																					)}
+																					title={conflict ? `與 Public 排序差 ${conflict.amount} 位` : undefined}
+																				>
+																					{conflict && conflict.amount > 0 ? (
+																						<span
+																							className={cn(
+																								"inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold",
+																								conflict.isConflict && conflict.direction === "up" && "text-emerald-700",
+																								conflict.isConflict && conflict.direction === "down" && "text-rose-700",
+																								!conflict.isConflict && "text-muted-foreground"
+																							)}
+																							aria-label={`與 Public 排序差 ${conflict.amount} 位，Private 排序${conflict.direction === "up" ? "較前" : "較後"}`}
+																						>
+																							<span
+																								className={cn(
+																									"h-0 w-0 border-x-[4px] border-x-transparent",
+																									conflict.direction === "up" && conflict.isConflict && "border-b-[7px] border-b-emerald-600",
+																									conflict.direction === "down" && conflict.isConflict && "border-t-[7px] border-t-rose-600",
+																									conflict.direction === "up" && !conflict.isConflict && "border-b-[7px] border-b-muted-foreground",
+																									conflict.direction === "down" && !conflict.isConflict && "border-t-[7px] border-t-muted-foreground"
+																								)}
+																								aria-hidden="true"
+																							/>
+																							{conflict.amount}
+																						</span>
+																					) : (
+																						<span className="text-muted-foreground" aria-hidden="true">
+																							-
+																						</span>
+																					)}
+																				</span>
+																			)}
+																		</td>
+																	);
+																})}
+															</tr>
+														))}
+													</tbody>
+												</table>
+											</div>
+										</>
+									) : (
+										<EmptyState title={adminConnected ? "等待排序資料" : "無法同步排序"} detail={adminConnected ? "會議開始排序後，會自動顯示公開與個人排序。" : "請確認網路後重新連線。"} />
+									)}
+								</div>
+							)}
 
-			<aside className="relative min-h-0 min-w-[var(--admin-right-sidebar-width)] xl:h-full">
-				<button
-					type="button"
-					className="absolute -left-3 top-1/2 z-10 hidden h-24 w-2 -translate-y-1/2 cursor-col-resize rounded-full bg-border transition-colors hover:bg-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
-					aria-label="調整右側 Admin 欄寬"
-					aria-orientation="vertical"
-					aria-valuemin={MIN_ADMIN_RIGHT_SIDEBAR_WIDTH}
-					aria-valuenow={rightSidebarWidth}
-					role="separator"
-					onPointerDown={handleRightSidebarResizeStart}
-					onKeyDown={handleRightSidebarResizeKeyDown}
-				/>
-				<div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
-					<header className="flex items-center justify-between gap-3 border-b p-3">
-						<div className="flex rounded-lg bg-muted p-1">
-							<Button
-								aria-pressed={activeTab === "ranking"}
-								className={cn("transition-all active:translate-y-px active:scale-[0.98]", activeTab === "ranking" && "bg-primary text-primary-foreground shadow-inner")}
-								variant={activeTab === "ranking" ? "default" : "ghost"}
-								onClick={() => setActiveTab("ranking")}
-							>
-								Ranking
-							</Button>
-							<Button
-								aria-pressed={activeTab === "transcript"}
-								className={cn("transition-all active:translate-y-px active:scale-[0.98]", activeTab === "transcript" && "bg-primary text-primary-foreground shadow-inner")}
-								variant={activeTab === "transcript" ? "default" : "ghost"}
-								onClick={() => setActiveTab("transcript")}
-							>
-								逐字稿
-							</Button>
-							<Button
-								aria-pressed={activeTab === "chat"}
-								className={cn("transition-all active:translate-y-px active:scale-[0.98]", activeTab === "chat" && "bg-primary text-primary-foreground shadow-inner")}
-								variant={activeTab === "chat" ? "default" : "ghost"}
-								onClick={() => setActiveTab("chat")}
-							>
-								聊天室
-							</Button>
-						</div>
-					</header>
-
-					<ScrollArea className="min-h-0 flex-1 p-3" viewportProps={{ className: "overflow-x-hidden" }}>
-						{activeTab === "ranking" && (
-							<div className="grid gap-4">
-								<header className="flex items-center justify-between gap-3">
-									<div className="flex items-center gap-2">
-										<ClipboardList className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-										<h2 className="text-sm font-semibold">Ranking state</h2>
-									</div>
-									{publicRankingSnapshot && (
-										<div className="flex shrink-0 items-center gap-1.5">
-											<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => void copyRankings()} aria-label="複製排序到剪貼簿">
-												{rankingsCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-												{rankingsCopied ? "已複製" : "複製"}
-											</Button>
-											<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={downloadRankings} aria-label="下載排序 CSV 檔">
-												<Download className="h-3.5 w-3.5" aria-hidden="true" />
-												下載
+							{activeTab === "transcript" && (
+								<div className="grid min-w-0 grid-cols-1 gap-3">
+									<header className="flex items-center justify-between gap-3">
+										<div className="flex items-center gap-2">
+											<FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+											<h2 className="text-sm font-semibold">逐字稿</h2>
+										</div>
+										<Badge variant="outline">{filteredTranscripts.length}</Badge>
+									</header>
+									{apiError && <ErrorNotice>逐字稿同步失敗，系統會自動重試。</ErrorNotice>}
+									{filtered && (
+										<div className="flex items-center justify-between gap-2 text-sm text-slate-600">
+											<span>
+												篩選中 · {selectedUserId === "all" ? "所有人" : getParticipantLabel(selectedUserId)} {query}
+											</span>
+											<Button className="shrink-0" size="sm" variant="outline" onClick={resetFilters}>
+												清除篩選
 											</Button>
 										</div>
 									)}
-								</header>
-								{publicRankingSnapshot ? (
-									<div className="overflow-x-auto rounded-lg border bg-background">
-										<table className="w-full min-w-[280px] border-collapse text-left text-xs">
-											<thead>
-												<tr className="border-b bg-muted/60">
-													<th className="sticky left-0 z-10 w-10 bg-muted/95 px-2 py-2 font-semibold text-muted-foreground">#</th>
-													<th className="min-w-32 px-2 py-2 font-semibold">
-														<div className="flex min-w-0 items-center justify-between gap-2">
-															<span className="truncate">Public</span>
-															<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">r{publicRankingSnapshot.revision}</span>
+									{filteredTranscripts.length > 0 ? (
+										<div className="grid gap-3">
+											{filteredTranscripts.map(item => (
+												<article key={item.id} className="rounded-lg border bg-background p-3 text-sm">
+													<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+														<div className="flex items-center gap-2">
+															<Badge variant="outline" title={`Participant ID ${item.user_id}`}>
+																{getParticipantLabel(item.user_id)}
+															</Badge>
+															<span className="font-medium">#{item.id}</span>
 														</div>
-													</th>
-													{privateRankingColumns.map(column => (
-														<th key={column.key} className="min-w-32 px-2 py-2 text-center font-semibold">
-															<div className="flex min-w-0 items-center justify-between gap-2">
-																<span className="truncate">{column.label}</span>
-																<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">r{column.revision}</span>
-															</div>
-														</th>
-													))}
-												</tr>
-											</thead>
-											<tbody>
-												{rankingRowIndexes.map(rowIndex => (
-													<tr key={rowIndex} className="border-b last:border-b-0">
-														<td className="sticky left-0 z-10 bg-background px-2 py-2 font-semibold text-muted-foreground">{rowIndex + 1}</td>
-														<td className="max-w-40 px-2 py-2 align-top">
-															<span className="block truncate rounded-md bg-muted px-2 py-1 font-medium">{rankingLabels[publicRankingItems[rowIndex]] || publicRankingItems[rowIndex] || "-"}</span>
-														</td>
-														{privateRankingColumns.map(column => {
-															const publicItemId = publicRankingItems[rowIndex];
-															const privateOnlyItemId = getAdminRankingPrivateOnlyItemId({ publicItemId, privateItems: column.items, rowIndex });
-															const conflict = getRankConflict(publicItemId, rowIndex + 1, column.rankIndexById);
-															const privateOnlyLabel = privateOnlyItemId ? (rankingLabels[privateOnlyItemId] ?? privateOnlyItemId) : null;
-															return (
-																<td key={column.key} className="min-w-32 px-2 py-2 text-center align-middle">
-																	{privateOnlyLabel ? (
-																		<span className="block truncate rounded-md bg-muted px-2 py-1 text-left font-medium" title={privateOnlyLabel}>
-																			{privateOnlyLabel}
-																		</span>
-																	) : (
-																		<span
-																			className={cn(
-																				"inline-flex min-h-6 min-w-8 items-center justify-center rounded-md px-1.5 py-1 font-medium text-muted-foreground",
-																				!conflict?.isConflict && "bg-muted/60",
-																				conflict?.isConflict && "ring-1 ring-muted-foreground/30"
-																			)}
-																			title={conflict ? `與 Public 排序差 ${conflict.amount} 位` : undefined}
-																		>
-																			{conflict && conflict.amount > 0 ? (
-																				<span
-																					className={cn(
-																						"inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold",
-																						conflict.isConflict && conflict.direction === "up" && "text-emerald-700",
-																						conflict.isConflict && conflict.direction === "down" && "text-rose-700",
-																						!conflict.isConflict && "text-muted-foreground/60"
-																					)}
-																					aria-label={`與 Public 排序差 ${conflict.amount} 位，Private 排序${conflict.direction === "up" ? "較前" : "較後"}`}
-																				>
-																					<span
-																						className={cn(
-																							"h-0 w-0 border-x-[4px] border-x-transparent",
-																							conflict.direction === "up" && conflict.isConflict && "border-b-[7px] border-b-emerald-600",
-																							conflict.direction === "down" && conflict.isConflict && "border-t-[7px] border-t-rose-600",
-																							conflict.direction === "up" && !conflict.isConflict && "border-b-[7px] border-b-muted-foreground/40",
-																							conflict.direction === "down" && !conflict.isConflict && "border-t-[7px] border-t-muted-foreground/40"
-																						)}
-																						aria-hidden="true"
-																					/>
-																					{conflict.amount}
-																				</span>
-																			) : (
-																				<span className="text-muted-foreground/60" aria-hidden="true">
-																					-
-																				</span>
-																			)}
-																		</span>
-																	)}
-																</td>
-															);
-														})}
-													</tr>
-												))}
-											</tbody>
-										</table>
-									</div>
-								) : (
-									<EmptyState title="尚未收到 ranking state" detail="admin WebSocket join 後會回傳 public 與每位 participant 的 private ranking；有排序更新時會即時刷新。" />
-								)}
-							</div>
-						)}
-
-						{activeTab === "transcript" && (
-							<div className="grid gap-4">
-								<header className="flex items-center justify-between gap-3">
-									<div className="flex items-center gap-2">
-										<FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-										<h2 className="text-sm font-semibold">Transcripts</h2>
-									</div>
-									<Badge variant="outline">{filteredTranscripts.length}</Badge>
-								</header>
-								{filteredTranscripts.length > 0 ? (
-									<div className="grid gap-3">
-										{filteredTranscripts.map(item => (
-											<article key={item.id} className="rounded-lg border bg-background p-3 text-sm">
-												<div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-													<div className="flex items-center gap-2">
-														<Badge variant="outline" title={`Participant ID ${item.user_id}`}>
-															{getParticipantLabel(item.user_id)}
-														</Badge>
-														<span className="font-medium">#{item.id}</span>
+														<span className="text-xs text-muted-foreground">{formatApiTime(item.time_stamp)}</span>
 													</div>
-													<span className="text-xs text-muted-foreground">{formatApiTime(item.time_stamp)}</span>
-												</div>
-												<p className="line-clamp-5 whitespace-pre-wrap break-words leading-5">{item.transcript}</p>
-											</article>
-										))}
-									</div>
-								) : (
-									<EmptyState title="尚無 transcripts" detail="Transcripts 會由 WebSocket 即時同步；participant 開始說話後會直接出現在這裡。" />
-								)}
-							</div>
-						)}
+													<p className="whitespace-pre-wrap break-words leading-5">{item.transcript}</p>
+												</article>
+											))}
+										</div>
+									) : (
+										<EmptyState
+											title={filtered ? "找不到符合的逐字稿" : apiError ? "無法載入逐字稿" : "尚無逐字稿"}
+											detail={filtered ? "請更換關鍵字或清除篩選。" : apiError ? "請確認網路連線。" : "請確認參與者已開啟麥克風，發言後會自動顯示逐字稿。"}
+										/>
+									)}
+								</div>
+							)}
+
+							{activeTab === "chat" && (
+								<div className="grid min-w-0 grid-cols-1 gap-3">
+									<header className="flex items-center justify-between gap-3">
+										<div className="flex items-center gap-2">
+											<MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+											<h2 className="text-sm font-semibold">聊天室</h2>
+										</div>
+										<Badge variant="outline">{publicChatMessages.length}</Badge>
+									</header>
+									{chatLoadFailed && (
+										<ErrorNotice>
+											無法取得聊天紀錄。
+											<Button size="sm" variant="outline" onClick={() => void loadChatHistory()}>
+												重新載入
+											</Button>
+										</ErrorNotice>
+									)}
+									{chatLoading && !publicChatMessages.length ? (
+										<p role="status" className="text-sm text-slate-600">
+											正在載入聊天紀錄…
+										</p>
+									) : !publicChatMessages.length && !chatLoadFailed ? (
+										<EmptyState title="尚無公開訊息" detail={adminConnected ? "在下方輸入訊息即可開始討論。" : "請重新連線後再傳送訊息。"} />
+									) : (
+										publicChatMessages.length > 0 && <PublicChatMessages messages={publicChatMessages} />
+									)}
+								</div>
+							)}
+						</div>
 
 						{activeTab === "chat" && (
-							<div className="grid gap-4">
-								<header className="flex items-center justify-between gap-3">
-									<div className="flex items-center gap-2">
-										<MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-										<h2 className="text-sm font-semibold">聊天室</h2>
-									</div>
-									<Badge variant="outline">{publicChatMessages.length}</Badge>
-								</header>
-								<PublicChatMessages messages={publicChatMessages} />
-							</div>
+							<footer aria-live="polite" className="shrink-0 border-t bg-card p-3 [&_textarea]:max-h-[25dvh] [&_textarea]:overflow-y-auto [&_textarea]:placeholder:text-slate-600">
+								<PublicChatComposer
+									messageText={publicChatText}
+									error={publicChatError}
+									isConnected={adminConnected}
+									isSending={isSendingPublicChat}
+									onMessageTextChange={value => {
+										setPublicChatText(value);
+										setPublicChatError(null);
+									}}
+									onSend={sendPublicChatMessage}
+								/>
+							</footer>
 						)}
-					</ScrollArea>
-
-					{activeTab === "chat" && (
-						<footer className="border-t bg-card p-3">
-							<PublicChatComposer
-								messageText={publicChatText}
-								error={publicChatError}
-								isConnected={adminConnected}
-								isSending={isSendingPublicChat}
-								onMessageTextChange={value => {
-									setPublicChatText(value);
-									setPublicChatError(null);
-								}}
-								onSend={sendPublicChatMessage}
-							/>
-						</footer>
-					)}
-				</div>
-			</aside>
+					</div>
+				</aside>
+			</div>
 		</main>
 	);
 }

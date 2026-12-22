@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink } from "lucide-react";
+import { Check, Copy, ExternalLink, Link2, WifiOff } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatLocalDate, getDefaultRoomName } from "../lib/defaultRoomName";
 import { getDefaultParticipantName, getNextAvailableParticipantId, isValidParticipantId, normalizeParticipantId } from "../lib/participantDefaults";
@@ -66,7 +66,11 @@ export function HomePage() {
 	const [taskTemplates, setTaskTemplates] = useState<TaskTemplate[]>(fallbackTaskTemplates);
 	const [participantId, setParticipantId] = useState("1");
 	const [displayName, setDisplayName] = useState(getDefaultParticipantName("1"));
-	const [copied, setCopied] = useState(false);
+	const [copyResult, setCopyResult] = useState<{ url: string; success: boolean } | null>(null);
+	const [templatesUnavailable, setTemplatesUnavailable] = useState(false);
+	const [presenceUnavailable, setPresenceUnavailable] = useState(false);
+	const linkRef = useRef<HTMLDivElement>(null);
+	const copyTimer = useRef<number | undefined>(undefined);
 	const [participantIdError, setParticipantIdError] = useState("");
 	const [isCheckingParticipantId, setIsCheckingParticipantId] = useState(false);
 	const participantIdEditedRef = useRef(false);
@@ -85,7 +89,7 @@ export function HomePage() {
 				if (error instanceof DOMException && error.name === "AbortError") {
 					return;
 				}
-				console.error("Failed to load task templates", error);
+				if (!abortController.signal.aborted) setTemplatesUnavailable(true);
 			}
 		};
 
@@ -108,6 +112,7 @@ export function HomePage() {
 					return;
 				}
 
+				setPresenceUnavailable(false);
 				const nextParticipantId = getNextAvailableParticipantId(participants);
 
 				if (!participantIdEditedRef.current) {
@@ -118,9 +123,7 @@ export function HomePage() {
 					}
 				}
 			} catch (error) {
-				if (error instanceof DOMException && error.name === "AbortError") {
-					return;
-				}
+				if (!disposed && !(error instanceof DOMException && error.name === "AbortError")) setPresenceUnavailable(true);
 			}
 		};
 
@@ -136,18 +139,29 @@ export function HomePage() {
 		};
 	}, [sessionName]);
 
+	useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+	const copied = copyResult?.url === meetingUrl && copyResult.success;
 	const copyUrl = async () => {
 		if (!isParticipantIdValid) {
 			return;
 		}
-		await navigator.clipboard.writeText(meetingUrl);
-		setCopied(true);
-		window.setTimeout(() => setCopied(false), 1600);
+		window.clearTimeout(copyTimer.current);
+		try {
+			await navigator.clipboard.writeText(meetingUrl);
+			setCopyResult({ url: meetingUrl, success: true });
+			copyTimer.current = window.setTimeout(() => setCopyResult(null), 1600);
+		} catch {
+			setCopyResult({ url: meetingUrl, success: false });
+			if (linkRef.current) {
+				linkRef.current.focus();
+				window.getSelection()?.selectAllChildren(linkRef.current);
+			}
+		}
 	};
 
 	const enterMeeting = async () => {
 		if (!isParticipantIdValid) {
-			setParticipantIdError("Participant ID 只能是整數。");
+			setParticipantIdError("請輸入數字作為參與者編號。");
 			return;
 		}
 
@@ -157,15 +171,17 @@ export function HomePage() {
 		try {
 			const normalizedParticipantId = normalizeParticipantId(participantId);
 			const participants = await fetchSessionParticipants(sessionName);
+			setPresenceUnavailable(false);
 
 			if (participants.includes(normalizedParticipantId)) {
-				setParticipantIdError(`Participant ID ${normalizedParticipantId} 已經有人使用，請換一個 ID 再進入會議。`);
+				setParticipantIdError(`編號 ${normalizedParticipantId} 已有人使用，請更換參與者編號再進入會議。`);
 				return;
 			}
 
 			window.location.assign(meetingUrl);
 		} catch {
-			setParticipantIdError("無法確認 Participant ID 是否可用，請稍後再試。");
+			setPresenceUnavailable(true);
+			setParticipantIdError("無法確認編號是否可用，請檢查連線後再試。");
 		} finally {
 			setIsCheckingParticipantId(false);
 		}
@@ -178,113 +194,147 @@ export function HomePage() {
 		setSessionName(current => buildSessionNameForTemplate(taskId, current, taskTemplates));
 	};
 
+	const errorMessage = !isParticipantIdValid ? "請輸入數字作為參與者編號。" : participantIdError;
 	return (
-		<main className="min-h-screen bg-background text-foreground">
-			<div className="mx-auto grid min-h-screen w-full max-w-5xl content-center gap-8 px-5 py-10">
-				<header className="space-y-3">
-					<p className="text-sm font-medium text-muted-foreground">OmniObserve</p>
-					<h1 className="text-3xl font-semibold tracking-normal sm:text-4xl">建立會議連結</h1>
-					<p className="max-w-2xl text-base leading-7 text-muted-foreground">填入本次活動需要的 session 與使用者資訊，下方會即時產生可分享的會議網址。</p>
+		<main className="grid min-h-dvh content-center bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-3 [&_button:disabled]:opacity-100 [&_button:disabled]:bg-slate-100 [&_button:disabled]:text-slate-600 motion-reduce:[&_*]:transition-none">
+			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
+				<header className="space-y-1.5 [@media(max-height:480px)]:sr-only">
+					<p className="text-sm font-medium text-slate-600">OmniObserve</p>
+					<h1 className="text-2xl font-semibold sm:text-3xl">建立會議連結</h1>
+					<p className="text-sm leading-6 text-slate-600">選擇任務並填寫參與者資料。每位參與者都需要專屬的編號與連結。</p>
 				</header>
+				{(presenceUnavailable || templatesUnavailable) && (
+					<div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
+						<WifiOff className="mt-1 size-4 shrink-0" />
+						<p>
+							{templatesUnavailable && "無法載入任務清單，暫時使用內建範本。"}
+							{presenceUnavailable ? "目前無法查詢可用編號，系統會自動重試。" : "請確認連線後重新整理。"}
+						</p>
+					</div>
+				)}
+				<form
+					className="grid grid-cols-1 gap-4 rounded-lg border bg-card p-4 shadow-sm sm:p-6 [@media(min-width:768px)_and_(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:p-3"
+					noValidate
+					onSubmit={e => {
+						e.preventDefault();
+						if (!isCheckingParticipantId) void enterMeeting();
+					}}
+				>
+					<fieldset className="min-w-0" disabled={isCheckingParticipantId}>
+						<legend className="mb-2 text-sm font-semibold">
+							<span className="hidden [@media(max-height:480px)]:inline">建立會議連結 · </span>任務範本
+						</legend>
+						<div className="grid gap-2 sm:grid-cols-2 sm:gap-3 [@media(max-height:480px)]:grid-cols-1">
+							{taskTemplates.map(template => {
+								const isSelected = template.task_id === selectedTemplateId;
+								return (
+									<button
+										key={template.task_id}
+										type="button"
+										className={cn(
+											"relative grid min-w-0 content-start gap-1 [overflow-wrap:anywhere] rounded-lg border bg-background px-3 py-2.5 sm:p-4 text-left hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+											isSelected && "border-primary bg-primary/5"
+										)}
+										aria-pressed={isSelected}
+										onClick={() => selectTemplate(template.task_id)}
+									>
+										<span className="min-w-0 break-words pr-6 text-sm font-semibold leading-snug">{template.title}</span>
+										{isSelected && <Check className="absolute right-3 top-3 h-4 w-4 text-primary" aria-hidden="true" />}
+										<span className="order-last font-mono text-[13px] leading-5 text-slate-600">{template.session_prefix}</span>
+										<span className="text-sm leading-5 text-slate-700">{template.description}</span>
+									</button>
+								);
+							})}
+						</div>
+					</fieldset>
+					<div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-6 [@media(max-height:480px)]:grid-cols-1 [@media(max-height:480px)]:gap-3">
+						<fieldset disabled={isCheckingParticipantId} className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4">
+							<legend className="sr-only">會議與參與者資料</legend>
+							<label className="col-span-2 grid gap-1.5 min-w-0 text-sm font-medium">
+								會議名稱（Session）
+								<input
+									className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
+									value={sessionName}
+									onChange={event => {
+										participantIdEditedRef.current = false;
+										displayNameEditedRef.current = false;
+										setParticipantIdError("");
+										setSessionName(event.target.value);
+									}}
+									placeholder={defaultGeneratedSessionName}
+								/>
+							</label>
 
-				<section className="grid gap-6 rounded-lg border bg-card p-5 text-card-foreground shadow-sm md:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] md:p-6">
-					<div className="grid gap-4">
-						<div className="grid gap-2">
-							<div className="text-sm font-medium">Task template</div>
-							<div className="grid gap-2 sm:grid-cols-2">
-								{taskTemplates.map(template => {
-									const isSelected = template.task_id === selectedTemplateId;
-									return (
-										<button
-											key={template.task_id}
-											type="button"
-											className={cn(
-												"relative grid min-h-24 content-start gap-2 rounded-lg border bg-background p-3 text-left transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-												isSelected && "border-primary bg-primary/5"
-											)}
-											aria-pressed={isSelected}
-											onClick={() => selectTemplate(template.task_id)}
-										>
-											<span className="min-w-0 break-words pr-6 text-sm font-semibold leading-snug">{template.title}</span>
-											{isSelected && <Check className="absolute right-3 top-3 h-4 w-4 text-primary" aria-hidden="true" />}
-											<span className="break-all font-mono text-xs text-muted-foreground">{template.session_prefix}</span>
-											<span className="text-xs leading-5 text-muted-foreground">{template.description}</span>
-										</button>
-									);
-								})}
+							<label className="grid gap-1.5 min-w-0 text-sm font-medium">
+								參與者編號<span className="sr-only">Participant ID</span>
+								<input
+									className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
+									value={participantId}
+									inputMode="numeric"
+									pattern="[0-9]*"
+									onChange={event => {
+										const nextParticipantId = event.target.value.replace(/\D/g, "");
+										participantIdEditedRef.current = true;
+										setParticipantIdError("");
+										setParticipantId(nextParticipantId);
+										if (!displayNameEditedRef.current) {
+											setDisplayName(getDefaultParticipantName(nextParticipantId.trim() || "1"));
+										}
+									}}
+									placeholder="輸入數字"
+									aria-invalid={!isParticipantIdValid || (!!participantIdError && !presenceUnavailable)}
+									aria-describedby={errorMessage ? "join-error" : undefined}
+								/>
+							</label>
+
+							<label className="grid gap-1.5 min-w-0 text-sm font-medium">
+								顯示名稱
+								<input
+									className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
+									value={displayName}
+									onChange={event => {
+										displayNameEditedRef.current = true;
+										setDisplayName(event.target.value);
+									}}
+									placeholder="使用者顯示名稱"
+								/>
+							</label>
+						</fieldset>
+						<section className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-3 sm:p-4" aria-labelledby="meeting-link">
+							<h2 id="meeting-link" className="flex items-center gap-2 text-sm font-semibold">
+								<Link2 className="size-4" />
+								會議連結
+							</h2>
+							<div
+								ref={linkRef}
+								tabIndex={0}
+								className="select-all break-all rounded-md border bg-background p-2.5 font-mono text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring"
+							>
+								{isParticipantIdValid ? meetingUrl : "填寫編號後會自動產生連結。"}
 							</div>
-						</div>
-
-						<label className="grid gap-2 text-sm font-medium">
-							Session name
-							<input
-								className="h-11 rounded-md border bg-background px-3 text-base outline-none transition focus-visible:ring-1 focus-visible:ring-ring"
-								value={sessionName}
-								onChange={event => {
-									participantIdEditedRef.current = false;
-									displayNameEditedRef.current = false;
-									setParticipantIdError("");
-									setSessionName(event.target.value);
-								}}
-								placeholder={defaultGeneratedSessionName}
-							/>
-						</label>
-
-						<label className="grid gap-2 text-sm font-medium">
-							Participant ID
-							<input
-								className="h-11 rounded-md border bg-background px-3 text-base outline-none transition focus-visible:ring-1 focus-visible:ring-ring"
-								value={participantId}
-								inputMode="numeric"
-								pattern="[0-9]*"
-								onChange={event => {
-									const nextParticipantId = event.target.value.replace(/\D/g, "");
-									participantIdEditedRef.current = true;
-									setParticipantIdError("");
-									setParticipantId(nextParticipantId);
-									if (!displayNameEditedRef.current) {
-										setDisplayName(getDefaultParticipantName(nextParticipantId.trim() || "1"));
-									}
-								}}
-								placeholder="1"
-								aria-invalid={!isParticipantIdValid || !!participantIdError}
-							/>
-							{!isParticipantIdValid && <span className="text-xs font-normal text-destructive">Participant ID 只能是整數。</span>}
-							{isParticipantIdValid && participantIdError && <span className="text-xs font-normal text-destructive">{participantIdError}</span>}
-						</label>
-
-						<label className="grid gap-2 text-sm font-medium">
-							Name
-							<input
-								className="h-11 rounded-md border bg-background px-3 text-base outline-none transition focus-visible:ring-1 focus-visible:ring-ring"
-								value={displayName}
-								onChange={event => {
-									displayNameEditedRef.current = true;
-									setDisplayName(event.target.value);
-								}}
-								placeholder="使用者顯示名稱"
-							/>
-						</label>
+							{errorMessage && (
+								<p role="alert" id="join-error" className="text-sm leading-5 text-red-800">
+									{errorMessage}
+								</p>
+							)}
+							{isParticipantIdValid && copyResult?.url === meetingUrl && !copied && (
+								<p role="alert" className="text-sm text-red-800">
+									無法存取剪貼簿，請長按上方連結或使用鍵盤手動複製。
+								</p>
+							)}
+							<div className="grid grid-cols-2 gap-2">
+								<Button type="button" variant="outline" className="h-11 gap-2 px-2" onClick={copyUrl} disabled={!isParticipantIdValid}>
+									{copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+									<span aria-live="polite">{copied ? "已複製" : "複製連結"}</span>
+								</Button>
+								<Button type="submit" className="h-11 gap-2 px-2" disabled={!isParticipantIdValid || isCheckingParticipantId}>
+									<ExternalLink className="size-4" />
+									{isCheckingParticipantId ? "檢查中…" : "進入會議"}
+								</Button>
+							</div>
+						</section>
 					</div>
-
-					<div className="grid content-between gap-4 rounded-lg border bg-muted/40 p-4">
-						<div className="grid gap-2">
-							<div className="text-sm font-medium">產生的 URL</div>
-							<div className="break-all rounded-md border bg-background p-3 font-mono text-sm leading-6 text-muted-foreground">{meetingUrl}</div>
-						</div>
-
-						<div className="flex flex-col gap-2 sm:flex-row md:flex-col">
-							<Button type="button" onClick={copyUrl} className="gap-2" disabled={!isParticipantIdValid}>
-								{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-								{copied ? "已複製" : "複製 URL"}
-							</Button>
-							<Button type="button" variant="outline" className="gap-2" onClick={enterMeeting} disabled={!isParticipantIdValid || isCheckingParticipantId}>
-								<ExternalLink className="h-4 w-4" />
-								{isCheckingParticipantId ? "檢查中" : "進入會議"}
-							</Button>
-						</div>
-					</div>
-				</section>
+				</form>
 			</div>
 		</main>
 	);

@@ -296,11 +296,18 @@
     });
   }
 
+  function meetingNotice(message) {
+    const notice = document.getElementById("meetingNotice");
+    if (notice) notice.textContent = message;
+  }
+
   async function joinMeeting() {
+    meetingNotice("");
     try {
       await jitsiController.join();
       updateUiState();
     } catch (err) {
+      meetingNotice("無法加入 Jitsi，請確認會議網址與網路後重新整理。");
       log("❌ Failed to join Jitsi meeting: " + (err.message || err));
       console.error(err);
     }
@@ -417,6 +424,7 @@
         }
       } while (state.routePending);
     } catch (err) {
+      meetingNotice("音訊切換失敗，請確認麥克風已連接且網站有使用權限。");
       log("❌ applyAgentRouting failed: " + (err.message || err));
       console.error(err);
     } finally {
@@ -437,17 +445,17 @@
     ui.modeStatus.className =
       "omni-pill " + (state.mode === "public" ? "public" : "private");
 
-    ui.jitsiStatus.textContent = state.jitsiJoined ? "joined" : "not joined";
+    ui.jitsiStatus.textContent = state.jitsiJoined ? "已加入" : "未加入";
     ui.jitsiStatus.className =
       "omni-pill " + (state.jitsiJoined ? "running" : "stopped");
 
-    ui.jitsiMicStatus.textContent = state.jitsiMicMuted ? "muted" : "unmuted";
+    ui.jitsiMicStatus.textContent = state.jitsiMicMuted ? "靜音" : "開啟";
     ui.jitsiMicStatus.className =
       "omni-pill " + (state.jitsiMicMuted ? "stopped" : "running");
 
     ui.agentStatus.textContent = agentStatus.running
-      ? `running / ${agentStatus.scope}`
-      : "stopped";
+      ? `${localMicAgent.ws?.readyState === WebSocket.OPEN ? "執行中" : "未連線"} / ${agentStatus.scope}`
+      : "已停止";
 
     ui.agentStatus.className =
       "omni-pill " + (agentStatus.running ? agentStatus.scope : "stopped");
@@ -461,7 +469,7 @@
     ui.stopAgentBtn.disabled = !agentStatus.running;
 
     ui.currentInfo.textContent =
-      `room=${config.roomName}, userId=${config.userId}, displayName=${config.displayName}`;
+      `${config.roomName} · ${config.displayName} (${config.userId})`;
 
     ui.computedWsUrl.textContent = config.apiWsUrl;
   }
@@ -569,9 +577,17 @@
 
 				this.startMicPipeline();
 
+				if (this.ws?.readyState !== WebSocket.OPEN) {
+					meetingNotice("麥克風已開啟，但無法傳送音訊。請停止傳送並檢查音訊網址。");
+				} else if (this.transcriptWs?.readyState === WebSocket.CLOSED) {
+					meetingNotice("無法同步逐字稿，請檢查逐字稿網址後再試。");
+				} else {
+					meetingNotice("");
+				}
 				this.log(`✅ Browser mic agent started as ${scope}`);
 				this.onStatusChange?.();
 			} catch (err) {
+				meetingNotice("無法啟動音訊，請確認麥克風已連接且網站有使用權限。");
 				this.log("❌ Failed to start browser mic agent: " + (err.message || err));
 				console.error(err);
 				await this.stop();
@@ -708,7 +724,8 @@
 					this.handleTranscriptWebSocketMessage(event);
 				};
 
-				this.transcriptWs.onclose = () => {
+				this.transcriptWs.onclose = event => {
+					if (this.running && this.transcriptWs === event.target) meetingNotice("無法同步逐字稿，請檢查逐字稿網址後再試。");
 					this.debug("Transcript WebSocket closed");
 				};
 			}
@@ -818,7 +835,8 @@
 					this.handleBackendMessage(event);
 				};
 
-				this.ws.onclose = () => {
+				this.ws.onclose = event => {
+					if (this.running && this.ws === event.target) meetingNotice("音訊連線已中斷，請停止傳送並檢查音訊網址。");
 					this.debug(`${scope} WebSocket closed`);
 				};
 

@@ -124,6 +124,7 @@ async function startAgent() {
 		log(`Room name: ${ROOM_NAME}`);
 		log(`API WebSocket: ${VAD_WS_URL}`);
 
+		window.showAgentStatus?.("正在連線…");
 		log("Connecting to backend...");
 		await connectVadWebSocket();
 
@@ -132,6 +133,7 @@ async function startAgent() {
 		// log("Starting Public Agent...");
 		startPublicAgent();
 	} catch (err) {
+		window.showAgentStatus?.("無法連上會議，請確認 Jitsi 網址與網路，停止後再試。", "error");
 		log("❌ Failed to start agent: " + (err.message || err), true);
 		console.error(err);
 
@@ -265,6 +267,7 @@ async function stopAgent() {
 	lastLevelLogTime = 0;
 	hasReceivedAudioInput = false;
 
+	window.showAgentStatus?.("測試已停止");
 	log("✅ Public Agent stopped", true);
 
 	allowPageOutput = false;
@@ -319,6 +322,7 @@ function connectVadWebSocket() {
 		};
 
 		vadWs.onclose = () => {
+			if (hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("音訊服務已中斷，請停止測試並檢查連線後再試。", "error");
 			debug("WebSocket closed");
 		};
 
@@ -344,6 +348,7 @@ function startPublicAgent() {
 	connection.addEventListener(JitsiMeetJS.events.connection.CONNECTION_FAILED, err => {
 		if (isStoppingAgent) return;
 
+		window.showAgentStatus?.("無法連上會議，請確認 Jitsi 網址與網路，停止後再試。", "error");
 		log("❌ Jitsi connection failed: " + JSON.stringify(err));
 		console.error("Jitsi connection failed:", err);
 		console.error("Jitsi options:", options);
@@ -352,6 +357,7 @@ function startPublicAgent() {
 	connection.addEventListener(JitsiMeetJS.events.connection.CONNECTION_DISCONNECTED, () => {
 		if (isStoppingAgent) return;
 
+		window.showAgentStatus?.("無法連上會議，請確認 Jitsi 網址與網路，停止後再試。", "error");
 		log("Jitsi connection disconnected");
 	});
 
@@ -421,12 +427,15 @@ function onConnectionSuccess() {
 
 		// log("✅ Conference object created");
 	} catch (err) {
+		window.showAgentStatus?.("無法連上會議，請確認 Jitsi 網址與網路，停止後再試。", "error");
 		log("❌ initJitsiConference failed: " + (err.message || err));
 		console.error(err);
 		return;
 	}
 
 	conference.on(JitsiMeetJS.events.conference.CONFERENCE_JOINED, () => {
+		if (vadWs?.readyState === WebSocket.OPEN) window.showAgentStatus?.("已加入會議，正在接收公開音訊。", "running");
+		else window.showAgentStatus?.("已加入會議，但無法傳送音訊。請檢查音訊服務後再試。", "error");
 		// log(`✅ Joined conference: ${ROOM_NAME}`);
 
 		try {
@@ -454,6 +463,7 @@ function onConnectionSuccess() {
 	});
 
 	conference.on(JitsiMeetJS.events.conference.CONFERENCE_FAILED, error => {
+		window.showAgentStatus?.("無法連上會議，請確認 Jitsi 網址與網路，停止後再試。", "error");
 		log("❌ Conference failed: " + JSON.stringify(error));
 		console.error("Conference failed:", error);
 	});
