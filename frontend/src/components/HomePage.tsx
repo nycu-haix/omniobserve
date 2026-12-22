@@ -351,7 +351,7 @@ export function HomePage() {
 									{copied ? <Check className="size-4" /> : <Copy className="size-4" />}
 									<span aria-live="polite">{copied ? "已複製" : "複製連結"}</span>
 								</Button>
-								<Button type="submit" className="h-11 gap-2 px-2" disabled={!canUseLink || isCheckingParticipantId}>
+								<Button type="submit" className="h-11 gap-2 px-2" disabled={!canUseLink || isCheckingParticipantId || presenceUnavailable}>
 									<ExternalLink className="size-4" />
 									{isCheckingParticipantId ? "檢查中…" : "進入會議"}
 								</Button>

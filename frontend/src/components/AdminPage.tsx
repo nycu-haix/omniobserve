@@ -2070,7 +2070,7 @@ export function AdminPage() {
 						<AlertCircle className="h-5 w-5 text-destructive" aria-hidden="true" />
 						<h1 className="text-lg font-semibold">無法進入管理頁面</h1>
 					</div>
-					<p className="text-sm leading-6 text-muted-foreground">{joinRejectedMessage}</p>
+					<p className="text-sm leading-6 text-muted-foreground">這場會議已經有另一個管理頁面在使用，不能同時開啟兩個。</p>
 					<p className="text-sm text-slate-600">請關閉重複的管理分頁後重新整理，或回首頁選擇其他會議。</p>
 					<Button type="button" className="h-11" onClick={() => window.location.assign("/")}>
 						回到首頁
@@ -2158,7 +2158,7 @@ export function AdminPage() {
 			{!connected && (
 				<div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1 text-sm text-amber-950">
 					<span>
-						{disconnected}未連線，資料可能已過期。{!adminConnected && "暫停會議控制與聊天傳送。"}
+						{disconnected} 未連線，資料可能已過期。{!adminConnected && "暫停會議控制與聊天傳送。"}
 					</span>
 					<Button size="sm" variant="outline" className="shrink-0" onClick={() => window.location.reload()}>
 						重新連線
