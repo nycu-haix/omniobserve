@@ -5,8 +5,8 @@
 @layer components {
 	/* Scrollable lists fade out instead of slicing through their last visible row. */
 	.scroll-fade {
-		padding-bottom: 1.25rem;
-		mask-image: linear-gradient(to bottom, black calc(100% - 1.25rem), transparent);
+		padding-bottom: 0.75rem;
+		mask-image: linear-gradient(to bottom, black calc(100% - 0.75rem), transparent);
 	}
 
 	.private-board-header {

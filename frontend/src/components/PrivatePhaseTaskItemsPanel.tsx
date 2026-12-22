@@ -447,11 +447,9 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					{items.length > 0 && <p className="text-[13px] leading-5 text-muted-foreground">所有項目都會帶入下一階段。</p>}
 					{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
 					{!isLoading && items.length === 0 && (
-						<div className="grid min-h-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
-							<p className="max-w-xs p-3 text-center leading-6">
-								{selectedComponent ? "尚無改善項目。選好改善動作後，按下方的「新增」。" : "尚無改善項目。先選海報元件，再選改善動作，然後按「新增」。"}
-							</p>
-						</div>
+						<p className="rounded-lg border border-dashed px-3 py-2 text-sm leading-6 text-muted-foreground">
+							{selectedComponent ? "尚無項目。選好改善動作後，按下方的「新增」。" : "尚無項目。先選海報元件，再選改善動作。"}
+						</p>
 					)}
 					{!isLoading &&
 						sortPrivatePhaseTaskItems(items).map((item, index, sortedItems) => (
@@ -474,14 +472,14 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					<>
 						<div className="grid gap-2">
 							<div className="flex items-center justify-between gap-2">
-								<h4 className="text-sm font-semibold">1. 海報元件{selectedComponent && <span className="font-normal text-muted-foreground md:hidden">：{selectedComponent.label_zh}</span>}</h4>
+								<h4 className="text-sm font-semibold">1. 海報元件{selectedComponent && <span className="font-normal text-muted-foreground">：{selectedComponent.label_zh}</span>}</h4>
 								{selectedComponent && !isComponentListOpen && (
-									<Button type="button" variant="outline" size="sm" className="md:hidden" onClick={() => setIsComponentListOpen(true)}>
+									<Button type="button" variant="outline" size="sm" onClick={() => setIsComponentListOpen(true)}>
 										更換元件
 									</Button>
 								)}
 							</div>
-							<div className={cn("grid gap-2", selectedComponent && !isComponentListOpen && "max-md:hidden")}>
+							<div className={cn("grid gap-2", selectedComponent && !isComponentListOpen && "hidden")}>
 								{componentGroups.map(group => (
 									<section key={group.id} className="grid gap-1.5" aria-label={`海報元件：${group.label}`}>
 										<div className="text-xs font-semibold text-muted-foreground">{group.label}</div>

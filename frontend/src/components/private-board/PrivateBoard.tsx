@@ -3733,7 +3733,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				<header className={cn("private-board-header border-b p-3 max-xl:p-2", !onCollapse && visibleActiveTab === "public-chat" && "hidden")}>
 					<div className="private-board-toolbar">
 						{onCollapse && (
-							<Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="收合 Private Board" title="收合 Private Board" onClick={onCollapse}>
+							<Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="收合筆記" title="收合筆記" onClick={onCollapse}>
 								<ChevronRight className="h-4 w-4" />
 							</Button>
 						)}
@@ -3846,8 +3846,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea className="min-h-0 flex-1 p-3 max-xl:px-1 max-xl:py-2" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
-								<div className={cn("grid gap-2 pb-3", hasFloatingCues && "pb-60")}>
+							<ScrollArea className="min-h-0 flex-1 p-3 max-xl:py-2 max-xl:pl-1 max-xl:pr-0" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
+								<div className={cn("grid gap-2 pb-3 max-xl:pr-3", hasFloatingCues && "pb-60")}>
 									{ideaBlocks.length === 0 && (
 										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
 									)}

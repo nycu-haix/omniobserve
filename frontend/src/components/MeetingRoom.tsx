@@ -21,6 +21,8 @@ import {
 	Minimize,
 	Radio,
 	Upload,
+	UserRound,
+	Users,
 	Video,
 	Volume2
 } from "lucide-react";
@@ -1146,8 +1148,8 @@ function LostAtSeaRankingPanel({
 						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
 					</span>
-					{!pausedReason && <span className="md:hidden short:hidden">第 1 名最優先</span>}
-					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 後，差 4 名以上會上色</span>}
+					{!pausedReason && <span className="short:hidden">第 1 名最優先</span>}
+					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 後（差 4 名以上上色）</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1337,6 +1339,7 @@ function TaskWorkspace({
 	onRetryLoad,
 	headerStatus,
 	completionVote,
+	notice,
 	onCapstoneItemUpload,
 	renderPrivateRanking,
 	renderPublicRanking
@@ -1357,6 +1360,7 @@ function TaskWorkspace({
 	onRetryLoad: () => void;
 	headerStatus?: React.ReactNode;
 	completionVote?: React.ReactNode;
+	notice?: React.ReactNode;
 	onCapstoneItemUpload: (file: File) => void;
 	renderPrivateRanking: () => React.ReactNode;
 	renderPublicRanking: () => React.ReactNode;
@@ -1450,12 +1454,12 @@ function TaskWorkspace({
 							<div className="flex items-start gap-2">
 								<AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
 								<div className="grid gap-1">
-									<div className="font-medium">任務海報圖片載入失敗</div>
-									<p className="text-xs leading-5 text-destructive/80">請重新載入圖片；文字任務說明仍可繼續閱讀。</p>
+									<div className="font-medium">海報圖片沒有載入</div>
+									<p className="text-[13px] leading-5 text-muted-foreground">下方文字說明仍可閱讀。</p>
 								</div>
 							</div>
 							<Button type="button" variant="outline" size="sm" className="w-fit border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={retryReferenceImage}>
-								重新載入圖片
+								重新載入
 							</Button>
 						</div>
 					)}
@@ -1475,7 +1479,7 @@ function TaskWorkspace({
 			)}
 			aria-label="任務"
 		>
-			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !phase1BuilderEnabled && !isCapstoneTask && "short:sr-only")}>
+			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !phase1BuilderEnabled && !isCapstoneTask && !notice && "short:sr-only")}>
 				<div className="grid min-w-[min(12rem,50%)] flex-1 gap-1">
 					<h1 className="text-base font-semibold leading-6 max-sm:leading-5">{taskTitle}</h1>
 				</div>
@@ -1501,6 +1505,7 @@ function TaskWorkspace({
 					{completionVote}
 					{headerStatus}
 				</div>
+				{notice && <div className="basis-full">{notice}</div>}
 			</header>
 			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && !isNarrowLayout && !isReferenceInInstructions && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} />}
 			{isPosterZoomed && (
@@ -1852,7 +1857,11 @@ function TaskPane({
 			aria-label={isCollapsed ? `${TASK_PANE_CONTENT_LABELS[pane.content]} 已收合` : TASK_PANE_CONTENT_LABELS[pane.content]}
 		>
 			<header
-				className={cn("flex min-h-9 shrink-0 items-center justify-between gap-2 border-b bg-muted/35 px-3 py-1 short:min-h-7 short:py-0.5", isCollapsed && "min-h-0 justify-center border-b-0 p-1")}
+				className={cn(
+					"flex min-h-9 shrink-0 items-center justify-between gap-2 border-b bg-muted/35 px-3 py-1 short:min-h-7 short:py-0.5",
+					pane.content === "public-ranking" && "bg-primary/10",
+					isCollapsed && "min-h-0 justify-center border-b-0 p-1"
+				)}
 			>
 				<div className="flex min-w-0 items-center gap-2">
 					<h2
@@ -1866,7 +1875,10 @@ function TaskPane({
 					</h2>
 				</div>
 				{!isCollapsed && TASK_PANE_OWNERSHIP[pane.content] && (
-					<span className="shrink-0 rounded-full bg-background px-2 text-[13px] leading-5 text-muted-foreground">{TASK_PANE_OWNERSHIP[pane.content]}</span>
+					<span className={cn("inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium leading-5", pane.content === "public-ranking" ? "text-primary" : "text-muted-foreground")}>
+						{pane.content === "public-ranking" ? <Users className="h-4 w-4" aria-hidden="true" /> : <UserRound className="h-4 w-4" aria-hidden="true" />}
+						{TASK_PANE_OWNERSHIP[pane.content]}
+					</span>
 				)}
 			</header>
 			<div className={cn("min-h-0 overflow-hidden p-2", isCollapsed && "hidden")}>{children}</div>
@@ -2694,14 +2706,14 @@ export default function MeetingRoom() {
 				<section className="grid max-w-md gap-4 rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
 					<div className="flex items-center gap-3">
 						<AlertCircle className="h-5 w-5 text-destructive" aria-hidden="true" />
-						<h1 className="text-lg font-semibold">參與者編號格式錯誤</h1>
+						<h1 className="text-lg font-semibold">這個會議連結不正確</h1>
 					</div>
+					<p className="text-sm leading-6">請向主持人索取新的會議連結。</p>
 					<p className="text-sm leading-6 text-muted-foreground">
-						會議連結裡的 <span className="font-mono text-foreground">id</span> 是「<span className="break-all">{participantId}</span>
-						」，但參與者編號必須是整數。請向主持人索取新連結，或回首頁重新產生。
+						這個連結裡的參與者編號是「<span className="break-all font-medium text-foreground">{participantId}</span>」，但編號必須是整數。
 					</p>
-					<Button type="button" onClick={() => window.location.assign(window.location.pathname)}>
-						回到設定首頁
+					<Button type="button" variant="outline" onClick={() => window.location.assign(window.location.pathname)}>
+						我是主持人，重新產生連結
 					</Button>
 				</section>
 			</main>
@@ -2777,6 +2789,7 @@ export default function MeetingRoom() {
 						phaseLayoutConfig={phaseLayoutConfigById[currentPhase]}
 						capstoneItemCount={taskItems.length}
 						capstoneUploadError={capstoneUploadError}
+						notice={phaseNotice && <StatusBanner tone="info" title={`已進入 ${getSessionPhaseLabel(phaseNotice)}`} detail={getSessionPhaseHint(phaseNotice)} />}
 						loadStatus={taskLoadStatus}
 						headerStatus={isCompactLayout ? null : <CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} isInline />}
 						completionVote={
@@ -2960,7 +2973,6 @@ export default function MeetingRoom() {
 							</Button>
 						</StatusBanner>
 					)}
-					{phaseNotice && <StatusBanner tone="info" title={`已進入 ${getSessionPhaseLabel(phaseNotice)}`} detail={getSessionPhaseHint(phaseNotice)} />}
 					{rankingError && (
 						<StatusBanner tone="error" title="排序沒有儲存" detail={rankingError}>
 							<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setRankingError(null)}>
@@ -3021,7 +3033,7 @@ export default function MeetingRoom() {
 										: micMode !== "public" && (isCallDown ? "border-dashed text-muted-foreground" : "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive")
 								)}
 								aria-pressed={micMode === "public"}
-								aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : `公開發言，${isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}`}
+								aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : isPublicSpeechLocked ? `公開發言，${publicSpeechLockReason}` : "公開發言"}
 								title={isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}
 								disabled={isPublicSpeechLocked}
 								onClick={handlePublicMicActivation}
@@ -3034,13 +3046,13 @@ export default function MeetingRoom() {
 							</Button>
 							<Button
 								type="button"
-								className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed disabled:opacity-70")}
+								className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed text-muted-foreground disabled:opacity-70")}
 								variant={isWhisperRecording ? "default" : "outline"}
 								aria-pressed={micMode === "private" && !isMicBlocked}
 								disabled={isMicBlocked}
 								onClick={() => void handleMic("private")}
 							>
-								{isWhisperLost ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
+								{isWhisperLost || (micMode === "private" && !isWhisperRecording) ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
 								悄悄話
 							</Button>
 						</div>
@@ -3130,7 +3142,7 @@ export default function MeetingRoom() {
 					<button
 						type="button"
 						className="group absolute -left-4 top-1/2 hidden h-20 w-4 -translate-y-1/2 cursor-col-resize place-items-center rounded-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:grid"
-						aria-label="調整 Private Board 寬度"
+						aria-label="調整右側筆記寬度"
 						aria-orientation="vertical"
 						aria-valuemin={MIN_PRIVATE_BOARD_WIDTH}
 						aria-valuenow={privateBoardWidth}
@@ -3143,16 +3155,7 @@ export default function MeetingRoom() {
 				)}
 				{isPrivateBoardCollapsed && !isCompactLayout && (
 					<div className="absolute -right-2 top-3 z-20 grid justify-items-end gap-2">
-						<Button
-							type="button"
-							variant="outline"
-							size="icon"
-							className="h-8 w-8 shadow-sm"
-							aria-label="展開 Private Board"
-							title="展開 Private Board"
-							aria-expanded="false"
-							onClick={openPrivateBoard}
-						>
+						<Button type="button" variant="outline" size="icon" className="h-8 w-8 shadow-sm" aria-label="展開筆記" title="展開筆記" aria-expanded="false" onClick={openPrivateBoard}>
 							<ChevronLeft className="h-4 w-4" />
 						</Button>
 						{privateBoardUnreadCount > 0 && (

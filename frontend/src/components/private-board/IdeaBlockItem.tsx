@@ -290,7 +290,7 @@ export function IdeaBlockItem({
 		<div
 			ref={itemRootRef}
 			className={cn(
-				"relative flex min-h-8 w-full flex-wrap items-center gap-x-2 rounded-lg border bg-background px-2.5 py-1.5 text-left transition-colors",
+				"relative flex min-h-8 w-full flex-wrap items-center gap-x-2 rounded-lg border bg-background px-2.5 py-1.5 touch:py-0.5 text-left transition-colors",
 				shouldShowCue && "border-primary bg-accent",
 				shouldShowPublicContext && "border-neutral-900/70 pt-5",
 				similarityReasonTitleColor,
@@ -319,7 +319,7 @@ export function IdeaBlockItem({
 					rows={2}
 					className={cn(
 						"w-full basis-full resize-none rounded-md border border-input bg-background px-2 py-1.5 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:text-base",
-						titleTooLong && "border-destructive focus:border-destructive"
+						titleTooLong && "border-destructive focus:border-destructive focus:ring-destructive"
 					)}
 					aria-label="想法標題"
 					aria-invalid={titleTooLong}
@@ -343,7 +343,7 @@ export function IdeaBlockItem({
 			) : (
 				<button
 					type="button"
-					className="flex min-w-24 flex-1 items-center touch:min-w-36 gap-2 rounded-sm py-0.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default touch:min-h-11"
+					className="flex min-w-20 flex-1 items-center gap-2 rounded-sm py-0.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default touch:min-h-11"
 					aria-expanded={canToggle ? !!block.expanded : undefined}
 					disabled={!canToggle}
 					onClick={event => {
@@ -516,7 +516,7 @@ export function IdeaBlockItem({
 						ref={aiSummaryTextareaRef}
 						aria-label="想法內容"
 						rows={1}
-						className="min-h-8 w-full resize-none overflow-hidden rounded-md border border-input bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
+						className="min-h-8 w-full resize-none overflow-hidden rounded-md border bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors hover:border-input focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
 						value={draftAiSummary}
 						onChange={event => setDraftAiSummary(event.target.value)}
 					/>
