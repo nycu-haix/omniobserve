@@ -13,3 +13,8 @@ export function commandResult(command: AdminCommand, message: Record<string, unk
 			return message.type === "cue_condition_changed" && (message.cue_condition ?? message.condition) === command.condition ? "confirmed" : null;
 	}
 }
+
+// Zero means the deadline passed. A missing deadline means the host cleared the timer.
+export function countdownSeconds(endTimeMs: number, nowMs: number) {
+	return endTimeMs > 0 ? Math.max(0, Math.ceil((endTimeMs - nowMs) / 1000)) : null;
+}

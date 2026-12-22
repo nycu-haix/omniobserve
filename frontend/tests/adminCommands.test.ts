@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { commandResult } from "../src/components/admin/commands.ts";
+import { commandResult, countdownSeconds } from "../src/components/admin/commands.ts";
 
 test("only a matching phase response confirms a change", () => {
 	const command = { type: "switch_phase", phase: "group" } as const;
@@ -17,4 +17,12 @@ test("ignore incidental condition or timer fields from other broadcasts", () => 
 	assert.equal(commandResult(condition, { type: "cue_condition_changed", condition: "control" }), "confirmed");
 	assert.equal(commandResult(timer, { type: "countdown_changed", duration_s: 60 }), null);
 	assert.equal(commandResult(timer, { type: "countdown_changed", duration_s: 0 }), "confirmed");
+});
+
+test("a cleared timer is distinct from expiry, including the last fractional second", () => {
+	assert.equal(countdownSeconds(0, 3000), null);
+	assert.equal(countdownSeconds(4001, 3000), 2);
+	assert.equal(countdownSeconds(4001, 4000), 1);
+	assert.equal(countdownSeconds(4001, 4001), 0);
+	assert.equal(countdownSeconds(4001, 5000), 0);
 });
