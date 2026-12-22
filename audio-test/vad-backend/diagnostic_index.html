@@ -1,350 +1,324 @@
 <!doctype html>
 <html lang="zh-Hant">
   <head>
-    <meta charset="utf-8" />
+    <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>OmniObserve Audio Test</title>
     <style>
-      :root {
-        color-scheme: light;
-        --bg: #f6f7f9;
-        --panel: #ffffff;
-        --text: #1f2933;
-        --muted: #667085;
-        --border: #d8dee8;
-        --primary: #2563eb;
-        --primary-dark: #1e40af;
-        --danger: #b42318;
-        --ok: #027a48;
-        --warn: #b54708;
-        --code: #101828;
-      }
-
       * {
         box-sizing: border-box;
       }
-
       body {
         margin: 0;
-        background: var(--bg);
-        color: var(--text);
-        font-family: Arial, "Noto Sans TC", sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
       }
-
       main {
-        max-width: 1120px;
+        max-width: 1000px;
         margin: 0 auto;
-        padding: 24px;
+        padding: clamp(20px, 6vh, 64px) 24px;
       }
-
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: 16px;
-        margin-bottom: 18px;
-      }
-
-      h1 {
-        margin: 0 0 6px;
-        font-size: 28px;
-        line-height: 1.2;
-      }
-
-      p {
+      h1,
+      h2,
+      p,
+      pre {
         margin: 0;
-        color: var(--muted);
-        line-height: 1.5;
       }
-
-      .status-pill {
-        min-width: 128px;
-        border: 1px solid var(--border);
-        border-radius: 999px;
-        padding: 7px 12px;
-        background: var(--panel);
-        color: var(--muted);
+      h1 {
+        font-size: clamp(22px, 3vw, 30px);
+        line-height: 1.25;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      header {
+        margin-bottom: 20px;
+      }
+      p,
+      small {
         font-size: 14px;
-        text-align: center;
+        color: #475569;
       }
-
-      .status-pill.running {
-        border-color: #9ed5b5;
-        color: var(--ok);
-        background: #ecfdf3;
+      header p {
+        margin-top: 8px;
       }
-
-      .status-pill.error {
-        border-color: #fecdca;
-        color: var(--danger);
-        background: #fef3f2;
-      }
-
-      .layout {
-        display: grid;
-        grid-template-columns: 380px minmax(0, 1fr);
-        gap: 16px;
-      }
-
       section {
-        background: var(--panel);
-        border: 1px solid var(--border);
+        min-width: 0;
+        border: 1px solid #dbe3ed;
         border-radius: 8px;
-        padding: 16px;
+        background: white;
+        padding: 18px;
       }
-
-      .controls {
+      .layout,
+      .stack,
+      .fields {
         display: grid;
+        gap: 16px;
+        align-items: start;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .layout {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      }
+      .fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 12px;
       }
-
+      .wide {
+        grid-column: 1/-1;
+      }
       label {
         display: grid;
-        gap: 6px;
-        font-size: 13px;
-        font-weight: 700;
+        gap: 5px;
+        font-size: 14px;
+        font-weight: 600;
       }
-
+      button,
+      input,
+      select {
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 10px;
+        color: inherit;
+        background: white;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font: inherit;
+      }
       input,
       select {
         width: 100%;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 9px 10px;
-        color: var(--text);
-        background: #fff;
-        font-size: 14px;
+        font-size: 16px;
+        font-weight: 400;
       }
-
-      .button-row {
+      button {
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button.primary {
+        color: white;
+        background: #0f172a;
+        border-color: #0f172a;
+      }
+      button:hover:enabled {
+        box-shadow: 0 0 0 1px #475569;
+      }
+      button:disabled {
+        color: #596577;
+        background: #f1f5f9;
+        border-color: #e2e8f0;
+        cursor: not-allowed;
+      }
+      :focus-visible {
+        outline: 3px solid #0369a1;
+        outline-offset: 2px;
+      }
+      .actions,
+      .row {
         display: flex;
         gap: 8px;
+        align-items: center;
+        justify-content: space-between;
         flex-wrap: wrap;
-        margin-top: 4px;
       }
-
-      button {
-        border: 1px solid var(--border);
+      .actions button {
+        flex: 1 1 auto;
+      }
+      .notice {
+        background: #f1f5f9;
         border-radius: 6px;
-        padding: 9px 13px;
-        background: #fff;
-        color: var(--text);
+        color: #334155;
+        padding: 10px 12px;
         font-size: 14px;
-        font-weight: 700;
-        cursor: pointer;
+        font-weight: 500;
       }
-
-      button.primary {
-        background: var(--primary);
-        border-color: var(--primary);
-        color: #fff;
+      .error {
+        background: #fef2f2;
+        color: #991b1b;
       }
-
-      button.primary:hover:not(:disabled) {
-        background: var(--primary-dark);
+      .running,
+      .public {
+        background: #ecfdf5;
+        color: #065f46;
       }
-
-      button.danger {
-        color: var(--danger);
-        border-color: #fecdca;
+      pre {
+        margin-top: 12px;
+        max-height: 42vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 6px;
+        padding: 14px;
+        font:
+          13px/1.65 ui-monospace,
+          monospace;
       }
-
-      button:disabled {
-        cursor: not-allowed;
-        opacity: 0.52;
+      pre:empty {
+        padding: 26px 14px;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        color: #475569;
+        text-align: center;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      pre:empty::before {
+        content: "啟動後，這裡會顯示連線與音訊事件。";
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 24px 14px;
+        }
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        section {
+          padding: 14px;
+        }
+        .stack,
+        .layout {
+          gap: 12px;
+        }
+      }
+      @media (max-height: 480px) {
+        main {
+          padding: 14px;
+        }
+        header {
+          margin-bottom: 12px;
+        }
+        pre {
+          max-height: 60vh;
+        }
       }
 
       .meter {
-        height: 12px;
+        height: 8px;
+        background: #e2e8f0;
+        border-radius: 6px;
         overflow: hidden;
-        border: 1px solid var(--border);
-        border-radius: 999px;
-        background: #eef2f6;
       }
-
-      .meter-fill {
-        width: 0%;
+      #meterFill {
+        width: 0;
         height: 100%;
-        background: linear-gradient(90deg, #16a34a, #eab308, #dc2626);
-        transition: width 80ms linear;
+        background: #047857;
       }
-
       .stats {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 8px;
       }
-
-      .stat {
-        border: 1px solid var(--border);
+      .stats div {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        padding: 8px;
         border-radius: 6px;
-        padding: 10px;
-        background: #fbfcfe;
+        display: grid;
+        font-size: 14px;
       }
-
-      .stat span {
-        display: block;
-        color: var(--muted);
-        font-size: 12px;
-        margin-bottom: 4px;
-      }
-
-      .stat strong {
-        font-size: 15px;
-      }
-
-      .transcript {
-        min-height: 112px;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 14px;
-        background: #fbfcfe;
-        font-size: 20px;
-        line-height: 1.55;
-      }
-
-      .placeholder {
-        color: var(--muted);
-        font-size: 15px;
-      }
-
-      pre {
-        min-height: 360px;
-        max-height: 520px;
-        overflow: auto;
-        margin: 12px 0 0;
-        border-radius: 8px;
-        padding: 12px;
-        background: var(--code);
-        color: #f9fafb;
+      .stats span,
+      #lastEvent {
+        color: #475569;
         font-size: 13px;
-        line-height: 1.55;
+      }
+      #transcriptBox {
+        padding: 14px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
         white-space: pre-wrap;
       }
-
-      .section-title {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 10px;
-      }
-
-      .section-title h2 {
-        margin: 0;
-        font-size: 17px;
-      }
-
-      .tiny {
-        color: var(--muted);
-        font-size: 12px;
-      }
-
-      @media (max-width: 860px) {
-        main {
-          padding: 16px;
-        }
-
-        header,
-        .layout {
-          display: block;
-        }
-
-        .status-pill {
-          margin-top: 12px;
-        }
-
-        section {
-          margin-bottom: 14px;
-        }
+      .placeholder {
+        color: #475569;
+        font-size: 14px;
       }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <div>
-          <h1>OmniObserve Audio Test</h1>
-          <p>開啟麥克風後會把 16kHz mono Float32 PCM 串到後端，並顯示 VAD、切段、ASR 逐字稿與錯誤事件。</p>
-        </div>
-        <div id="statusPill" class="status-pill">Idle</div>
+        <h1>OmniObserve Audio Test</h1>
+        <p>允許麥克風權限後，說 2 到 5 秒中文並停頓約 1.2 秒，即可檢查語音辨識結果。</p>
       </header>
-
       <div class="layout">
-        <section>
-          <div class="section-title">
-            <h2>Connection</h2>
-            <span class="tiny">/ws/audio</span>
-          </div>
-          <div class="controls">
-            <label>
+        <section class="stack">
+          <h2>音訊連線</h2>
+          <div class="fields">
+            <label class="wide">
               WebSocket URL
               <input id="wsUrlInput" autocomplete="off" />
             </label>
             <label>
-              Session / roomName
+              會議名稱
               <input id="roomInput" autocomplete="off" value="audio-diagnostic" />
             </label>
             <label>
-              Participant ID
-              <input id="participantInput" autocomplete="off" value="diagnostic_user" />
-            </label>
-            <label>
-              Display Name
-              <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
-            </label>
-            <label>
-              Scope
+              音訊範圍
               <select id="scopeInput">
                 <option value="private">private</option>
                 <option value="public">public</option>
               </select>
             </label>
-
-            <div class="button-row">
-              <button id="startBtn" class="primary" type="button">Start microphone</button>
-              <button id="stopBtn" class="danger" type="button" disabled>Stop</button>
-              <button id="clearBtn" type="button">Clear log</button>
+            <label>
+              參與者編號
+              <input id="participantInput" autocomplete="off" value="diagnostic_user" />
+            </label>
+            <label>
+              顯示名稱
+              <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
+            </label>
+          </div>
+          <div id="statusPill" class="notice" role="status">等待啟動</div>
+          <div class="actions">
+            <button id="startBtn" class="primary">開始麥克風測試</button>
+            <button id="stopBtn" disabled>停止</button>
+          </div>
+          <div class="meter" aria-hidden="true"><div id="meterFill"></div></div>
+          <div class="stats">
+            <div>
+              <span>WebSocket</span>
+              <strong id="wsState">closed</strong>
             </div>
-
-            <div class="meter" aria-label="PCM level">
-              <div id="meterFill" class="meter-fill"></div>
+            <div>
+              <span>PCM 區塊</span>
+              <strong id="chunkCount">0</strong>
             </div>
-
-            <div class="stats">
-              <div class="stat">
-                <span>WebSocket</span>
-                <strong id="wsState">closed</strong>
-              </div>
-              <div class="stat">
-                <span>PCM chunks</span>
-                <strong id="chunkCount">0</strong>
-              </div>
-              <div class="stat">
-                <span>RMS</span>
-                <strong id="rmsValue">0.000000</strong>
-              </div>
-              <div class="stat">
-                <span>Peak</span>
-                <strong id="peakValue">0.000000</strong>
-              </div>
+            <div>
+              <span>RMS</span>
+              <strong id="rmsValue">0.000000</strong>
+            </div>
+            <div>
+              <span>Peak</span>
+              <strong id="peakValue">0.000000</strong>
             </div>
           </div>
+          <small>16 kHz · 單聲道 · Float32 PCM</small>
         </section>
-
-        <section>
-          <div class="section-title">
-            <h2>Latest Transcript</h2>
-            <span id="lastEvent" class="tiny">no events yet</span>
-          </div>
-          <div id="transcriptBox" class="transcript">
-            <span class="placeholder">按 Start 後說 2-5 秒中文，停頓約 1.2 秒，這裡會顯示最新逐字稿。</span>
-          </div>
-          <pre id="logBox"></pre>
-        </section>
+        <div class="stack">
+          <section class="stack">
+            <div class="row">
+              <h2>最新逐字稿</h2>
+              <span id="lastEvent">尚無事件</span>
+            </div>
+            <div id="transcriptBox" aria-live="polite"><span class="placeholder">語音辨識完成後，這裡會顯示最新一段文字。</span></div>
+          </section>
+          <section>
+            <div class="row">
+              <h2>事件紀錄</h2>
+              <button id="clearBtn">清除紀錄</button>
+            </div>
+            <pre tabindex="0" id="logBox" role="region" aria-label="技術紀錄"></pre>
+          </section>
+        </div>
       </div>
     </main>
-
     <script>
       const SAMPLE_RATE = 16000;
       const SEND_CHUNK_SIZE = 512;
@@ -418,8 +392,18 @@
       }
 
       function setStatus(text, state) {
-        statusPill.textContent = text;
-        statusPill.className = `status-pill ${state || ""}`.trim();
+        const labels = {
+          Idle: "等待啟動",
+          Connecting: "正在連線…",
+          "Requesting mic": "請允許瀏覽器使用麥克風。",
+          Running: "麥克風已開啟，正在傳送音訊。",
+          "Waiting ASR": "已停止錄音，等待辨識結果…",
+          "No microphone API": "無法使用麥克風，請使用 HTTPS 或 localhost。",
+          Disconnected: "音訊連線中斷，請先停止測試，確認連線後再試。",
+          "ASR error": "語音辨識失敗，請檢查音訊服務後重新測試。",
+        };
+        statusPill.textContent = labels[text] || text;
+        statusPill.className = `notice ${state || ""}`.trim();
       }
 
       function updateWsState() {
@@ -460,7 +444,7 @@
           sampleRate: SAMPLE_RATE,
           channels: 1,
           encoding: "float32",
-          format: "float32"
+          format: "float32",
         };
       }
 
@@ -558,7 +542,7 @@
             start: data.start,
             end: data.end,
             duration: data.duration,
-            reason: data.reason
+            reason: data.reason,
           });
           return;
         }
@@ -568,14 +552,14 @@
           log("Transcript", {
             scope: data.scope,
             displayName: data.displayName,
-            text: data.text
+            text: data.text,
           });
           return;
         }
 
         if (data.type === "asr_error" || data.type === "transcript_error") {
           setStatus("ASR error", "error");
-          transcriptBox.textContent = `ASR error: ${data.error || data.reason || "unknown error"}`;
+          transcriptBox.textContent = "未取得逐字稿，請查看下方事件紀錄。";
           log("ASR error", data);
           return;
         }
@@ -624,7 +608,7 @@
               log("WebSocket closed");
             } else {
               setControls(false);
-              setStatus("Idle", "");
+              if (!statusPill.classList.contains("error")) setStatus("Idle", "");
             }
           };
         });
@@ -680,9 +664,9 @@
               channelCount: 1,
               echoCancellation: true,
               noiseSuppression: true,
-              autoGainControl: true
+              autoGainControl: true,
             },
-            video: false
+            video: false,
           });
 
           audioContext = new AudioContext();
@@ -693,8 +677,11 @@
           log(`Microphone started, browser sampleRate=${audioContext.sampleRate}`);
         } catch (error) {
           log("Start failed", { error: error.message || String(error) });
-          setStatus("Start failed", "error");
+          const micFailed = ws?.readyState === WebSocket.OPEN;
           await stop();
+          const advice = micFailed ? "請檢查麥克風與網站權限，待連線結束後再試。" : "無法連上音訊服務，請檢查網址後再試。";
+          setStatus(advice, "error");
+          transcriptBox.textContent = "測試尚未啟動，沒有逐字稿。";
         }
       }
 
@@ -704,27 +691,38 @@
         setControls(false);
 
         if (processor) {
-          try { processor.onaudioprocess = null; processor.disconnect(); } catch {}
+          try {
+            processor.onaudioprocess = null;
+            processor.disconnect();
+          } catch {}
           processor = null;
         }
 
         if (micSource) {
-          try { micSource.disconnect(); } catch {}
+          try {
+            micSource.disconnect();
+          } catch {}
           micSource = null;
         }
 
         if (silentGain) {
-          try { silentGain.disconnect(); } catch {}
+          try {
+            silentGain.disconnect();
+          } catch {}
           silentGain = null;
         }
 
         if (micStream) {
-          try { micStream.getTracks().forEach((track) => track.stop()); } catch {}
+          try {
+            micStream.getTracks().forEach((track) => track.stop());
+          } catch {}
           micStream = null;
         }
 
         if (audioContext) {
-          try { await audioContext.close(); } catch {}
+          try {
+            await audioContext.close();
+          } catch {}
           audioContext = null;
         }
 
@@ -745,7 +743,9 @@
           clearStopWaitTimeout();
           stopWaitTimeoutId = window.setTimeout(() => {
             if (ws === socketToClose && socketToClose.readyState !== WebSocket.CLOSED) {
-              try { socketToClose.close(); } catch {}
+              try {
+                socketToClose.close();
+              } catch {}
               log("WebSocket closed after wait timeout");
             }
             if (ws === socketToClose) {
