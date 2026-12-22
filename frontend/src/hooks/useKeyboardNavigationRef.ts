@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-const PRESSABLE_SELECTOR = "button, a, select, summary";
+const PRESSABLE_SELECTOR = "button, a, select, summary, input[type='file']";
 
 /** True after Tab until the next pointer press: someone is moving through the controls with the keyboard. */
 export function useKeyboardNavigationRef() {

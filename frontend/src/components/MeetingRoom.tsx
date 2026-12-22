@@ -2599,7 +2599,7 @@ export default function MeetingRoom() {
 		}
 
 		if (isPhaseChangedMessage(lastMessage)) {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.phase);
 				if (nextPhase) {
 					setCurrentPhase(nextPhase);
@@ -2617,33 +2617,31 @@ export default function MeetingRoom() {
 					);
 				}
 				setTimerEndTime(lastMessage.end_time_ms || 0);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (isCountdownChangedMessage(lastMessage)) {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 				if (nextPhase) setCurrentPhase(nextPhase);
 				setTimerEndTime(lastMessage.timer_end_time_ms ?? lastMessage.end_time_ms ?? 0);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (isBoardStateMessage(lastMessage)) {
-			let phaseTimer: number | null = null;
 			if ("ranking_completion" in lastMessage) {
-				// Deferring this would drop the update when the next socket message arrives first.
-				// eslint-disable-next-line react-hooks/set-state-in-effect
+				// eslint-disable-next-line react-hooks/set-state-in-effect -- same as the ranking updates below
 				setRankingCompletionState(isRankingCompletionState(lastMessage.ranking_completion) ? lastMessage.ranking_completion : null);
 			}
 			const timerEndTimeMs = lastMessage.timer_end_time_ms;
 			if (lastMessage.current_phase || typeof timerEndTimeMs === "number") {
-				phaseTimer = window.setTimeout(() => {
+				queueMicrotask(() => {
 					const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 					if (nextPhase) setCurrentPhase(nextPhase);
 					if (typeof timerEndTimeMs === "number") setTimerEndTime(timerEndTimeMs);
-				}, 0);
+				});
 			}
 
 			const publicRanking = lastMessage.public_ranking ?? (lastMessage.ranking ? { revision: lastMessage.revision, items: lastMessage.ranking.items } : null);
@@ -2652,7 +2650,7 @@ export default function MeetingRoom() {
 				const nextTaskItems = lastMessage.ranking_items;
 				const nextTaskItemsById = Object.fromEntries(nextTaskItems.map(item => [item.id, item]));
 				const nextDefaultItemIds = nextTaskItems.map(item => item.id);
-				const rankingItemsTimer = window.setTimeout(() => {
+				queueMicrotask(() => {
 					setTaskItems(nextTaskItems);
 					if (publicRanking) {
 						setPublicRankingRevision(publicRanking.revision);
@@ -2664,13 +2662,8 @@ export default function MeetingRoom() {
 						setPrivateItems(createRankedItems(privateRanking.items, nextTaskItemsById, nextDefaultItemIds));
 						setPrivateRankingChangeCount(privateRanking.change_count);
 					}
-				}, 0);
-				return () => {
-					if (phaseTimer !== null) {
-						window.clearTimeout(phaseTimer);
-					}
-					window.clearTimeout(rankingItemsTimer);
-				};
+				});
+				return;
 			}
 			const rankings: Array<[RankingScope, RankingSnapshot]> = [];
 			if (publicRanking) {
@@ -2687,11 +2680,7 @@ export default function MeetingRoom() {
 				}
 				applyRankingSnapshot(scope, nextRanking);
 			});
-			return () => {
-				if (phaseTimer !== null) {
-					window.clearTimeout(phaseTimer);
-				}
-			};
+			return;
 		}
 
 		if (isRankingCompletionStateMessage(lastMessage)) {

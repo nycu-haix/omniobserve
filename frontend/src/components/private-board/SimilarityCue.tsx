@@ -82,7 +82,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 				isCompactLayout ? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:touch:[&_button]:min-h-9" : "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
 			)}
 		>
-			{topContent}
+			{!isCompactLayout && topContent}
 			{visibleCues.map(cue => {
 				if (cue.kind === "phase-transition-summary") {
 					return (
@@ -145,6 +145,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 					</div>
 				);
 			})}
+			{isCompactLayout && topContent}
 		</div>
 	);
 

@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /**
  * Hands socket messages to React one at a time.
  *
- * Consumers read a single `lastMessage` in effects and defer their updates with `setTimeout(0)`. When two messages
- * arrived back to back, the second one replaced or cancelled the first, so a phase change could be lost. The next
- * message is therefore released only after the timers started for the current one have run.
+ * Consumers read a single `lastMessage` in effects. When two messages arrived back to back, the second one replaced
+ * the first before it was handled, so a phase change could be lost. The next message is therefore released only after
+ * the effects for the current one, and the microtasks they queue, have run.
  */
 export function useMessageQueue<T extends object>(): [T | null, (message: T) => void] {
 	const [message, setMessage] = useState<T | null>(null);

@@ -1468,6 +1468,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [manualIdeaText, setManualIdeaText] = useState("");
 	const [manualIdeaError, setManualIdeaError] = useState<string | null>(null);
 	const [unsavedIdeas, setUnsavedIdeas] = useState<string[]>([]);
+	const manualIdeaTextRef = useRef("");
+
+	useEffect(() => {
+		manualIdeaTextRef.current = manualIdeaText;
+	}, [manualIdeaText]);
+
 	const [ideaBlockNotice, setIdeaBlockNotice] = useState<IdeaBlockNotice | null>(null);
 	const [ideaBlockChatShareNotices, setIdeaBlockChatShareNotices] = useState<IdeaBlockChatShareNotice[]>([]);
 	const [publicChatText, setPublicChatText] = useState("");
@@ -1497,6 +1503,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const setTranscriptRef = useCallback((lineId: string, node: HTMLDivElement | null) => {
 		transcriptRefs.current[lineId] = node;
 	}, []);
+	// Socket messages are handled in microtasks: they run right after the effect, before any re-render or the next
+	// message, so nothing can cancel or overtake them.
 	const lastProcessedBoardMessageRef = useRef<object | null>(null);
 	const lastProcessedAudioMessageRef = useRef<object | null>(null);
 	const lastProcessedAudioBoundaryRef = useRef<object | null>(null);
@@ -2281,40 +2289,40 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (nextPhase) {
 				syncPhaseTransitionCueBatch(nextPhase);
 			}
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				clearAllVoiceGeneratingBlocks();
 				if (nextPhase) setCurrentPhase(nextPhase);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (lastMessage.type === "countdown_changed") {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 				if (nextPhase) setCurrentPhase(nextPhase);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (lastMessage.type === "board_state") {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 				if (nextPhase) setCurrentPhase(nextPhase);
 				if (lastMessage.cue_condition) setCueCondition(lastMessage.cue_condition);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (lastMessage.type === "cue_condition_changed") {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextCondition = lastMessage.cue_condition ?? lastMessage.condition;
 				if (nextCondition) setCueCondition(nextCondition);
 				if (nextCondition === "control") {
 					cuesRef.current = [];
 					setCues([]);
 				}
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 	}, [clearAllVoiceGeneratingBlocks, lastMessage, syncPhaseTransitionCueBatch]);
 
@@ -2330,8 +2338,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
-			// Marked here, not when scheduled: a re-render may cancel and reschedule this timer.
+		queueMicrotask(() => {
 			lastProcessedBoardMessageRef.current = lastMessage;
 			if (lastMessage.type === "public_chat_error") {
 				const failedPendingMessage = lastMessage.clientMessageId
@@ -2570,9 +2577,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					setUnreadPublicChatCount(current => current + 1);
 				}
 			}
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [
 		canShowSimilarityCues,
 		captureIdeaBlockPositions,
@@ -2597,8 +2602,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
-			// Marked here, not when scheduled: a re-render may cancel and reschedule this timer.
+		queueMicrotask(() => {
 			lastProcessedAudioBoundaryRef.current = lastAudioMessage;
 			const transcriptLine = audioTranscriptMessageToLine(lastAudioMessage);
 			const draftKey = transcriptDraftTargetKey(lastAudioMessage, transcriptLine, participantId);
@@ -2642,9 +2646,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlockStatus: isOwnPrivateBoundary ? "pending" : undefined
 			};
 			setTranscriptLines(prev => linkTranscriptLinesToBlocks(matchingDraft ? replaceTranscriptLine(prev, matchingDraft.id, frozenLine) : appendTranscriptLine(prev, frozenLine), ideaBlocks));
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [displayName, ideaBlocks, lastAudioMessage, participantId, queueVoiceGeneratingIdeaBlock]);
 
 	useEffect(() => {
@@ -2655,8 +2657,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
-			// Marked here, not when scheduled: a re-render may cancel and reschedule this timer.
+		queueMicrotask(() => {
 			lastProcessedAudioMessageRef.current = lastAudioMessage;
 			const transcriptLine = audioTranscriptMessageToLine(lastAudioMessage);
 			if (shouldAppendAudioTranscriptToTranscriptTab(lastAudioMessage, transcriptLine, participantId)) {
@@ -2852,9 +2853,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					return linkTranscriptLinesToBlocks(replaceDraftLineId ? replaceTranscriptLine(prev, replaceDraftLineId, nextLine) : appendTranscriptLine(prev, nextLine), ideaBlocks);
 				});
 			}
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [displayName, ideaBlocks, lastAudioMessage, participantId, queueVoiceGeneratingIdeaBlock]);
 
 	useEffect(() => {
@@ -2862,7 +2861,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
 			if (lastProcessedProvisionalIdeaBlocksUpdateMessageRef.current === lastAudioMessage) {
 				return;
 			}
@@ -2923,16 +2922,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlocksRef.current = nextBlocks;
 				return nextBlocks;
 			});
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [lastAudioMessage, markTranscriptIdeaBlockStatusByLineIds, registerVoiceGeneratingBlockIds, resolveActiveCompletionSegmentKeys, scheduleVoiceGeneratingTimeout]);
 
 	useEffect(() => {
 		if (!isAudioIdeaBlocksUpdateMessage(lastAudioMessage)) {
 			return;
 		}
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
 			if (lastProcessedIdeaBlocksUpdateMessageRef.current === lastAudioMessage) {
 				return;
 			}
@@ -3000,9 +2997,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					ideaBlocksRef.current = mergedBlocksSnapshot;
 					return mergedBlocksSnapshot;
 				});
-				window.setTimeout(() => {
+				queueMicrotask(() => {
 					setTranscriptLines(lines => linkTranscriptLinesToBlocks(lines, mergedBlocksSnapshot.length > 0 ? mergedBlocksSnapshot : updatedBlocks));
-				}, 0);
+				});
 				shouldRefreshIdeaBlocks = true;
 			}
 
@@ -3033,9 +3030,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (shouldRefreshIdeaBlocks) {
 				setIdeaBlockRefreshKey(current => current + 1);
 			}
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [
 		clearAllVoiceGeneratingBlocks,
 		getTranscriptLineIdsForDraftKeys,
@@ -3055,7 +3050,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
 			const completionSegmentKeys = resolveActiveCompletionSegmentKeys(lastAudioMessage);
 			if (completionSegmentKeys.length === 0) {
 				const allPendingVoiceBlockIds = new Set<string>();
@@ -3072,9 +3067,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			markTranscriptIdeaBlockStatusByLineIds(getTranscriptLineIdsForDraftKeys(completionSegmentKeys), "failed");
 			removeVoiceGeneratingBlocksByIds(pendingVoiceBlockIds);
 			setWhisperTransient(current => (isCurrentWhisperSegmentComplete(current, completionSegmentKeys) ? { status: "idle", text: "" } : current));
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [
 		clearAllVoiceGeneratingBlocks,
 		getTranscriptLineIdsForDraftKeys,
@@ -3537,7 +3530,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				return nextBlocks;
 			});
 			// Give the text back so nothing the participant wrote is lost.
-			if (retryText === undefined && !manualIdeaTextareaRef.current?.value.trim()) {
+			if (retryText === undefined && !manualIdeaTextRef.current.trim()) {
 				setManualIdeaText(normalizedContent);
 				setManualIdeaError("沒有儲存成功，內容已放回輸入框，請再按一次「新增」。");
 			} else {

@@ -351,7 +351,7 @@
         const failedBeforeStop = state === "stopped" && failures.size > 0;
         if (state === "error") failures.set(reload ? "測試程式" : source, message);
         else if (state === "connecting" || state === "stopped") failures.clear();
-        else if (state === "running" && failures.delete(source) && !failures.size && !recognized) result.textContent = "測試結果 · 測試中，等待逐字稿";
+        else if ((state === "running" || state === "pending") && failures.delete(source) && !failures.size && !recognized) result.textContent = "測試結果 · 測試中，等待逐字稿";
         if (failures.size) state = "error";
         if (state === "error") result.textContent = "測試結果 · 未通過：" + [...failures.keys()].join("、");
         else if (state === "connecting") {
