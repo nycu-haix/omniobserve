@@ -1,4 +1,5 @@
 import tailwindcssAnimate from "tailwindcss-animate";
+import plugin from "tailwindcss/plugin.js";
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -48,5 +49,11 @@ export default {
 			}
 		}
 	},
-	plugins: [tailwindcssAnimate]
+	plugins: [
+		tailwindcssAnimate,
+		plugin(({ addVariant }) => {
+			addVariant("touch", "@media (pointer: coarse)");
+			addVariant("short", "@media (max-height: 500px)");
+		})
+	]
 };

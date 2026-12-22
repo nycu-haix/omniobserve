@@ -56,6 +56,7 @@ interface PrivateBoardProps {
 	timerEndTime?: number;
 	onCollapse?: () => void;
 	isCollapsed?: boolean;
+	isCompactLayout?: boolean;
 	onRequestOpen?: () => void;
 	onIdeaBlockUnreadStateChange?: (state: IdeaBlockUnreadState) => void;
 	onPublicChatUnreadCountChange?: (count: number) => void;
@@ -472,17 +473,6 @@ function buildIdeaBlockDetailUrl(sessionId: string, participantId: string, ideaB
 function buildChatMessagesUrl(sessionId: string): string {
 	const encodedSessionId = encodeURIComponent(sessionId);
 	return apiUrl(`/api/sessions/${encodedSessionId}/chat-messages`);
-}
-
-async function getResponseErrorMessage(response: Response, fallback: string): Promise<string> {
-	try {
-		const payload = (await response.json()) as { detail?: unknown; message?: unknown };
-		const detail = typeof payload.detail === "string" ? payload.detail : undefined;
-		const message = typeof payload.message === "string" ? payload.message : undefined;
-		return detail || message || `${fallback} (${response.status})`;
-	} catch {
-		return `${fallback} (${response.status})`;
-	}
 }
 
 function isOwnTranscriptUser(userId: string | number | null | undefined, participantId: string): boolean {
@@ -1286,6 +1276,15 @@ function linkTranscriptLinesToBlocks(lines: TranscriptLineType[], blocks: IdeaBl
 	return linkTranscriptLinesToReadyBlocks(lines, blocks);
 }
 
+function EmptyBoardState({ title, detail }: { title: string; detail: string }) {
+	return (
+		<div className="grid min-h-40 place-content-center gap-1 rounded-lg border border-dashed p-4 text-center">
+			<p className="text-sm font-medium">{title}</p>
+			<p className="text-sm leading-6 text-muted-foreground">{detail}</p>
+		</div>
+	);
+}
+
 function TranscriptLines({
 	lines,
 	emptyText,
@@ -1306,7 +1305,7 @@ function TranscriptLines({
 
 	return (
 		<div className="grid gap-1">
-			{lines.length === 0 && <div className="grid min-h-40 place-items-center rounded-lg border border-dashed text-muted-foreground">{emptyText}</div>}
+			{lines.length === 0 && <EmptyBoardState title={emptyText} detail="你的悄悄話和大家的公開發言會依時間出現在這裡。" />}
 			{lines.map((line, index) => (
 				<div
 					key={line.id}
@@ -1390,7 +1389,7 @@ function IdeaBlockChatShareCueContent({
 									重試
 								</Button>
 							)}
-							<Button aria-label="Dismiss idea block chat notification" size="icon" variant="ghost" onClick={() => onDismiss(notice.id)}>
+							<Button aria-label="關閉通知" size="icon" variant="ghost" onClick={() => onDismiss(notice.id)}>
 								<X className="h-4 w-4" />
 							</Button>
 						</div>
@@ -1415,6 +1414,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		timerEndTime: controlledTimerEndTime,
 		onCollapse,
 		isCollapsed = false,
+		isCompactLayout = false,
 		onRequestOpen,
 		onIdeaBlockUnreadStateChange,
 		onPublicChatUnreadCountChange
@@ -3251,7 +3251,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		const normalizedContent = values.aiSummary.trim();
 		const currentBlock = ideaBlocks.find(block => block.id === id);
 		if (currentBlock?.isDeleted) {
-			throw new Error("Deleted idea blocks cannot be edited");
+			throw new Error("已刪除的想法不能編輯，請先復原。");
 		}
 
 		const isDraft = currentBlock ? !!currentBlock.isDraft : id.startsWith("draft-");
@@ -3301,7 +3301,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 
 		if (!response.ok) {
-			throw new Error(await getResponseErrorMessage(response, "Failed to save idea block"));
+			throw new Error("儲存失敗，請稍後再試一次。");
 		}
 
 		const savedIdeaBlockResponse = (await response.json()) as IdeaBlockResponse;
@@ -3363,7 +3363,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 
 		if (!response.ok) {
-			throw new Error("Failed to delete idea block");
+			throw new Error("刪除失敗，請稍後再試一次。");
 		}
 
 		setIdeaBlocks(prev => sortIdeaBlocks(prev.map(block => (block.id === id ? { ...block, expanded: false, isDeleted: true } : block))));
@@ -3380,7 +3380,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 
 		if (!response.ok) {
-			throw new Error(await getResponseErrorMessage(response, "Failed to restore idea block"));
+			throw new Error("復原失敗，請稍後再試一次。");
 		}
 
 		const restoredBlock = ideaBlockResponseToBlock((await response.json()) as IdeaBlockResponse);
@@ -3450,7 +3450,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			});
 
 			if (!response.ok) {
-				throw new Error(await getResponseErrorMessage(response, "Failed to save idea block"));
+				throw new Error("儲存失敗，請稍後再試一次。");
 			}
 
 			const savedIdeaBlockResponse = (await response.json()) as IdeaBlockResponse;
@@ -3475,7 +3475,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlocksRef.current = nextBlocks;
 				return nextBlocks;
 			});
-			setManualIdeaError(error instanceof Error ? error.message : "Failed to save idea block");
+			// Give the text back so nothing the participant wrote is lost.
+			setManualIdeaText(current => current || normalizedContent);
+			setManualIdeaError("沒有儲存成功，內容已放回輸入框，請再按一次「新增」。");
+			console.error("Failed to save idea block", error);
 		}
 	};
 
@@ -3656,7 +3659,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	return (
 		<>
-			<section className="flex h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
+			<section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
 				<header className="private-board-header border-b p-3">
 					<div className="private-board-toolbar">
 						{onCollapse && (
@@ -3664,7 +3667,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								<ChevronRight className="h-4 w-4" />
 							</Button>
 						)}
-						<div className="grid min-w-0 grid-cols-3 rounded-lg bg-muted p-1">
+						<div className={cn("grid min-w-0 grid-cols-3 rounded-lg bg-muted p-1", !onCollapse && "col-span-full")}>
 							<Button
 								aria-pressed={visibleActiveTab === "transcript"}
 								size="sm"
@@ -3697,7 +3700,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								{unreadIdeaBlockCount > 0 && (
 									<span
 										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
-										aria-label={`${unreadIdeaBlockCount} unread idea blocks`}
+										aria-label={`${unreadIdeaBlockCount} 個未讀想法`}
 									>
 										{unreadIdeaBlockCountLabel}
 									</span>
@@ -3717,17 +3720,16 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								{unreadPublicChatCount > 0 && (
 									<span
 										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
-										aria-label={`${unreadPublicChatCount} unread chat messages`}
+										aria-label={`${unreadPublicChatCount} 則未讀訊息`}
 									>
 										{unreadPublicChatCountLabel}
 									</span>
 								)}
 							</Button>
 						</div>
-						<div className="private-board-status flex shrink-0 items-center gap-2">
+						<div className="private-board-status hidden xl:flex shrink-0 items-center gap-2">
 							<PhaseBadge phase={visiblePhase} />
 							{visibleTimerEndTime > 0 && <PhaseTimer endTimeMs={visibleTimerEndTime} />}
-							<span className={`hidden h-2 w-2 rounded-full ${isConnected ? "bg-primary" : "bg-muted-foreground"}`} />
 						</div>
 					</div>
 				</header>
@@ -3749,7 +3751,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 
 				{isIdeaBlocksTabActive && (
-					<div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+					<div className="flex min-h-0 flex-1 flex-col gap-2 p-2 xl:gap-3 xl:p-3">
 						{showPublicSubtitlePanel && (
 							<section className="shrink-0 overflow-hidden rounded-lg border bg-muted/35 px-3 py-2" aria-label="公開討論字幕">
 								<div className="mb-1 flex items-center justify-between gap-3">
@@ -3777,7 +3779,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 							</div>
 							<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
 								<div className="grid gap-2 pb-3">
-									{ideaBlocks.length === 0 && <div className="grid min-h-40 place-items-center rounded-lg border border-dashed text-muted-foreground">尚無 Idea Blocks</div>}
+									{ideaBlocks.length === 0 && <EmptyBoardState title="尚無 Idea Blocks" detail="用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" />}
 									{displayedIdeaBlocks.map(block => (
 										<div
 											key={block.id}
@@ -3827,8 +3829,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								<div className="relative flex-1">
 									<textarea
 										ref={manualIdeaTextareaRef}
-										aria-label="Manual idea block input"
-										className="block h-11 w-full resize-none overflow-hidden rounded-md border bg-background px-3 py-2.5 pr-24 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
+										aria-label="手動輸入 idea block"
+										className="block h-11 w-full resize-none overflow-hidden rounded-md border bg-background px-3 py-2.5 pr-24 text-sm leading-6 outline-none touch:pr-3 touch:text-base transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
 										placeholder="手動輸入 idea block"
 										value={manualIdeaText}
 										onChange={event => {
@@ -3846,13 +3848,17 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 											}
 										}}
 									/>
-									{!manualIdeaText.trim() && <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-muted-foreground">shift + enter 換行</span>}
+									{!manualIdeaText.trim() && <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-muted-foreground touch:hidden">shift + enter 換行</span>}
 								</div>
 								<Button className="h-11 shrink-0 px-4" onClick={() => void addManualIdeaBlock()} disabled={!manualIdeaText.trim()}>
 									新增
 								</Button>
 							</div>
-							{manualIdeaError && <p className="text-xs text-destructive">{manualIdeaError}</p>}
+							{manualIdeaError && (
+								<p className="text-xs leading-5 text-destructive" role="alert">
+									{manualIdeaError}
+								</p>
+							)}
 						</div>
 					</footer>
 				)}
@@ -3883,6 +3889,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				onShareReason={shareSimilarityReason}
 				canJumpToBlock={canJumpToRenderedBlock}
 				topContent={notificationCueContent}
+				isCompactLayout={isCompactLayout}
 			/>
 		</>
 	);

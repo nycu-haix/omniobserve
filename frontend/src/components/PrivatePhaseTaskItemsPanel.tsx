@@ -165,7 +165,7 @@ function KeywordChip({
 		<button
 			type="button"
 			className={cn(
-				"inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-left text-xs font-medium leading-5 shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+				"inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-left text-xs font-medium leading-5 touch:min-h-11 touch:text-sm shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
 				isBackgroundComponent && "border-cyan-500/45 bg-cyan-50/80 text-cyan-950 hover:border-cyan-600/70 dark:border-cyan-300/30 dark:bg-cyan-950/30 dark:text-cyan-100",
 				isSelected && !isBackgroundComponent && "border-primary bg-primary/10 text-primary",
 				isSelected && isBackgroundComponent && "border-cyan-600 bg-cyan-100 text-cyan-950 ring-1 ring-cyan-500/30 dark:border-cyan-300 dark:bg-cyan-900/50 dark:text-cyan-50"
@@ -176,7 +176,7 @@ function KeywordChip({
 			title={description}
 		>
 			{showCategoryLabel && categoryLabel && (
-				<span className="shrink-0 rounded border border-cyan-600/30 bg-white/60 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-cyan-800 dark:border-cyan-200/30 dark:bg-cyan-950/40 dark:text-cyan-100">
+				<span className="shrink-0 rounded border border-cyan-600/30 bg-white/60 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-cyan-800 dark:border-cyan-200/30 dark:bg-cyan-950/40 dark:text-cyan-100">
 					{categoryLabel}
 				</span>
 			)}
@@ -212,15 +212,15 @@ function PrivatePhaseTaskItemRow({
 	const deleteLabel = getPrivatePhaseTaskItemActionLabel("刪除", item, index);
 
 	return (
-		<div className={cn("flex min-h-10 select-none items-center gap-3 rounded-lg border bg-background px-3 py-2 transition-colors", (isMoving || isDeleting) && "opacity-60")}>
+		<div className={cn("flex min-h-10 select-none flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-background px-3 py-2 transition-colors", (isMoving || isDeleting) && "opacity-60")}>
 			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary">{item.priority || index + 1}</span>
-			<div className="grid min-w-0 flex-1 gap-0.5">
+			<div className="grid min-w-[min(12rem,70%)] flex-1 gap-0.5">
 				<div className="break-words text-sm font-medium leading-6">{item.statement}</div>
 				<div className="min-w-0 truncate text-xs text-muted-foreground">
 					{item.component_label} / {item.action_label}
 				</div>
 			</div>
-			<div className="flex shrink-0 items-center gap-1">
+			<div className="ml-auto flex shrink-0 items-center gap-1">
 				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={upLabel} aria-label={upLabel} disabled={isFirst || isMoving || isDeleting} onClick={() => onMove(item.id, -1)}>
 					<ArrowUp className="h-4 w-4" />
 				</Button>
@@ -301,7 +301,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					if (loadError instanceof DOMException && loadError.name === "AbortError") {
 						return;
 					}
-					setError(loadError instanceof Error ? loadError.message : "改善項目載入失敗");
+					console.error(loadError);
+					setError("改善項目載入失敗，請稍後再試一次。");
 				})
 				.finally(() => {
 					if (!controller.signal.aborted) {
@@ -343,7 +344,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 			}
 			resetForm();
 		} catch (saveError) {
-			setError(saveError instanceof Error ? saveError.message : "改善項目儲存失敗");
+			console.error(saveError);
+			setError("改善項目儲存失敗，請稍後再試一次。");
 		} finally {
 			setIsSaving(false);
 		}
@@ -405,7 +407,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					detail: deletedEditingItem.detail
 				});
 			}
-			setError(deleteError instanceof Error ? deleteError.message : "改善項目刪除失敗");
+			console.error(deleteError);
+			setError("改善項目刪除失敗，請稍後再試一次。");
 		} finally {
 			setDeletingItemId(current => (current === itemId ? null : current));
 		}
@@ -435,7 +438,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 			setItems(sortPrivatePhaseTaskItems(savedItems));
 		} catch (moveError) {
 			setItems(currentItems);
-			setError(moveError instanceof Error ? moveError.message : "改善項目排序失敗");
+			console.error(moveError);
+			setError("改善項目排序失敗，請稍後再試一次。");
 		} finally {
 			setMovingItemId(null);
 		}
@@ -451,7 +455,11 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					</span>
 				</div>
 				{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
-				{!isLoading && items.length === 0 && <div className="grid min-h-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">尚無改善項目</div>}
+				{!isLoading && items.length === 0 && (
+					<div className="grid min-h-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
+						<p className="max-w-xs p-3 text-center leading-6">尚無改善項目。從下方選一個海報元件和改善動作，再按「新增」。</p>
+					</div>
+				)}
 				{!isLoading &&
 					sortPrivatePhaseTaskItems(items).map((item, index, sortedItems) => (
 						<div key={item.id} className="contents">
@@ -495,7 +503,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 				</div>
 				<div className="flex flex-col gap-2 sm:flex-row sm:items-center">
 					<div className="min-w-0 flex-1 rounded-md bg-muted px-3 py-2 text-sm leading-6 text-foreground">
-						<span className="break-words">{previewStatement || "尚未建立改善項目"}</span>
+						<span className="break-words">{previewStatement || (selectedComponent ? "再選一個改善動作" : "先選海報元件，再選改善動作")}</span>
 					</div>
 					<div className="flex shrink-0 gap-2">
 						{editingItemId !== null && (
@@ -530,7 +538,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						<div className="grid gap-2">
 							{componentGroups.map(group => (
 								<section key={group.id} className="grid gap-1.5" aria-label={`海報元件：${group.label}`}>
-									<div className="text-[11px] font-semibold text-muted-foreground">{group.label}</div>
+									<div className="text-xs font-semibold text-muted-foreground">{group.label}</div>
 									<div className="flex flex-wrap gap-2">
 										{group.items.map(component => (
 											<KeywordChip
@@ -566,7 +574,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 									value={form.detail}
 									inputMode="numeric"
 									pattern="[0-9]*"
-									className="h-10 rounded-md border bg-background px-3 py-2 text-sm leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
+									className="h-10 rounded-md border bg-background px-3 py-2 text-sm touch:h-11 touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
 									placeholder={selectedAction?.detail_input?.placeholder_zh || "例如：7"}
 									onChange={event => {
 										setForm(current => ({ ...current, detail: event.target.value }));
@@ -584,7 +592,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 								<textarea
 									value={form.detail}
 									maxLength={280}
-									className="min-h-20 resize-y rounded-md border bg-background px-3 py-2 text-sm leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
+									className="min-h-20 resize-y rounded-md border bg-background px-3 py-2 text-sm touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
 									placeholder="例如：改成更有活動邀請感的語氣"
 									onChange={event => {
 										setForm(current => ({ ...current, detail: event.target.value }));
@@ -596,7 +604,11 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						)}
 					</div>
 				</div>
-				{error && <p className="text-xs text-destructive">{error}</p>}
+				{error && (
+					<p className="text-xs leading-5 text-destructive" role="alert">
+						{error}
+					</p>
+				)}
 			</div>
 		</section>
 	);

@@ -1,8 +1,9 @@
 import type IJitsiMeetExternalApi from "@jitsi/react-sdk/lib/types/IJitsiMeetExternalApi";
-import { Loader2 } from "lucide-react";
+import { Loader2, RotateCcw, VideoOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getJitsiNoiseSuppressionCommandConfig, getJitsiPublicAudioVolume, getJitsiRemoteParticipantVolumeCommands } from "../lib/jitsiAudio";
 import type { MicMode } from "../types";
+import { Button } from "./ui/Button";
 
 interface JitsiRoomProps {
 	meetingDomain?: string;
@@ -206,12 +207,23 @@ function loadJitsiExternalApi(endpoint: JitsiEndpoint): Promise<JitsiMeetExterna
 	return retryablePromise;
 }
 
-function renderJitsiError(title: string, message: string) {
+function renderJitsiError(detail: string, onRetry?: () => void) {
 	return (
-		<div className="grid h-full min-h-24 place-items-center text-muted-foreground">
-			<div className="text-center">
-				<div className="text-lg font-semibold text-foreground">{title}</div>
-				<div className="text-sm">{message}</div>
+		<div className="grid h-full min-h-24 place-items-center overflow-y-auto p-4 text-center" role="alert">
+			<div className="grid max-w-md justify-items-center gap-2">
+				<VideoOff className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+				<div className="text-base font-semibold text-foreground">視訊暫時無法使用</div>
+				<p className="text-sm leading-6 text-muted-foreground">你仍可排序、記錄想法與使用聊天室。</p>
+				{onRetry && (
+					<Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onRetry}>
+						<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+						重新載入視訊
+					</Button>
+				)}
+				<details className="text-xs text-muted-foreground">
+					<summary className="cursor-pointer py-1">技術細節</summary>
+					<span className="break-all">{detail}</span>
+				</details>
 			</div>
 		</div>
 	);
@@ -254,6 +266,7 @@ export function JitsiRoom({
 	const onAudioParticipantsChangeRef = useRef(onAudioParticipantsChange);
 	const [readyMeetingKey, setReadyMeetingKey] = useState<string | null>(null);
 	const [initError, setInitError] = useState<string | null>(null);
+	const [loadAttempt, setLoadAttempt] = useState(0);
 	const endpoint = useMemo(() => parseJitsiEndpoint(meetingDomain), [meetingDomain]);
 	const normalizedRoomName = roomName?.trim();
 	const meetingKey = endpoint && normalizedRoomName ? `${endpoint.baseUrl}/${normalizedRoomName}` : null;
@@ -711,6 +724,7 @@ export function JitsiRoom({
 		displayName,
 		emitAudioSnapshot,
 		endpoint,
+		loadAttempt,
 		meetingKey,
 		normalizedRoomName,
 		onApiReady,
@@ -725,19 +739,20 @@ export function JitsiRoom({
 	]);
 
 	if (!endpoint) {
-		return renderJitsiError("Jitsi Unavailable", "Set VITE_JITSI_BASE_URL to show Jitsi");
+		return renderJitsiError("VITE_JITSI_BASE_URL is not set");
 	}
 
 	if (!normalizedRoomName) {
-		return renderJitsiError("Public Meeting", "Set room_name or VITE_DEFAULT_ROOM_NAME to show Jitsi");
+		return renderJitsiError("room_name or VITE_DEFAULT_ROOM_NAME is not set");
 	}
 
 	return (
 		<div className="relative h-full min-h-24">
-			{initError && <div className="absolute inset-0 z-30 bg-background">{renderJitsiError("Jitsi Unavailable", initError)}</div>}
+			{initError && <div className="absolute inset-0 z-30 bg-background">{renderJitsiError(initError, () => setLoadAttempt(current => current + 1))}</div>}
 			{!isReady && !initError && (
-				<div className="absolute inset-0 z-10 grid place-items-center bg-muted text-muted-foreground">
-					<Loader2 className="h-6 w-6 animate-spin" />
+				<div className="absolute inset-0 z-10 grid place-content-center justify-items-center gap-2 bg-muted text-sm text-muted-foreground" role="status">
+					<Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+					正在載入視訊
 				</div>
 			)}
 			{!allowInteraction && <div className="absolute inset-0 z-20" aria-hidden="true" />}

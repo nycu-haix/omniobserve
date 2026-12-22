@@ -1,7 +1,9 @@
 import { Eye, Lightbulb, UserRound, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { NOTIFICATION_AUTO_DISMISS_MS } from "../../lib/notificationTiming";
 import { shouldAutoDismissSimilarityCue } from "../../lib/similarityCueLifecycle";
+import { cn } from "../../lib/utils";
 import type { SimilarityCueData, SimilarityPairCueData } from "../../types";
 import { Button } from "../ui/Button";
 
@@ -12,9 +14,10 @@ interface SimilarityCueProps {
 	onShareReason: (cue: SimilarityCueData) => void;
 	canJumpToBlock?: (blockId: string) => boolean;
 	topContent?: ReactNode;
+	isCompactLayout?: boolean;
 }
 
-export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent }: SimilarityCueProps) {
+export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent, isCompactLayout = false }: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
 
 	useEffect(() => {
@@ -39,16 +42,21 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 		return null;
 	}
 
-	return (
-		<div className="fixed bottom-20 right-4 z-50 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2">
+	const cueStack = (
+		<div
+			className={cn(
+				"fixed right-4 z-50 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2",
+				isCompactLayout ? "top-[4.5rem] max-h-[calc(100dvh-13rem)] overflow-y-auto short:top-14 short:max-h-[calc(100dvh-7.5rem)]" : "bottom-20"
+			)}
+		>
 			{topContent}
 			{cues.map(cue => {
 				if (cue.kind === "phase-transition-summary") {
 					return (
-						<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={cue.id}>
-							<div className="mb-3 flex items-start gap-2 text-sm">
-								<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />
-								<div className="grid gap-2">
+						<div className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={cue.id} role="status">
+							<div className="flex min-w-0 flex-1 items-start gap-2 text-sm">
+								<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+								<div className="grid gap-1.5">
 									<span>相似想法摘要</span>
 									<div className="grid gap-1 text-muted-foreground">
 										<span>Same reason：{cue.sameReasonCount} 個</span>
@@ -56,11 +64,9 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 									</div>
 								</div>
 							</div>
-							<div className="flex justify-end">
-								<Button aria-label="Dismiss similarity cue summary" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
-									<X className="h-4 w-4" />
-								</Button>
-							</div>
+							<Button aria-label="關閉相似想法摘要" className="-mr-1.5 -mt-1.5 h-8 w-8 shrink-0" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
+								<X className="h-4 w-4" />
+							</Button>
 						</div>
 					);
 				}
@@ -69,7 +75,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 				const canJump = canJumpToBlock ? canJumpToBlock(cue.blockId) : true;
 				const message = isDifferentReason ? "有人和你有相似的想法但原因略有不同。" : "有人和你想法一樣，要不要試著發表？";
 				return (
-					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={cue.id}>
+					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={cue.id} role="status">
 						<div className="mb-3 flex items-start gap-2 text-sm">
 							<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />
 							<div className="grid gap-1">
@@ -93,7 +99,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 								<Eye className="h-3.5 w-3.5" />
 								查看想法
 							</Button>
-							<Button aria-label="Dismiss similarity cue" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
+							<Button aria-label="關閉相似想法提示" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
 								<X className="h-4 w-4" />
 							</Button>
 						</div>
@@ -102,4 +108,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 			})}
 		</div>
 	);
+
+	// On small screens the board is one of several views, so its cues must not depend on it being open.
+	return isCompactLayout ? createPortal(cueStack, document.body) : cueStack;
 }

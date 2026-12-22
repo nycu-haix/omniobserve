@@ -207,7 +207,7 @@ export function IdeaBlockItem({
 		try {
 			await onDelete(block.id);
 		} catch (error) {
-			setSaveError(error instanceof Error ? error.message : "Failed to delete idea block");
+			setSaveError(error instanceof Error ? error.message : "刪除失敗，請稍後再試一次。");
 		} finally {
 			setIsDeleting(false);
 		}
@@ -224,7 +224,7 @@ export function IdeaBlockItem({
 		try {
 			await onRestore(block.id);
 		} catch (error) {
-			setSaveError(error instanceof Error ? error.message : "Failed to restore idea block");
+			setSaveError(error instanceof Error ? error.message : "復原失敗，請稍後再試一次。");
 		} finally {
 			setIsRestoring(false);
 		}
@@ -248,7 +248,7 @@ export function IdeaBlockItem({
 			setDraftAiSummary(nextAiSummary);
 			setSavedAiSummary(nextAiSummary);
 		} catch (error) {
-			setSaveError(error instanceof Error ? error.message : "Failed to save idea block");
+			setSaveError(error instanceof Error ? error.message : "儲存失敗，請稍後再試一次。");
 		} finally {
 			setIsSaving(false);
 		}
@@ -273,23 +273,27 @@ export function IdeaBlockItem({
 			setSavedTitle(nextTitle);
 			setIsEditingTitle(false);
 		} catch (error) {
-			setSaveError(error instanceof Error ? error.message : "Failed to save idea block title");
+			setSaveError(error instanceof Error ? error.message : "儲存失敗，請稍後再試一次。");
 		} finally {
 			setIsSaving(false);
 		}
 	};
 
+	const icon = isGenerating ? (
+		<CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+	) : isDeleted ? null : (
+		<Chevron className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+	);
+
 	const row = (
 		<div
 			ref={itemRootRef}
-			role={canToggle ? "button" : undefined}
-			tabIndex={canToggle ? 0 : undefined}
 			className={cn(
-				"relative grid min-h-8 w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 rounded-lg border bg-background px-2.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+				"relative flex min-h-8 w-full flex-wrap items-center gap-x-2 rounded-lg border bg-background px-2.5 py-1.5 text-left transition-colors",
 				shouldShowCue && "border-primary bg-accent",
 				shouldShowPublicContext && "border-neutral-900/70 pt-5",
 				similarityReasonTitleColor,
-				isDeleted && "border-muted bg-muted/35 text-muted-foreground/60",
+				isDeleted && "border-muted bg-muted/35 text-muted-foreground",
 				isHighlighted && "ring-2 ring-primary",
 				isGenerating && "animate-pulse text-muted-foreground"
 			)}
@@ -298,37 +302,26 @@ export function IdeaBlockItem({
 					onToggle(block.id);
 				}
 			}}
-			onKeyDown={event => {
-				if (!canToggle || (event.key !== "Enter" && event.key !== " ")) {
-					return;
-				}
-				event.preventDefault();
-				onToggle(block.id);
-			}}
 		>
-			{block.isUnread && !isDeleted && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background" aria-label="Unread idea block" />}
+			{block.isUnread && !isDeleted && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background" role="img" aria-label="未讀想法" />}
 			{shouldShowPublicContext && (
 				<span
-					className="pointer-events-none absolute left-3 top-1.5 z-10 rounded-sm border border-neutral-900/70 bg-background px-1.5 py-0.5 text-[10px] font-semibold leading-none text-neutral-900 shadow-sm"
+					className="pointer-events-none absolute left-3 top-1.5 z-10 rounded-sm border border-neutral-900/70 bg-background px-1.5 py-0.5 text-[11px] font-semibold leading-none text-neutral-900 shadow-sm"
 					aria-label="現在公開討論相關"
 					title="現在公開討論相關"
 				>
 					NOW
 				</span>
 			)}
-			{isGenerating ? (
-				<CircleDashed className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-			) : isDeleted ? (
-				<span className="h-4 w-4 shrink-0" aria-hidden="true" />
-			) : (
-				<Chevron className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-			)}
+			{isEditingTitle && icon}
 			{isEditingTitle ? (
 				<input
 					className={cn(
-						"min-w-0 max-w-full justify-self-stretch rounded-md border bg-background px-2 py-1 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring",
+						"min-w-40 flex-1 rounded-md border bg-background px-2 py-1 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:text-base",
 						titleTooLong && "border-destructive focus:border-destructive"
 					)}
+					aria-label="想法標題"
+					aria-invalid={titleTooLong}
 					value={draftTitle}
 					onClick={event => event.stopPropagation()}
 					onChange={event => setDraftTitle(event.target.value)}
@@ -346,14 +339,26 @@ export function IdeaBlockItem({
 					autoFocus
 				/>
 			) : (
-				<span className="block min-w-0 max-w-full justify-self-stretch whitespace-pre-wrap break-words text-sm leading-5">{isGenerating ? generatingLabel : rowLabel}</span>
+				<button
+					type="button"
+					className="flex min-w-28 touch:min-w-36 flex-1 items-start gap-2 rounded-sm py-0.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default touch:min-h-11 touch:items-center"
+					aria-expanded={canToggle ? !!block.expanded : undefined}
+					disabled={!canToggle}
+					onClick={event => {
+						event.stopPropagation();
+						onToggle(block.id);
+					}}
+				>
+					{icon}
+					<span className={cn("min-w-0 flex-1 whitespace-pre-wrap break-words", isDeleted && "line-through")}>{isGenerating ? generatingLabel : rowLabel}</span>
+				</button>
 			)}
 			{!isGenerating && (
-				<div className="relative col-start-3 row-start-1 -my-1 flex min-w-0 flex-shrink-0 flex-wrap items-center justify-end gap-1">
+				<div className="relative ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1 xl:-my-1">
 					{isEditingTitle ? (
 						<>
 							<Button
-								aria-label="Cancel title edit"
+								aria-label="取消編輯標題"
 								className="h-7 w-7"
 								size="icon"
 								variant="ghost"
@@ -366,7 +371,7 @@ export function IdeaBlockItem({
 								<X className="h-4 w-4" />
 							</Button>
 							<Button
-								aria-label="Save title edit"
+								aria-label="儲存標題"
 								className="h-7 w-7"
 								size="icon"
 								onClick={event => {
@@ -388,42 +393,39 @@ export function IdeaBlockItem({
 							{showDeleteConfirm ? (
 								<>
 									<Button
-										aria-label="Confirm delete idea block"
-										className="h-7 w-7"
-										size="icon"
-										variant="destructive"
-										onClick={event => {
-											event.stopPropagation();
-											void confirmDelete();
-										}}
-										disabled={isDeleting}
-									>
-										<Check className="h-4 w-4" />
-									</Button>
-									<Button
-										aria-label="Cancel delete idea block"
-										className="h-7 w-7"
-										size="icon"
+										className="h-7 px-2.5 text-xs"
 										variant="ghost"
 										onClick={event => {
 											event.stopPropagation();
 											setShowDeleteConfirm(false);
 										}}
 									>
-										<X className="h-4 w-4" />
+										取消
+									</Button>
+									<Button
+										className="h-7 px-2.5 text-xs"
+										variant="destructive"
+										autoFocus
+										onClick={event => {
+											event.stopPropagation();
+											void confirmDelete();
+										}}
+										disabled={isDeleting}
+									>
+										確認刪除
 									</Button>
 								</>
 							) : (
 								<>
 									{isDeleted && (
-										<Button aria-label="Restore idea block" className="h-7 w-7" title="復原 idea block" size="icon" variant="ghost" onClick={restoreBlock} disabled={isRestoring}>
+										<Button aria-label={`復原想法：${rowLabel}`} className="h-7 w-7" title="復原" size="icon" variant="ghost" onClick={restoreBlock} disabled={isRestoring}>
 											<RotateCcw className={cn("h-4 w-4", isRestoring && "animate-spin")} />
 										</Button>
 									)}
 									{!isDeleted && (
 										<Button
-											aria-label="Share idea block to public chat"
-											className="h-7 w-7"
+											aria-label={`${shareButtonTitle}：${rowLabel}`}
+											className={cn("h-7 w-7", !canShareCurrentBlock && "touch:hidden")}
 											title={shareButtonTitle}
 											size="icon"
 											variant="ghost"
@@ -434,12 +436,12 @@ export function IdeaBlockItem({
 										</Button>
 									)}
 									{!isDeleted && !block.isDraft && (
-										<Button aria-label="Edit idea block title" className="h-7 w-7" size="icon" variant="ghost" onClick={startTitleEditing} disabled={isSaving}>
+										<Button aria-label={`編輯標題：${rowLabel}`} title="編輯標題" className="h-7 w-7" size="icon" variant="ghost" onClick={startTitleEditing} disabled={isSaving}>
 											<Pencil className="h-4 w-4" />
 										</Button>
 									)}
 									{!isDeleted && (
-										<Button aria-label="Delete idea block" className="h-7 w-7" size="icon" variant="ghost" onClick={deleteBlock} disabled={isDeleting}>
+										<Button aria-label={`刪除想法：${rowLabel}`} title="刪除" className="h-7 w-7" size="icon" variant="ghost" onClick={deleteBlock} disabled={isDeleting}>
 											<Trash2 className="h-4 w-4" />
 										</Button>
 									)}
@@ -450,8 +452,9 @@ export function IdeaBlockItem({
 
 					{hasLinkedTranscript && (
 						<Button
-							aria-label="Jump to transcript"
-							className="h-7 w-fit gap-2 px-2"
+							aria-label={`跳至逐字稿：${rowLabel}`}
+							title="跳至逐字稿"
+							className="h-7 w-fit gap-2 px-2 touch:min-w-11"
 							variant="ghost"
 							size="sm"
 							onClick={event => {
@@ -480,11 +483,19 @@ export function IdeaBlockItem({
 				row
 			)}
 
-			{isEditingTitle && (saveError || titleTooLong) && <p className="ml-7 text-xs font-semibold text-destructive">{saveError || "⚠️ 超過20個字，請將標題刪減至20字以下"}</p>}
-			{isDeleted && saveError && <p className="ml-7 text-xs font-semibold text-destructive">{saveError}</p>}
+			{isEditingTitle && (saveError || titleTooLong) && (
+				<p className="ml-7 text-xs font-medium leading-5 text-destructive" role="alert">
+					{saveError || `標題最多 20 個字，目前 ${draftTitle.trim().length} 個字。`}
+				</p>
+			)}
+			{isDeleted && saveError && (
+				<p className="ml-7 text-xs font-medium leading-5 text-destructive" role="alert">
+					{saveError}
+				</p>
+			)}
 
 			{block.expanded && !isGenerating && !isDeleted && (
-				<div className="ml-7 mr-7 grid gap-1.5 overflow-hidden rounded-lg px-0.5 py-0.5">
+				<div className="ml-7 mr-7 grid gap-1.5 touch:mx-2 overflow-hidden rounded-lg px-0.5 py-0.5">
 					{shouldShowCue && (
 						<div className="flex flex-wrap items-center gap-1.5">
 							<Badge className="w-fit" variant="secondary">
@@ -522,9 +533,9 @@ export function IdeaBlockItem({
 							{sharedReasons.map(reason => (
 								<div className="grid gap-1 border-t border-yellow-700/20 pt-2 first:border-t-0 first:pt-0" key={reason.id}>
 									<div className="flex flex-wrap items-center gap-2 text-xs text-yellow-900">
-										<span className="font-semibold text-yellow-900/70">相似想法</span>
+										<span className="font-semibold text-yellow-900">相似想法</span>
 										<Badge
-											className={cn("w-fit px-1.5 py-0 text-[10px]", reason.isSameReason ? "border-green-700/30 bg-green-100 text-green-900" : "border-yellow-700/30 bg-yellow-100 text-yellow-900")}
+											className={cn("w-fit px-1.5 py-0 text-[11px]", reason.isSameReason ? "border-green-700/30 bg-green-100 text-green-900" : "border-yellow-700/30 bg-yellow-100 text-yellow-900")}
 											variant="outline"
 										>
 											{reason.isSameReason ? "same reason" : "different reason"}
@@ -539,8 +550,9 @@ export function IdeaBlockItem({
 
 					<textarea
 						ref={aiSummaryTextareaRef}
+						aria-label="想法內容"
 						rows={1}
-						className="min-h-8 w-full resize-none overflow-hidden rounded-md border bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
+						className="min-h-8 w-full resize-none overflow-hidden rounded-md border bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
 						value={draftAiSummary}
 						onChange={event => setDraftAiSummary(event.target.value)}
 					/>
@@ -549,10 +561,10 @@ export function IdeaBlockItem({
 						<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
 							{saveError && !isEditingTitle ? <p className="text-xs text-destructive">{saveError}</p> : <p className="text-xs text-muted-foreground">內容已修改</p>}
 							<div className="flex items-center gap-2">
-								<Button aria-label="Cancel AI summary edit" className="h-7 w-7" size="icon" variant="ghost" onClick={cancelAiSummaryEditing} disabled={isSaving}>
+								<Button aria-label="取消修改內容" className="h-7 w-7" size="icon" variant="ghost" onClick={cancelAiSummaryEditing} disabled={isSaving}>
 									<X className="h-3.5 w-3.5" />
 								</Button>
-								<Button aria-label="Save AI summary" className="h-7 w-7" size="icon" onClick={() => void saveDraft()} disabled={!canSaveAiSummary}>
+								<Button aria-label="儲存內容" className="h-7 w-7" size="icon" onClick={() => void saveDraft()} disabled={!canSaveAiSummary}>
 									<Check className="h-3.5 w-3.5" />
 								</Button>
 							</div>

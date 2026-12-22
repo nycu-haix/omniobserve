@@ -14,15 +14,21 @@ export function useWebSocket(
 	sendMessage: (msg: object) => void;
 	lastMessage: object | null;
 	isConnected: boolean;
+	hasGivenUp: boolean;
+	reconnect: () => void;
+	reconnectKey: number;
 } {
 	const [lastMessage, setLastMessage] = useState<object | null>(null);
 	const [isConnected, setIsConnected] = useState(false);
+	const [hasGivenUp, setHasGivenUp] = useState(false);
+	const [reconnectKey, setReconnectKey] = useState(0);
 	const socketRef = useRef<WebSocket | null>(null);
 	const retryCountRef = useRef(0);
 	const retryTimerRef = useRef<number | null>(null);
 
 	useEffect(() => {
 		let disposed = false;
+		retryCountRef.current = 0;
 
 		const connect = () => {
 			if (!sessionId || !participantId || disposed) {
@@ -39,6 +45,7 @@ export function useWebSocket(
 
 			socket.onopen = () => {
 				retryCountRef.current = 0;
+				setHasGivenUp(false);
 				setIsConnected(true);
 				const joinMessage = {
 					type: "join",
@@ -71,11 +78,16 @@ export function useWebSocket(
 				if (event.code === 1008) {
 					return;
 				}
-				if (!disposed && retryCountRef.current < 5) {
+				if (disposed) {
+					return;
+				}
+				if (retryCountRef.current < 5) {
 					retryCountRef.current += 1;
 					console.info("[board-ws] reconnect scheduled", { retry: retryCountRef.current });
 					retryTimerRef.current = window.setTimeout(connect, 3000);
+					return;
 				}
+				setHasGivenUp(true);
 			};
 
 			socket.onerror = event => {
@@ -94,7 +106,7 @@ export function useWebSocket(
 			socketRef.current?.close();
 			socketRef.current = null;
 		};
-	}, [displayName, participantId, sessionId]);
+	}, [displayName, participantId, reconnectKey, sessionId]);
 
 	const sendMessage = useCallback((msg: object) => {
 		if (socketRef.current?.readyState === WebSocket.OPEN) {
@@ -108,5 +120,10 @@ export function useWebSocket(
 		});
 	}, []);
 
-	return { sendMessage, lastMessage, isConnected };
+	const reconnect = useCallback(() => {
+		setHasGivenUp(false);
+		setReconnectKey(current => current + 1);
+	}, []);
+
+	return { sendMessage, lastMessage, isConnected, hasGivenUp, reconnect, reconnectKey };
 }

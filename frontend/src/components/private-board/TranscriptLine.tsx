@@ -27,7 +27,7 @@ export function TranscriptLine({ line, onJumpToBlock, ideaBlockStatus = "raw", i
 			<div className={cn("flex w-full min-w-0 flex-col gap-1", alignRight ? "items-end" : "items-start")}>
 				<div
 					className={cn(
-						"min-w-0 max-w-[75%] whitespace-normal text-left break-words",
+						"min-w-0 max-w-[85%] whitespace-normal text-left break-words",
 						isPrivate && isOwn && "rounded-md bg-muted px-3 py-1",
 						isOwnPublic && "rounded-md border border-primary/70 px-3 py-1"
 					)}
