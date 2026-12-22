@@ -61,6 +61,7 @@ interface PrivateBoardProps {
 	isCompactLayout?: boolean;
 	cueSlot?: HTMLElement | null;
 	showCaptionStrip?: boolean;
+	isVoiceAvailable?: boolean;
 	onActiveTabChange?: (tab: BoardTab) => void;
 	onRequestOpen?: () => void;
 	onIdeaBlockUnreadStateChange?: (state: IdeaBlockUnreadState) => void;
@@ -1441,6 +1442,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		isCompactLayout = false,
 		cueSlot = null,
 		showCaptionStrip = false,
+		isVoiceAvailable = true,
 		onActiveTabChange,
 		onRequestOpen,
 		onIdeaBlockUnreadStateChange,
@@ -3739,7 +3741,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								size="sm"
 								className={cn(
 									"min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "transcript" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
+									visibleActiveTab === "transcript" && "bg-primary text-primary-foreground shadow-inner hover:bg-primary/90"
 								)}
 								variant={visibleActiveTab === "transcript" ? "default" : "ghost"}
 								onClick={() => selectBoardTab("transcript")}
@@ -3751,7 +3753,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								size="sm"
 								className={cn(
 									"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "ideablock" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
+									visibleActiveTab === "ideablock" && "bg-primary text-primary-foreground shadow-inner hover:bg-primary/90"
 								)}
 								variant={visibleActiveTab === "ideablock" ? "default" : "ghost"}
 								onClick={() => {
@@ -3778,7 +3780,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									size="sm"
 									className={cn(
 										"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-										visibleActiveTab === "public-chat" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
+										visibleActiveTab === "public-chat" && "bg-primary text-primary-foreground shadow-inner hover:bg-primary/90"
 									)}
 									variant={visibleActiveTab === "public-chat" ? "default" : "ghost"}
 									onClick={() => selectBoardTab("public-chat")}
@@ -3844,7 +3846,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 							</div>
 							<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
 								<div className="grid gap-2 pb-3">
-									{ideaBlocks.length === 0 && <EmptyBoardState title="尚無 Idea Blocks" detail="用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" />}
+									{ideaBlocks.length === 0 && (
+										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
+									)}
 									{displayedIdeaBlocks.map(block => (
 										<div
 											key={block.id}

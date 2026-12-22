@@ -47,15 +47,19 @@ interface OwnMicStatusInput {
 	isStreaming: boolean;
 	isConnected: boolean;
 	isDisabledForRole: boolean;
+	isCallConnected: boolean;
 }
 
 /** One plain sentence about the participant's own microphone, separate from who else is speaking. */
-export function describeOwnMicStatus({ micMode, capture, isStreaming, isConnected, isDisabledForRole }: OwnMicStatusInput): string {
+export function describeOwnMicStatus({ micMode, capture, isStreaming, isConnected, isDisabledForRole, isCallConnected }: OwnMicStatusInput): string {
 	if (isDisabledForRole) {
 		return "不使用麥克風";
 	}
 	if (capture === "blocked") {
 		return "麥克風無法使用";
+	}
+	if (micMode === "public" && !isCallConnected) {
+		return "視訊未連線，其他人聽不到你";
 	}
 	if (capture === "unrecorded") {
 		return micMode === "public" ? "公開發言中，沒有逐字稿" : "悄悄話沒有被記錄";

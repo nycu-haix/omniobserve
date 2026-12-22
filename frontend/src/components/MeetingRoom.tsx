@@ -842,12 +842,22 @@ function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scop
 	});
 	if (changeCount >= itemCount) {
 		return (
-			<p ref={setNodeRef} className={cn("rounded-md px-1 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors", isOver && "bg-primary/5 text-primary")}>
-				{itemCount} 項都會納入改善排序（最多 {limit} 項）。不想改動的項目可以拖到這裡。
-			</p>
+			<div
+				ref={setNodeRef}
+				className={cn(
+					"mt-1 grid shrink-0 gap-0.5 rounded-lg border border-dashed border-muted-foreground/50 px-3 py-2 text-[13px] leading-5 text-muted-foreground transition-colors",
+					isOver && "border-primary bg-primary/5 text-primary"
+				)}
+			>
+				<p className="font-medium text-foreground">不改動（0 項）</p>
+				<p>拖到這裡，或在名次選單選「不改動」，就不列入改善排序。最多列入 {limit} 項。</p>
+			</div>
 		);
 	}
-	const label = changeCount >= limit ? `前 ${limit} 個會納入改善排序；以下項目不會改動` : `前 ${changeCount} 個會納入改善排序（最多 ${limit} 個）；以下項目不會改動`;
+	const label =
+		changeCount >= limit
+			? `以上 ${limit} 項列入改善排序；以下 ${itemCount - changeCount} 項不改動`
+			: `以上 ${changeCount} 項列入改善排序（最多 ${limit} 項）；以下 ${itemCount - changeCount} 項不改動`;
 	return (
 		<div
 			ref={setNodeRef}
@@ -924,7 +934,7 @@ function SortableLostAtSeaItem({
 		<div
 			ref={setNodeRef}
 			className={cn(
-				"grid min-h-10 w-full shrink-0 cursor-grab select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors [-webkit-touch-callout:none]",
+				"grid min-h-10 w-full shrink-0 cursor-grab select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 short:py-0 [-webkit-touch-callout:none]",
 				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]",
 				isLocked && "cursor-default bg-muted/20",
 				isRankConflict && "border-muted-foreground/30",
@@ -981,12 +991,12 @@ function SortableLostAtSeaItem({
 								第 {index + 1} 名
 							</option>
 						))}
-						{changeCount !== undefined && <option value={RANK_OPTION_UNCHANGED}>不改動</option>}
+						{changeCount !== undefined && <option value={RANK_OPTION_UNCHANGED}>不改動（不列入排序）</option>}
 					</select>
 				</span>
 			)}
 			<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-0.5 leading-5">
-				{item.componentLabel && (
+				{item.componentLabel && !item.label.includes(item.componentLabel) && (
 					<span className="inline-flex shrink-0 rounded-full border border-muted-foreground/20 bg-muted/60 px-2 py-0.5 text-[11px] font-semibold leading-4 text-muted-foreground">
 						{item.componentLabel}
 					</span>
@@ -1110,10 +1120,10 @@ function LostAtSeaRankingPanel({
 	const itemList = (
 		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 [@media(max-height:759px)]:gap-1">
 			{readOnly && (
-				<div className="flex items-center gap-2 rounded-md border bg-muted/35 px-3 py-2 text-xs font-medium text-muted-foreground">
+				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-					<span>Public 排序僅供參考，Reflect Phase 只能調整 Private 排序。</span>
-				</div>
+					僅供參考，不能調整
+				</p>
 			)}
 			{componentGroups.length > 1 && componentGroups.some(group => group.count > 1) && (
 				<div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2 text-xs" aria-label={`${title} 元件分布`}>
@@ -1127,13 +1137,13 @@ function LostAtSeaRankingPanel({
 				</div>
 			)}
 			{items.length > 0 && !readOnly && (
-				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:hidden")}>
-					<span className={cn(pausedReason && "flex items-center gap-1.5 font-medium text-foreground")}>
+				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:text-xs short:leading-4")}>
+					<span className={cn(pausedReason ? "flex items-center gap-1.5 font-medium text-foreground" : "short:[&:not(:last-child)]:hidden")}>
 						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
 					</span>
 					{!pausedReason && <span className="md:hidden">第 1 名最優先</span>}
-					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 後，差距大會上色</span>}
+					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 後，差 4 名以上會上色</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1336,6 +1346,12 @@ function TaskWorkspace({
 	const paneContents = getTaskPaneContents(visibleLayout);
 	const activeNarrowPane = narrowPaneContent && paneContents.includes(narrowPaneContent) ? narrowPaneContent : paneContents[0];
 
+	const retryReferenceImage = () =>
+		setReferenceImageStatus(current => ({
+			src: normalizedReferenceImageSrc,
+			retryToken: current.src === normalizedReferenceImageSrc ? current.retryToken + 1 : 1,
+			failed: false
+		}));
 	const isReferenceInInstructions = isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && paneContents.includes("task-instructions");
 
 	const renderPaneContent = (content: TaskPaneContent) => {
@@ -1366,17 +1382,19 @@ function TaskWorkspace({
 		return (
 			<section className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="任務說明">
 				<div className="grid min-h-0 flex-1 content-start gap-3 overflow-auto rounded-md bg-muted/40 p-3 text-sm leading-6 text-foreground/90">
-					{isReferenceInInstructions && phase1Builder && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} isEmbedded />}
 					{referenceImageDisplaySrc && !isReferenceImageFailed && (
 						<button
 							type="button"
-							className="group grid gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							className={cn(
+								"group grid gap-1.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+								isReferenceInInstructions && "sticky -top-3 z-10 -mx-3 -mt-3 border-b bg-muted p-3"
+							)}
 							aria-label="放大海報"
 							data-local-space-shortcut="true"
 							onClick={() => setIsPosterZoomed(true)}
 						>
 							<img
-								className="max-h-[80vh] w-full rounded-md border bg-white object-contain"
+								className={cn("w-full rounded-md border bg-white object-contain", isReferenceInInstructions ? "max-h-[36vh]" : "max-h-[80vh]")}
 								src={referenceImageDisplaySrc}
 								alt={referenceImageAlt || taskTitle}
 								onLoad={() => setReferenceImageStatus({ src: normalizedReferenceImageSrc, retryToken: referenceImageRetryToken, failed: false })}
@@ -1388,6 +1406,7 @@ function TaskWorkspace({
 							</span>
 						</button>
 					)}
+					{isReferenceInInstructions && phase1Builder && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} isEmbedded />}
 					{referenceImageSrc && isReferenceImageFailed && (
 						<div className="grid gap-3 rounded-md border border-destructive/30 bg-background p-3 text-destructive" role="alert">
 							<div className="flex items-start gap-2">
@@ -1397,19 +1416,7 @@ function TaskWorkspace({
 									<p className="text-xs leading-5 text-destructive/80">請重新載入圖片；文字任務說明仍可繼續閱讀。</p>
 								</div>
 							</div>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								className="w-fit border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
-								onClick={() => {
-									setReferenceImageStatus(current => ({
-										src: normalizedReferenceImageSrc,
-										retryToken: current.src === normalizedReferenceImageSrc ? current.retryToken + 1 : 1,
-										failed: false
-									}));
-								}}
-							>
+							<Button type="button" variant="outline" size="sm" className="w-fit border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={retryReferenceImage}>
 								重新載入圖片
 							</Button>
 						</div>
@@ -1511,7 +1518,9 @@ function TaskWorkspace({
 				{loadStatus !== "ready" ? (
 					<TaskLoadState status={loadStatus} onRetry={onRetryLoad} />
 				) : isNarrowLayout && paneContents.length > 1 && activeNarrowPane ? (
-					<div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-2">
+					<div
+						className={cn("grid h-full min-h-0 gap-2", isReferenceImageFailed && activeNarrowPane !== "task-instructions" ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}
+					>
 						<div className="flex min-w-0 border-b" role="group" aria-label="切換任務區塊">
 							{paneContents.map(content => (
 								<button
@@ -1525,6 +1534,9 @@ function TaskWorkspace({
 									onClick={() => setNarrowPaneContent(content)}
 								>
 									{TASK_PANE_CONTENT_LABELS[content]}
+									{content === "public-ranking" && getRankingInteractionState("public", currentPhase, phase1BuilderEnabled) === "readonly" && (
+										<Lock className="ml-1 inline h-3.5 w-3.5 align-[-2px]" aria-label="僅供參考" />
+									)}
 									{content === "task-instructions" && isReferenceImageFailed && (
 										<span className="ml-1 inline-flex items-center gap-0.5 align-middle text-xs text-destructive">
 											<AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1534,6 +1546,13 @@ function TaskWorkspace({
 								</button>
 							))}
 						</div>
+						{isReferenceImageFailed && activeNarrowPane !== "task-instructions" && (
+							<StatusBanner tone="error" title="海報圖片沒有載入" detail="已選的內容不受影響。">
+								<Button type="button" variant="outline" size="sm" onClick={retryReferenceImage}>
+									重新載入
+								</Button>
+							</StatusBanner>
+						)}
 						{paneContents.map(content => (
 							<div key={content} className={cn("min-h-0 overflow-hidden", content !== activeNarrowPane && "hidden")}>
 								{renderPaneContent(content)}
@@ -1851,6 +1870,7 @@ export default function MeetingRoom() {
 	const [activeView, setActiveView] = useState<MeetingView>("task");
 	const [taskLoadStatus, setTaskLoadStatus] = useState<TaskLoadStatus>("loading");
 	const [taskLoadAttempt, setTaskLoadAttempt] = useState(0);
+	const [rankAnnouncement, setRankAnnouncement] = useState("");
 	const [phaseNotice, setPhaseNotice] = useState<SessionPhase | null>(null);
 	const [rankingError, setRankingError] = useState<string | null>(null);
 	const [isConnectionLost, setIsConnectionLost] = useState(false);
@@ -1888,7 +1908,17 @@ export default function MeetingRoom() {
 	const isMicBlocked = micCapture === "blocked";
 	const isWhisperLost = micMode === "private" && micCapture !== "ok";
 	const isWhisperRecording = micMode === "private" && micCapture === "ok" && isAudioStreaming;
-	const ownMicStatus = describeOwnMicStatus({ micMode, capture: micCapture, isStreaming: isAudioStreaming, isConnected, isDisabledForRole: isMicDisabledForRole });
+	const ownMicStatus = describeOwnMicStatus({
+		micMode,
+		capture: micCapture,
+		isStreaming: isAudioStreaming,
+		isConnected,
+		isDisabledForRole: isMicDisabledForRole,
+		isCallConnected: jitsiAudioSnapshot.connected
+	});
+	const canStartPublicSpeech = !isMicBlocked && participantTranscriptionEnabled === true;
+	const publicSpeechLockReason = isMicBlocked ? "麥克風無法使用" : isMicDisabledForRole ? "這個連線不使用麥克風" : "連線恢復後才能公開發言";
+	const isPublicSpeechLocked = micMode !== "public" && !canStartPublicSpeech;
 	const isCompactLayout = useMediaQuery("(max-width: 1279px)");
 	const isBoardHidden = isCompactLayout ? activeView !== "board" : isPrivateBoardCollapsed;
 	const isVideoCollapsed = isJitsiCollapsed && !isCompactLayout;
@@ -2051,6 +2081,10 @@ export default function MeetingRoom() {
 			const nextMode = shouldRetryCurrentMode ? mode : mode;
 
 			if (participantTranscriptionEnabled !== true) {
+				// Leaving public speech must always work: this mutes the call even while the session is disconnected.
+				if (nextMode === "private") {
+					setMicMode("private");
+				}
 				await startAudioStream(nextMode);
 				return;
 			}
@@ -2066,11 +2100,11 @@ export default function MeetingRoom() {
 	}, [handleMic, micMode]);
 
 	const handlePublicMicActivation = useCallback(() => {
-		if (isMicBlocked) {
+		if (isPublicSpeechLocked) {
 			return;
 		}
 		void handleMic(getNextMicModeAfterPublicActivation(micMode));
-	}, [handleMic, isMicBlocked, micMode]);
+	}, [handleMic, isPublicSpeechLocked, micMode]);
 
 	const applyUploadedTaskItems = useCallback((nextTaskItems: TaskConfigItem[]) => {
 		const nextTaskItemsById = Object.fromEntries(nextTaskItems.map(item => [item.id, item]));
@@ -2261,11 +2295,14 @@ export default function MeetingRoom() {
 	const handleRankSelect = (scope: RankingScope, itemId: string, value: string) => {
 		if (value === RANK_OPTION_UNCHANGED) {
 			moveRankedItem(scope, itemId, getRankingCutoffDropId(scope));
+			setRankAnnouncement("項目改為不改動。");
 			return;
 		}
-		const target = (scope === "private" ? privateItems : publicItems)[Number(value) - 1];
+		const scopedItems = scope === "private" ? privateItems : publicItems;
+		const target = scopedItems[Number(value) - 1];
 		if (target && target.id !== itemId) {
 			moveRankedItem(scope, itemId, target.id);
+			setRankAnnouncement(`「${scopedItems.find(item => item.id === itemId)?.label ?? "項目"}」移到第 ${value} 名。`);
 		}
 	};
 
@@ -2653,6 +2690,9 @@ export default function MeetingRoom() {
 			className="grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5"
 			style={meetingLayoutStyle}
 		>
+			<div className="sr-only" role="status">
+				{rankAnnouncement}
+			</div>
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
 			<nav
 				className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:left-2 focus-within:top-2 focus-within:z-[80] focus-within:flex focus-within:gap-2 focus-within:rounded-md focus-within:border focus-within:bg-background focus-within:p-2 focus-within:shadow-md"
@@ -2861,7 +2901,11 @@ export default function MeetingRoom() {
 
 				<div className="col-start-1 row-start-4 grid gap-1.5 xl:row-start-4 xl:pt-1">
 					{(isConnectionStopped || isConnectionLost) && (
-						<StatusBanner tone="error" title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"} detail="排序與聊天已暫停。想法仍可輸入，沒存成功時文字會保留。">
+						<StatusBanner
+							tone="error"
+							title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"}
+							detail={`排序、聊天${micMode === "public" ? "" : "與公開發言"}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
+						>
 							<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={reconnect}>
 								{isConnectionStopped ? "重新連線" : "立即重試"}
 							</Button>
@@ -2919,19 +2963,19 @@ export default function MeetingRoom() {
 						<div className="order-last col-span-2 grid grid-cols-2 gap-2 sm:order-none sm:col-span-1 sm:flex sm:justify-center" id="speech-controls" role="group" aria-label="發言方式">
 							<Button
 								type="button"
-								variant={micMode === "public" && !isMicBlocked ? "destructive" : "outline"}
+								variant={micMode === "public" ? "destructive" : "outline"}
 								className={cn(
 									"h-9 gap-2 px-4 text-sm",
-									isMicBlocked ? "disabled:opacity-70" : micMode !== "public" && "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
+									isPublicSpeechLocked ? "disabled:opacity-70" : micMode !== "public" && "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
 								)}
-								aria-pressed={micMode === "public" && !isMicBlocked}
-								aria-label={micMode === "public" && !isMicBlocked ? "結束公開發言，切回悄悄話" : `公開發言，${isMicBlocked ? ownMicStatus : publicMicToggleLabel}`}
-								title={isMicBlocked ? ownMicStatus : publicMicToggleLabel}
-								disabled={isMicBlocked}
+								aria-pressed={micMode === "public"}
+								aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : `公開發言，${isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}`}
+								title={isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}
+								disabled={isPublicSpeechLocked}
 								onClick={handlePublicMicActivation}
 							>
-								{isMicBlocked ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-								{micMode === "public" && !isMicBlocked ? "結束公開發言" : "公開發言"}
+								{isPublicSpeechLocked ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+								{micMode === "public" ? "結束公開發言" : "公開發言"}
 								<span className="touch:hidden">
 									<ShortcutKey label="Space" />
 								</span>
@@ -3106,6 +3150,7 @@ export default function MeetingRoom() {
 						isCollapsed={isBoardHidden}
 						isCompactLayout={isCompactLayout}
 						cueSlot={cueSlot}
+						isVoiceAvailable={!isMicDisabledForRole && micCapture === "ok"}
 						showCaptionStrip={isCompactLayout && activeView === "task"}
 						onActiveTabChange={setBoardTab}
 						onRequestOpen={openPrivateBoard}

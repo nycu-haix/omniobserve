@@ -34,7 +34,7 @@ export function MeetingViewNav({ activeView, unreadCounts, onSelect, status }: M
 							aria-current={isActive ? "true" : undefined}
 							aria-label={unread > 0 ? `${label}，${unread} 則未讀` : label}
 							className={cn(
-								"relative inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium max-sm:flex-col max-sm:gap-0 max-sm:text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-9",
+								"relative inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium max-sm:flex-col max-sm:gap-0 max-sm:text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8",
 								isActive ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
 							)}
 							onClick={() => onSelect(id)}

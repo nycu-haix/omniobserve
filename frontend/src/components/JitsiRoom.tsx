@@ -213,7 +213,7 @@ function renderJitsiError(detail: string, onRetry?: () => void) {
 			<div className="grid max-w-md justify-items-center gap-2">
 				<VideoOff className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
 				<div className="text-base font-semibold text-foreground">視訊暫時無法使用</div>
-				<p className="text-sm leading-6 text-muted-foreground">你仍可排序、記錄想法與使用聊天室。</p>
+				<p className="text-sm leading-6 text-muted-foreground">其他人現在聽不到你。你仍可排序、記錄想法與使用聊天室。</p>
 				{onRetry && (
 					<Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onRetry}>
 						<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />

@@ -183,7 +183,7 @@ function PrivatePhaseTaskItemRow({
 			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary md:row-span-2">{item.priority || index + 1}</span>
 			<div className="min-w-0 break-words text-sm font-medium leading-6 max-md:col-span-2 md:self-end">{item.statement}</div>
 			<div className="col-start-2 row-start-2 min-w-0 text-xs leading-5 text-muted-foreground md:self-start">
-				{item.component_label} / {item.action_label}
+				{[item.component_label, item.action_label].filter(label => ![...label].every(character => item.statement.includes(character))).join(" / ")}
 			</div>
 			<div className="col-start-3 flex shrink-0 items-center max-md:row-start-2 md:row-span-2 md:row-start-1 md:gap-1">
 				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={upLabel} aria-label={upLabel} disabled={isFirst || isMoving || isDeleting} onClick={() => onMove(item.id, -1)}>
@@ -431,7 +431,9 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
 					{!isLoading && items.length === 0 && (
 						<div className="grid min-h-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
-							<p className="max-w-xs p-3 text-center leading-6">尚無改善項目。先選海報元件，再選改善動作，然後按「新增」。</p>
+							<p className="max-w-xs p-3 text-center leading-6">
+								{selectedComponent ? "尚無改善項目。選好改善動作後，按下方的「新增」。" : "尚無改善項目。先選海報元件，再選改善動作，然後按「新增」。"}
+							</p>
 						</div>
 					)}
 					{!isLoading &&
@@ -551,7 +553,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 				) : (
 					<Button type="button" variant="outline" className="h-10 min-w-0 flex-1 gap-2" onClick={() => builderRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>
 						<Plus className="h-4 w-4" aria-hidden="true" />
-						選擇海報元件
+						新增改善項目
 					</Button>
 				)}
 				<div className="flex shrink-0 gap-2">

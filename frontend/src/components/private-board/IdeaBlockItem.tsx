@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight, CircleDashed, FileText, MessageSquareShare, Pencil, RotateCcw, Trash2, UserRound, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { DEFAULT_SESSION_PHASE, isGroupPhase, type SessionPhase } from "../../lib/sessionPhase";
 import { isSimilarityCueDisplayPhase } from "../../lib/similarityCueLifecycle";
 import { cn } from "../../lib/utils";
@@ -39,6 +39,7 @@ export function IdeaBlockItem({
 	currentPhase = DEFAULT_SESSION_PHASE,
 	showSimilarityCue = true
 }: IdeaBlockItemProps) {
+	const titleHintId = useId();
 	const [draftTitle, setDraftTitle] = useState(block.summary);
 	const [savedTitle, setSavedTitle] = useState(block.summary);
 	const [draftAiSummary, setDraftAiSummary] = useState(block.aiSummary || "");
@@ -313,21 +314,22 @@ export function IdeaBlockItem({
 					NOW
 				</span>
 			)}
-			{isEditingTitle && <span className="max-sm:hidden">{icon}</span>}
 			{isEditingTitle ? (
-				<input
+				<textarea
+					rows={2}
 					className={cn(
-						"min-w-40 flex-1 rounded-md border border-input bg-background px-2 py-1 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:text-base max-sm:order-first max-sm:basis-full",
+						"w-full basis-full resize-none rounded-md border border-input bg-background px-2 py-1.5 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring touch:text-base",
 						titleTooLong && "border-destructive focus:border-destructive"
 					)}
 					aria-label="想法標題"
 					aria-invalid={titleTooLong}
+					aria-describedby={titleHintId}
 					value={draftTitle}
 					onClick={event => event.stopPropagation()}
-					onChange={event => setDraftTitle(event.target.value)}
+					onChange={event => setDraftTitle(event.target.value.replace(/\n/g, ""))}
 					onKeyDown={event => {
 						event.stopPropagation();
-						if (event.key === "Enter") {
+						if (event.key === "Enter" && !event.nativeEvent.isComposing) {
 							event.preventDefault();
 							void saveTitle();
 						}
@@ -354,13 +356,20 @@ export function IdeaBlockItem({
 				</button>
 			)}
 			{!isGenerating && (
-				<div className="relative ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1 xl:-my-1">
+				<div className={cn("relative ml-auto flex flex-wrap items-center justify-end gap-1", isEditingTitle ? "mt-1.5 w-full gap-2" : "shrink-0 xl:-my-1")}>
 					{isEditingTitle ? (
 						<>
+							<span
+								id={titleHintId}
+								className={cn("mr-auto text-xs leading-5 text-muted-foreground", (titleTooLong || saveError) && "font-medium text-destructive")}
+								role={titleTooLong || saveError ? "alert" : undefined}
+							>
+								{saveError || (titleTooLong ? `${draftTitle.trim().length}/20 字，請縮短標題` : `${draftTitle.trim().length}/20 字`)}
+							</span>
 							<Button
 								aria-label="取消編輯標題"
-								className="h-7 w-7"
-								size="icon"
+								className="h-8 px-3"
+								size="sm"
 								variant="ghost"
 								onClick={event => {
 									event.stopPropagation();
@@ -368,19 +377,19 @@ export function IdeaBlockItem({
 								}}
 								disabled={isSaving}
 							>
-								<X className="h-4 w-4" />
+								取消
 							</Button>
 							<Button
 								aria-label="儲存標題"
-								className="h-7 w-7"
-								size="icon"
+								className="h-8 px-3"
+								size="sm"
 								onClick={event => {
 									event.stopPropagation();
 									void saveTitle();
 								}}
 								disabled={!canSaveTitle}
 							>
-								<Check className="h-4 w-4" />
+								儲存
 							</Button>
 						</>
 					) : (
@@ -424,47 +433,14 @@ export function IdeaBlockItem({
 										</Button>
 									)}
 									{!isDeleted && canShareCurrentBlock && (
-										<Button
-											aria-label={`${shareButtonTitle}：${rowLabel}`}
-											className="h-7 w-7 touch:w-auto touch:gap-1 touch:px-2"
-											title={shareButtonTitle}
-											size="icon"
-											variant="ghost"
-											onClick={shareBlockToChat}
-										>
+										<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 gap-1 px-2 text-xs" title={shareButtonTitle} size="sm" variant="ghost" onClick={shareBlockToChat}>
 											<MessageSquareShare className="h-4 w-4" aria-hidden="true" />
-											<span className="hidden text-xs touch:inline">分享</span>
-										</Button>
-									)}
-									{!isDeleted && !block.isDraft && (
-										<Button aria-label={`編輯標題：${rowLabel}`} title="編輯標題" className="h-7 w-7" size="icon" variant="ghost" onClick={startTitleEditing} disabled={isSaving}>
-											<Pencil className="h-4 w-4" />
-										</Button>
-									)}
-									{!isDeleted && (
-										<Button aria-label={`刪除想法：${rowLabel}`} title="刪除" className="h-7 w-7" size="icon" variant="ghost" onClick={deleteBlock} disabled={isDeleting}>
-											<Trash2 className="h-4 w-4" />
+											傳到聊天
 										</Button>
 									)}
 								</>
 							)}
 						</>
-					)}
-
-					{hasLinkedTranscript && !isEditingTitle && (
-						<Button
-							aria-label={`跳至逐字稿：${rowLabel}`}
-							title="跳至逐字稿"
-							className="h-7 w-fit gap-2 px-2 touch:min-w-11"
-							variant="ghost"
-							size="sm"
-							onClick={event => {
-								event.stopPropagation();
-								onJumpToTranscript?.(block);
-							}}
-						>
-							<FileText className="h-4 w-4" />
-						</Button>
 					)}
 				</div>
 			)}
@@ -484,11 +460,6 @@ export function IdeaBlockItem({
 				row
 			)}
 
-			{isEditingTitle && (saveError || titleTooLong) && (
-				<p className="ml-7 text-xs font-medium leading-5 text-destructive" role="alert">
-					{saveError || `標題最多 20 個字，目前 ${draftTitle.trim().length} 個字。`}
-				</p>
-			)}
 			{isDeleted && saveError && (
 				<p className="ml-7 text-xs font-medium leading-5 text-destructive" role="alert">
 					{saveError}
@@ -496,7 +467,7 @@ export function IdeaBlockItem({
 			)}
 
 			{block.expanded && !isGenerating && !isDeleted && (
-				<div className="ml-7 mr-7 grid gap-1.5 touch:mx-2 overflow-hidden rounded-lg px-0.5 py-0.5">
+				<div className="ml-6 mr-2 grid gap-1.5 touch:mx-2 overflow-hidden rounded-lg px-0.5 py-0.5">
 					{shouldShowCue && (
 						<div className="flex flex-wrap items-center gap-1.5">
 							<Badge className="w-fit" variant="secondary">
@@ -557,6 +528,32 @@ export function IdeaBlockItem({
 						value={draftAiSummary}
 						onChange={event => setDraftAiSummary(event.target.value)}
 					/>
+
+					<div className="flex flex-wrap gap-x-1 gap-y-0.5">
+						{!block.isDraft && (
+							<Button aria-label={`編輯標題：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={startTitleEditing} disabled={isSaving || isEditingTitle}>
+								<Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+								編輯標題
+							</Button>
+						)}
+						{hasLinkedTranscript && (
+							<Button aria-label={`查看逐字稿：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={() => onJumpToTranscript?.(block)}>
+								<FileText className="h-3.5 w-3.5" aria-hidden="true" />
+								查看逐字稿
+							</Button>
+						)}
+						<Button
+							aria-label={`刪除想法：${rowLabel}`}
+							className="ml-auto h-8 gap-1.5 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+							size="sm"
+							variant="ghost"
+							onClick={deleteBlock}
+							disabled={isDeleting || showDeleteConfirm}
+						>
+							<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+							刪除
+						</Button>
+					</div>
 
 					{(aiSummaryChanged || (saveError && !isEditingTitle)) && (
 						<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
