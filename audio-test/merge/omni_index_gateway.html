@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OmniObserve Audio Agent</title>
+    <title>OmniObserve 音訊測試 · 整合音訊</title>
     <style>
       * {
         box-sizing: border-box;
@@ -92,6 +92,7 @@
       input,
       select {
         width: 100%;
+        border-color: #768498;
         font-size: 16px;
         font-weight: 400;
       }
@@ -162,6 +163,28 @@
         font:
           13px/1.65 ui-monospace,
           monospace;
+      }
+      pre:not(:empty) {
+        padding-block: 0;
+      }
+      pre:not(:empty)::before,
+      pre:not(:empty)::after {
+        content: "";
+        display: block;
+        position: sticky;
+        height: 16px;
+        pointer-events: none;
+      }
+      pre:not(:empty)::before {
+        top: 0;
+        background: linear-gradient(#0f172a, transparent);
+      }
+      pre:not(:empty)::after {
+        bottom: 0;
+        background: linear-gradient(transparent, #0f172a);
+      }
+      .actions[hidden] {
+        display: none;
       }
       pre:empty {
         padding: 26px 14px;
@@ -267,7 +290,7 @@
   <body>
     <main id="omniAgentRoot">
       <header>
-        <h1>OmniObserve Audio Agent</h1>
+        <h1>OmniObserve 音訊測試 · 整合音訊</h1>
         <p>測試 Jitsi 會議中的公開與個人音訊。請允許瀏覽器使用麥克風。</p>
       </header>
       <div class="layout">
@@ -295,7 +318,10 @@
             <p id="currentInfo"></p>
             <div role="status" id="meetingNotice" class="notice">正在載入音訊測試程式…</div>
             <div role="status" id="audioNotice" class="notice error"></div>
-            <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
+            <div id="recovery" class="actions" hidden>
+              <button id="checkBtn" hidden>檢查音訊網址</button>
+              <button id="retryBtn" class="primary">再試一次</button>
+            </div>
             <div class="actions">
               <button id="joinBtn" disabled class="primary">加入 Jitsi 會議</button>
               <button id="leaveBtn" disabled>離開會議</button>
@@ -318,7 +344,7 @@
                 <input id="roomNameInput" />
               </label>
               <label class="wide">
-                Jitsi URL
+                Jitsi 會議網址
                 <input id="jitsiUrlInput" />
               </label>
               <label>
@@ -397,7 +423,11 @@
         const status = document.getElementById("meetingNotice");
         status.className = "notice error";
         status.textContent = "音訊測試程式載入失敗，請檢查網路。";
-        document.getElementById("reloadBtn").hidden = false;
+        document.getElementById("recovery").hidden = false;
+        const retry = document.getElementById("retryBtn");
+        retry.textContent = "重新載入音訊程式";
+        retry.onclick = () => location.reload();
+        document.getElementById("joinBtn").hidden = true;
       }
       window.OMNI_DEFAULTS = {
         roomName: "lost-at-sea",

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Private Audio Agent</title>
+    <title>OmniObserve 音訊測試 · 個人音訊</title>
     <style>
       * {
         box-sizing: border-box;
@@ -92,6 +92,7 @@
       input,
       select {
         width: 100%;
+        border-color: #768498;
         font-size: 16px;
         font-weight: 400;
       }
@@ -163,6 +164,33 @@
           13px/1.65 ui-monospace,
           monospace;
       }
+      pre:not(:empty) {
+        padding-block: 0;
+      }
+      pre:not(:empty)::before,
+      pre:not(:empty)::after {
+        content: "";
+        display: block;
+        position: sticky;
+        height: 16px;
+        pointer-events: none;
+      }
+      pre:not(:empty)::before {
+        top: 0;
+        background: linear-gradient(#0f172a, transparent);
+      }
+      pre:not(:empty)::after {
+        bottom: 0;
+        background: linear-gradient(transparent, #0f172a);
+      }
+      .actions[hidden] {
+        display: none;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 44px;
+      }
       pre:empty {
         padding: 26px 14px;
         background: #f8fafc;
@@ -207,7 +235,7 @@
   <body>
     <main>
       <header>
-        <h1>Private Audio Agent</h1>
+        <h1>OmniObserve 音訊測試 · 個人音訊</h1>
         <p>測試個人麥克風與音訊傳送。開始後請允許瀏覽器使用麥克風。</p>
       </header>
       <div class="layout">
@@ -227,8 +255,17 @@
               <input id="displayNameInput" value="User 001" />
             </label>
           </div>
+          <details>
+            <summary>音訊服務設定</summary>
+            <label>音訊網址（WebSocket）
+              <input id="apiWsUrl" type="url" />
+            </label>
+          </details>
           <div class="notice" role="status" id="connection">正在載入音訊測試程式…</div>
-          <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
+          <div id="recovery" class="actions" hidden>
+            <button id="checkBtn" hidden>檢查音訊網址</button>
+            <button id="retryBtn" class="primary">再試一次</button>
+          </div>
           <div class="actions">
             <button id="startBtn" class="primary" disabled>開始測試</button>
             <button id="stopBtn" disabled>停止測試</button>
@@ -260,14 +297,59 @@
             return "音訊初始化失敗，請檢查裝置與事件紀錄。";
         }
       }
-      function showAgentStatus(message, state = "") {
+      const addressFields = ["apiWsUrl"].map(id => document.getElementById(id));
+      const primary = document.getElementById("startBtn");
+      const retry = document.getElementById("retryBtn");
+      const check = document.getElementById("checkBtn");
+      const originalLabel = primary.textContent;
+      const hasEdits = () => addressFields.some(field => field.value.trim() !== field.defaultValue);
+
+      function reloadSettings() {
+        const url = new URL(location.href);
+        for (const field of addressFields) {
+          if (field.value.trim() !== field.defaultValue) url.searchParams.set(field.id, field.value.trim());
+        }
+        for (const name of ["userId", "displayName", "roomName"]) {
+          const field = document.getElementById(name + "Input");
+          if (field.value !== field.defaultValue) url.searchParams.set(name, field.value);
+        }
+        location.assign(url.href);
+      }
+      for (const field of addressFields) {
+        field.oninput = () => {
+          primary.textContent = hasEdits() ? "套用網址並重新載入" : originalLabel;
+          if (retry.dataset.action) retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        };
+      }
+      primary.addEventListener("click", event => {
+        if (!hasEdits()) return;
+        event.stopImmediatePropagation();
+        reloadSettings();
+      }, true);
+      function showAgentStatus(message, state = "", reload = false) {
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
         status.textContent = message;
-        document.getElementById("reloadBtn").hidden = state !== "error";
+        document.getElementById("recovery").hidden = state !== "error";
+        primary.hidden = state === "error";
+        if (state !== "error") return;
+        check.hidden = !message.includes("網址");
+        check.onclick = () => {
+          const field = document.getElementById("apiWsUrl");
+          field.closest("details").open = true;
+          field.focus();
+        };
+        retry.dataset.action = reload ? "重新載入音訊程式" : "再試一次";
+        retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        retry.onclick = async () => {
+          if (reload || hasEdits()) return reloadSettings();
+          document.getElementById("recovery").hidden = true;
+          await stopPrivateAgent();
+          await startPrivateAgent();
+        };
       }
       function agentLoadError(message = "測試程式載入失敗，請檢查網路連線。") {
-        showAgentStatus(message, "error");
+        showAgentStatus(message, "error", true);
         document.getElementById("startBtn").disabled = true;
       }
     </script>
@@ -287,9 +369,10 @@
         const displayNameInput = document.getElementById("displayNameInput");
         const roomNameInput = document.getElementById("roomNameInput");
 
-        userIdInput.value = window.AGENT_USER_ID;
-        displayNameInput.value = window.AGENT_DISPLAY_NAME;
-        roomNameInput.value = window.AGENT_ROOM_NAME;
+        document.getElementById("apiWsUrl").defaultValue = window.AGENT_API_WS_URL;
+        userIdInput.defaultValue = window.AGENT_USER_ID;
+        displayNameInput.defaultValue = window.AGENT_DISPLAY_NAME;
+        roomNameInput.defaultValue = window.AGENT_ROOM_NAME;
 
         const agentScript = document.createElement("script");
         agentScript.src = "./private_agent_gateway.js?v=" + Date.now();

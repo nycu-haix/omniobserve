@@ -69,6 +69,8 @@ function nextFreeId(ids: string[]) {
 	return String(candidate);
 }
 
+const formGrid = "grid grid-cols-1 gap-3 sm:grid-cols-2 [@media(max-height:480px)]:grid-cols-1";
+
 export function HomePage() {
 	const [sessionName, setSessionName] = useState(defaultGeneratedSessionName);
 	const [taskTemplates, setTaskTemplates] = useState<TaskTemplate[]>(fallbackTaskTemplates);
@@ -117,12 +119,9 @@ export function HomePage() {
 		if (isCheckingParticipantId) return;
 		let disposed = false;
 		let pollTimer: number | null = null;
-		let abortController: AbortController | null = null;
+		const abortController = new AbortController();
 
 		const syncAvailableParticipant = async () => {
-			abortController?.abort();
-			abortController = new AbortController();
-
 			try {
 				const participants = await fetchSessionParticipants(session, abortController.signal);
 				if (disposed) {
@@ -142,17 +141,19 @@ export function HomePage() {
 				}
 			} catch (error) {
 				if (!disposed && !(error instanceof DOMException && error.name === "AbortError")) setPresenceUnavailable(true);
+			} finally {
+				// A slow presence request must finish before the next poll starts.
+				if (!disposed) pollTimer = window.setTimeout(syncAvailableParticipant, 3000);
 			}
 		};
 
 		void syncAvailableParticipant();
-		pollTimer = window.setInterval(() => void syncAvailableParticipant(), 3000);
 
 		return () => {
 			disposed = true;
-			abortController?.abort();
+			abortController.abort();
 			if (pollTimer !== null) {
-				window.clearInterval(pollTimer);
+				window.clearTimeout(pollTimer);
 			}
 		};
 	}, [session, retry, isCheckingParticipantId]);
@@ -248,7 +249,7 @@ export function HomePage() {
 						<legend className="mb-2 text-sm font-semibold">
 							<span className="hidden [@media(max-height:480px)]:inline">建立會議連結 · </span>任務範本
 						</legend>
-						<div className="grid gap-2 sm:grid-cols-2 sm:gap-3 [@media(max-height:480px)]:grid-cols-1">
+						<div className={formGrid}>
 							{taskTemplates.map(template => {
 								const isSelected = template.task_id === selectedTemplateId;
 								return (
@@ -271,13 +272,13 @@ export function HomePage() {
 							})}
 						</div>
 					</fieldset>
-					<div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-6 [@media(max-height:480px)]:grid-cols-1 [@media(max-height:480px)]:gap-3">
+					<div className={cn(formGrid, "items-start")}>
 						<fieldset disabled={isCheckingParticipantId} className="grid min-w-0 grid-cols-2 items-start gap-3 sm:gap-4">
 							<legend className="sr-only">會議與參與者資料</legend>
 							<label className="col-span-2 grid gap-1.5 min-w-0 text-sm font-medium">
 								會議名稱（Session）
 								<input
-									className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
+									className="w-full min-w-0 h-11 rounded-md border border-input bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
 									value={sessionName}
 									onChange={event => {
 										participantIdEditedRef.current = false;
@@ -292,7 +293,7 @@ export function HomePage() {
 								<label className="grid gap-1.5 min-w-0 text-sm font-medium">
 									參與者編號<span className="sr-only">Participant ID</span>
 									<input
-										className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
+										className="w-full min-w-0 h-11 rounded-md border border-input bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive/30"
 										value={participantId}
 										inputMode="numeric"
 										pattern="[0-9]*"
@@ -319,7 +320,7 @@ export function HomePage() {
 							<label className="grid gap-1.5 min-w-0 text-sm font-medium">
 								顯示名稱
 								<input
-									className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
+									className="w-full min-w-0 h-11 rounded-md border border-input bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
 									value={displayName}
 									onChange={event => {
 										displayNameEditedRef.current = true;
@@ -333,6 +334,7 @@ export function HomePage() {
 							<h2 id="meeting-link" className="flex items-center gap-2 text-sm font-semibold">
 								<Link2 className="size-4" />
 								會議連結
+								{canUseLink && (presenceUnavailable || presence?.session !== session) && <span className="rounded bg-amber-100 px-2 py-0.5 text-[13px] font-medium text-amber-950">未驗證</span>}
 							</h2>
 							<div
 								ref={linkRef}

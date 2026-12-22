@@ -129,12 +129,12 @@ async function startPrivateAgent() {
 
 		startMicPipeline();
 		if (vadWs?.readyState === WebSocket.OPEN) window.showAgentStatus?.("麥克風已開啟，正在傳送音訊。", "running");
-		else window.showAgentStatus?.("麥克風已開啟，但未連上音訊服務。請停止測試並檢查連線。", "error");
+		else window.showAgentStatus?.("麥克風已開啟，但未連上音訊服務。請檢查音訊網址。", "error");
 
 		// log(`✅ Private Agent started, browser sampleRate=${audioContext.sampleRate}`);
 	} catch (err) {
 		window.showAgentStatus?.(window.microphoneFailure(err), "error");
-		log("個人音訊啟動失敗： " + (err.message || err));
+		log("個人音訊啟動失敗\n  技術細節：" + (err.message || err));
 		console.error(err);
 
 		hasStartedAgent = false;
@@ -276,15 +276,15 @@ function connectVadWebSocket() {
 			try {
 				const { type } = JSON.parse(event.data);
 				if (type === "asr_error" || type === "transcript_error" || type === "pipeline_error") {
-					window.showAgentStatus?.("音訊服務無法完成語音辨識，請檢查服務狀態。", "error");
+					window.showAgentStatus?.("音訊服務無法完成語音辨識，請稍後再試。", "error");
 				}
 			} catch {
 				debug("無法讀取音訊服務訊息");
 			}
 		};
 
-		vadWs.onclose = () => {
-			if (hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("音訊服務已中斷，請停止測試並檢查連線後再試。", "error");
+		vadWs.onclose = event => {
+			if (event.target === vadWs && hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("音訊服務已中斷，請檢查音訊網址後再試。", "error");
 			debug("WebSocket closed");
 		};
 

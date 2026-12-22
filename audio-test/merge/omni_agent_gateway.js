@@ -306,8 +306,42 @@
   }
 
   function updateRecovery() {
-    document.getElementById("reloadBtn").hidden =
-      !state.joinFailed && !document.getElementById("audioNotice").textContent;
+    const audio = document.getElementById("audioNotice").textContent;
+    const failure = state.joinFailed || Boolean(audio);
+    document.getElementById("recovery").hidden = !failure;
+    ui.joinBtn.hidden = failure && !state.jitsiJoined;
+    if (!failure) return;
+
+    const check = document.getElementById("checkBtn");
+    const retry = document.getElementById("retryBtn");
+    const meeting = state.joinFailed || audio.includes("會議連線");
+    const transcript = audio.includes("逐字稿");
+    check.hidden = !meeting && !transcript && !audio.includes("網址");
+    check.textContent = meeting ? "檢查會議網址" : transcript ? "檢查逐字稿網址" : "檢查音訊網址";
+    check.onclick = () => {
+      const field = meeting ? ui.jitsiUrlInput : transcript ? ui.transcriptWsUrlInput : ui.apiWsUrlInput;
+      const panel = field.closest("details");
+      if (panel) panel.open = true;
+      field.focus();
+    };
+    retry.textContent = state.joinFailed ? "重新載入 Jitsi 程式" : "再試一次";
+    retry.onclick = async () => {
+      retry.disabled = true;
+      try {
+        if (state.joinFailed) {
+          if (jitsiController.api) await leaveMeeting();
+          document.getElementById("jitsi-external-api-script")?.remove();
+          state.joinFailed = false;
+          await joinMeeting();
+        } else {
+          meetingNotice("");
+          await localMicAgent.stop();
+          await applyAgentRouting("retry");
+        }
+      } finally {
+        retry.disabled = false;
+      }
+    };
   }
 
   function showMeetingStatus(message) {
@@ -334,10 +368,10 @@
       state.joining = false;
       state.joinFailed = true;
       showMeetingStatus(/load script|ExternalAPI/.test(err.message)
-        ? "Jitsi 程式載入失敗，請檢查會議網址與網路後重新載入。"
-        : "無法加入 Jitsi，請檢查會議網址與網路後重新載入。");
+        ? "Jitsi 程式載入失敗，請檢查會議網址與網路。"
+        : "無法加入 Jitsi，請檢查會議網址與網路。");
       updateUiState();
-      log("加入 Jitsi 會議失敗： " + (err.message || err));
+      log("加入 Jitsi 會議失敗\n  技術細節：" + (err.message || err));
       console.error(err);
     }
   }
@@ -455,7 +489,7 @@
       } while (state.routePending);
     } catch (err) {
       meetingNotice(window.microphoneFailure(err));
-      log("音訊切換失敗：" + (err.message || err));
+      log("音訊切換失敗\n  技術細節：" + (err.message || err));
       console.error(err);
     } finally {
       state.applyingRoute = false;
@@ -609,7 +643,7 @@
 				this.startMicPipeline();
 
 				if (this.ws?.readyState !== WebSocket.OPEN) {
-					meetingNotice("麥克風已開啟，但無法傳送音訊。請停止傳送並檢查音訊網址。");
+					meetingNotice("麥克風已開啟，但無法傳送音訊。請檢查音訊網址。");
 				} else if (config.transcriptWsUrl && (!this.transcriptWs || this.transcriptWs.readyState === WebSocket.CLOSED)) {
 					meetingNotice("無法同步逐字稿，請檢查逐字稿網址後再試。");
 				} else {
@@ -619,7 +653,7 @@
 				this.onStatusChange?.();
 			} catch (err) {
 				meetingNotice(window.microphoneFailure(err));
-				this.log("麥克風啟動失敗：" + (err.message || err));
+				this.log("麥克風啟動失敗\n  技術細節：" + (err.message || err));
 				console.error(err);
 				await this.stop();
 			}
@@ -739,7 +773,7 @@
 				try {
 					this.transcriptWs = new WebSocket(config.transcriptWsUrl);
 				} catch (err) {
-					this.log(`逐字稿連線建立失敗：${err.message || err}`);
+					this.log(`逐字稿連線建立失敗\n  技術細節：${err.message || err}`);
 					return;
 				}
 
@@ -847,7 +881,7 @@
 					this.ws = new WebSocket(config.apiWsUrl);
 					this.ws.binaryType = "arraybuffer";
 				} catch (err) {
-					finish(`音訊連線建立失敗：${err.message || err}`);
+					finish(`音訊連線建立失敗\n  技術細節：${err.message || err}`);
 					return;
 				}
 
@@ -867,7 +901,7 @@
 				};
 
 				this.ws.onclose = event => {
-					if (this.running && this.ws === event.target) meetingNotice("音訊連線已中斷，請停止傳送並檢查音訊網址。");
+					if (this.running && this.ws === event.target) meetingNotice("音訊連線已中斷，請檢查音訊網址。");
 					this.debug(`${scope} WebSocket closed`);
 				};
 
@@ -954,7 +988,7 @@
 				}
 
 				if (data.type === "vad") {
-					this.log(`語音偵測：${JSON.stringify(data.event)}`);
+					this.log(`偵測到語音事件\n  技術細節：${JSON.stringify(data.event)}`);
 					return;
 				}
 
@@ -1131,7 +1165,7 @@
         if (event.type === "CONNECTION" || event.type === "CONFERENCE") {
           state.joining = false;
           state.joinFailed = true;
-          showMeetingStatus("Jitsi 會議連線失敗，請確認網路與會議設定後重新載入。");
+          showMeetingStatus("Jitsi 會議連線失敗，請檢查會議網址與網路。");
           updateUiState();
         }
       });
@@ -1216,7 +1250,7 @@
         try {
           this.api.executeCommand("toggleAudio");
         } catch (err) {
-          this.log("Jitsi 靜音失敗：" + (err.message || err));
+          this.log("Jitsi 靜音失敗\n  技術細節：" + (err.message || err));
         }
 
         state.jitsiMicMuted = true;
@@ -1240,7 +1274,7 @@
         try {
           this.api.executeCommand("toggleAudio");
         } catch (err) {
-          this.log("無法開啟 Jitsi 麥克風：" + (err.message || err));
+          this.log("無法開啟 Jitsi 麥克風\n  技術細節：" + (err.message || err));
           return;
         }
 
@@ -1590,7 +1624,7 @@
         jitsiController.setDisplayName(config.displayName);
         log("已更新 Jitsi 顯示名稱");
       } catch (err) {
-        log("無法更新 Jitsi 顯示名稱：" + (err.message || err));
+        log("無法更新 Jitsi 顯示名稱\n  技術細節：" + (err.message || err));
       }
 
       log("若已變更會議名稱或 Jitsi 網址，請離開會議再重新加入。");

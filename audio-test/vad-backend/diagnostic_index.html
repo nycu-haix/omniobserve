@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OmniObserve Audio Test</title>
+    <title>OmniObserve 音訊測試 · 語音辨識</title>
     <style>
       * {
         box-sizing: border-box;
@@ -92,6 +92,7 @@
       input,
       select {
         width: 100%;
+        border-color: #768498;
         font-size: 16px;
         font-weight: 400;
       }
@@ -162,6 +163,33 @@
         font:
           13px/1.65 ui-monospace,
           monospace;
+      }
+      pre:not(:empty) {
+        padding-block: 0;
+      }
+      pre:not(:empty)::before,
+      pre:not(:empty)::after {
+        content: "";
+        display: block;
+        position: sticky;
+        height: 16px;
+        pointer-events: none;
+      }
+      pre:not(:empty)::before {
+        top: 0;
+        background: linear-gradient(#0f172a, transparent);
+      }
+      pre:not(:empty)::after {
+        bottom: 0;
+        background: linear-gradient(transparent, #0f172a);
+      }
+      .actions[hidden] {
+        display: none;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 44px;
       }
       pre:empty {
         padding: 26px 14px;
@@ -259,7 +287,7 @@
   <body>
     <main>
       <header>
-        <h1>OmniObserve Audio Test</h1>
+        <h1>OmniObserve 音訊測試 · 語音辨識</h1>
         <p>允許麥克風權限後，說 2 到 5 秒中文並停頓約 1.2 秒，即可檢查語音辨識結果。</p>
       </header>
       <div class="layout">
@@ -268,7 +296,7 @@
             <h2>音訊連線</h2>
             <div class="fields">
               <label class="wide">
-                WebSocket URL
+                音訊網址（WebSocket）
                 <input id="wsUrlInput" autocomplete="off" />
               </label>
               <label>
@@ -292,7 +320,10 @@
               </label>
             </div>
             <div id="statusPill" class="notice" role="status">等待啟動</div>
-            <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
+            <div id="recovery" class="actions" hidden>
+              <button id="checkBtn" hidden>檢查音訊網址</button>
+              <button id="retryBtn" class="primary">再試一次</button>
+            </div>
             <div class="actions">
               <button id="startBtn" class="primary">開始麥克風測試</button>
               <button id="stopBtn" disabled>停止</button>
@@ -338,7 +369,11 @@
               <h2>事件紀錄</h2>
               <button id="clearBtn">清除紀錄</button>
             </div>
-            <pre tabindex="0" id="logBox" role="region" aria-label="技術紀錄"></pre>
+            <pre tabindex="0" id="logBox" role="region" aria-label="事件紀錄"></pre>
+            <details>
+              <summary>技術細節</summary>
+              <pre tabindex="0" id="eventData" aria-label="技術紀錄"></pre>
+            </details>
           </section>
         </div>
       </div>
@@ -421,8 +456,10 @@
 
       function log(message, data) {
         const stamp = new Date().toLocaleTimeString();
-        const suffix = data ? " " + JSON.stringify(data) : "";
-        logBox.textContent += `[${stamp}] ${message}${suffix}\n`;
+        if (data !== undefined) {
+          document.getElementById("eventData").textContent += `[${stamp}] ${message}\n${JSON.stringify(data, null, 2)}\n`;
+        }
+        logBox.textContent += `[${stamp}] ${message}\n`;
         logBox.scrollTop = logBox.scrollHeight;
         lastEvent.textContent = message;
       }
@@ -434,10 +471,12 @@
           "Requesting mic": "請允許瀏覽器使用麥克風。",
           Running: "麥克風已開啟，正在傳送音訊。",
           "Waiting ASR": "已停止錄音，等待辨識結果…",
-          Disconnected: "音訊連線中斷，請先停止測試，確認連線後再試。",
+          Disconnected: "音訊連線中斷，請確認連線後再試。",
           語音辨識失敗: "語音辨識失敗，請檢查音訊服務後重新測試。",
         };
-        document.getElementById("reloadBtn").hidden = state !== "error";
+        document.getElementById("recovery").hidden = state !== "error";
+        startBtn.hidden = state === "error";
+        document.getElementById("checkBtn").hidden = !text.includes("網址");
         statusPill.textContent = labels[text] || text;
         statusPill.className = `notice ${state || ""}`.trim();
       }
@@ -808,10 +847,20 @@
       if (!redirectBindAddressOrigin()) {
         wsUrlInput.value = defaultWsUrl();
       }
+      document.getElementById("checkBtn").onclick = () => wsUrlInput.focus();
+      document.getElementById("retryBtn").onclick = async () => {
+        document.getElementById("recovery").hidden = true;
+        if (running) await stop();
+        // A failed test can still be waiting for a final result.
+        clearStopWaitTimeout();
+        ws?.close();
+        await start();
+      };
       startBtn.addEventListener("click", start);
       stopBtn.addEventListener("click", stop);
       clearBtn.addEventListener("click", () => {
         logBox.textContent = "";
+        document.getElementById("eventData").textContent = "";
         lastEvent.textContent = "已清除紀錄";
       });
       updateWsState();

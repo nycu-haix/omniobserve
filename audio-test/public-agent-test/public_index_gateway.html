@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Public Audio Agent</title>
+    <title>OmniObserve 音訊測試 · 公開音訊</title>
     <style>
       * {
         box-sizing: border-box;
@@ -92,6 +92,7 @@
       input,
       select {
         width: 100%;
+        border-color: #768498;
         font-size: 16px;
         font-weight: 400;
       }
@@ -163,6 +164,33 @@
           13px/1.65 ui-monospace,
           monospace;
       }
+      pre:not(:empty) {
+        padding-block: 0;
+      }
+      pre:not(:empty)::before,
+      pre:not(:empty)::after {
+        content: "";
+        display: block;
+        position: sticky;
+        height: 16px;
+        pointer-events: none;
+      }
+      pre:not(:empty)::before {
+        top: 0;
+        background: linear-gradient(#0f172a, transparent);
+      }
+      pre:not(:empty)::after {
+        bottom: 0;
+        background: linear-gradient(transparent, #0f172a);
+      }
+      .actions[hidden] {
+        display: none;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 44px;
+      }
       pre:empty {
         padding: 26px 14px;
         background: #f8fafc;
@@ -207,18 +235,26 @@
   <body>
     <main>
       <header>
-        <h1>Public Audio Agent</h1>
+        <h1>OmniObserve 音訊測試 · 公開音訊</h1>
         <p>接收 Jitsi 會議中的遠端音訊。請先確認會議網址，並允許瀏覽器播放音訊。</p>
       </header>
       <div class="layout">
         <section class="stack">
           <h2>公開音訊設定</h2>
-          <div>
-            <small>Jitsi 會議網址</small>
-            <p id="meetingAddress"></p>
-          </div>
+          <label>Jitsi 會議網址
+            <input id="jitsiUrl" type="url" />
+          </label>
+          <details>
+            <summary>音訊服務設定</summary>
+            <label>音訊網址（WebSocket）
+              <input id="apiWsUrl" type="url" />
+            </label>
+          </details>
           <div class="notice" role="status" id="connection">正在載入 Jitsi…</div>
-          <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
+          <div id="recovery" class="actions" hidden>
+            <button id="checkBtn" hidden>檢查音訊網址</button>
+            <button id="retryBtn" class="primary">再試一次</button>
+          </div>
           <div class="actions">
             <button id="startBtn" class="primary" disabled>開始測試</button>
             <button id="stopBtn" disabled>停止測試</button>
@@ -231,14 +267,58 @@
       </div>
     </main>
     <script>
-      function showAgentStatus(message, state = "") {
+      const addressFields = ["jitsiUrl", "apiWsUrl"].map(id => document.getElementById(id));
+      const primary = document.getElementById("startBtn");
+      const retry = document.getElementById("retryBtn");
+      const check = document.getElementById("checkBtn");
+      const originalLabel = primary.textContent;
+      const hasEdits = () => addressFields.some(field => field.value.trim() !== field.defaultValue);
+
+      function reloadSettings() {
+        const url = new URL(location.href);
+        for (const field of addressFields) {
+          if (field.value.trim() !== field.defaultValue) url.searchParams.set(field.id, field.value.trim());
+        }
+        location.assign(url.href);
+      }
+      for (const field of addressFields) {
+        field.oninput = () => {
+          primary.textContent = hasEdits() ? "套用網址並重新載入" : originalLabel;
+          if (retry.dataset.action) retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        };
+      }
+      primary.addEventListener("click", event => {
+        if (!hasEdits()) return;
+        event.stopImmediatePropagation();
+        reloadSettings();
+      }, true);
+      function showAgentStatus(message, state = "", reload = false) {
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
         status.textContent = message;
-        document.getElementById("reloadBtn").hidden = state !== "error";
+        document.getElementById("recovery").hidden = state !== "error";
+        primary.hidden = state === "error";
+        if (state !== "error") return;
+        const meeting = /會議網址|會議設定|Jitsi 程式|Jitsi 設定/.test(message);
+        check.hidden = !meeting && !/音訊網址|音訊服務網址|音訊設定/.test(message);
+        check.textContent = meeting ? "檢查會議網址" : "檢查音訊網址";
+        check.onclick = () => {
+          const field = document.getElementById(meeting ? "jitsiUrl" : "apiWsUrl");
+          const panel = field.closest("details");
+          if (panel) panel.open = true;
+          field.focus();
+        };
+        retry.dataset.action = reload ? (meeting ? "重新載入 Jitsi 程式" : "重新載入音訊程式") : "再試一次";
+        retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        retry.onclick = async () => {
+          if (reload || hasEdits()) return reloadSettings();
+          document.getElementById("recovery").hidden = true;
+          await stopAgent();
+          await startAgent();
+        };
       }
       function agentLoadError(message = "測試程式載入失敗，請檢查網路連線。") {
-        showAgentStatus(message, "error");
+        showAgentStatus(message, "error", true);
         document.getElementById("startBtn").disabled = true;
       }
     </script>
@@ -248,19 +328,19 @@
 
         function pageLog(message) {
           console.log(message);
-          pageLogBox.textContent += "\n" + message;
+          pageLogBox.textContent += message + "\n";
           pageLogBox.scrollTop = pageLogBox.scrollHeight;
         }
         window.pageLog = pageLog;
 
         window.addEventListener("error", (event) => {
           agentLoadError("測試程式執行失敗，請檢查事件紀錄。");
-          pageLog("❌ JS error: " + event.message);
+          pageLog("程式執行失敗\n  技術細節：" + event.message);
         });
 
         window.addEventListener("unhandledrejection", (event) => {
           agentLoadError("連線或音訊操作失敗，請檢查事件紀錄。");
-          pageLog("❌ Promise error: " + (event.reason?.message || event.reason));
+          pageLog("連線或音訊操作失敗\n  技術細節：" + (event.reason?.message || event.reason));
         });
 
         const pageParams = new URLSearchParams(window.location.search);
@@ -270,12 +350,15 @@
         const finalApiWsUrl = pageParams.get("apiWsUrl") || "ws://" + window.location.hostname + ":8001/ws/audio";
 
         window.AGENT_JITSI_URL = finalJitsiUrl;
-        document.getElementById("meetingAddress").textContent = finalJitsiUrl;
+        document.getElementById("jitsiUrl").defaultValue = finalJitsiUrl;
+        document.getElementById("apiWsUrl").defaultValue = finalApiWsUrl;
         let jitsiDomain;
         try {
-          jitsiDomain = new URL(finalJitsiUrl).hostname;
+          const meeting = new URL(finalJitsiUrl);
+          if (!meeting.hostname || !meeting.pathname.replace(/^\/+/, "")) throw new Error("Missing meeting");
+          jitsiDomain = meeting.hostname;
         } catch {
-          agentLoadError("會議網址格式錯誤，請修正 jitsiUrl 參數。");
+          agentLoadError("會議網址格式錯誤，請輸入含會議名稱的完整會議網址。");
           return;
         }
         window.AGENT_API_WS_URL = finalApiWsUrl;
@@ -310,7 +393,7 @@
 
           configScript.onerror = () => {
             agentLoadError("Jitsi 設定檔載入失敗，請檢查會議網址與網路。");
-            pageLog("無法載入 Jitsi 設定檔：" + configScript.src);
+            pageLog("無法載入 Jitsi 設定檔\n  技術細節：" + configScript.src);
           };
 
           document.head.appendChild(configScript);
@@ -318,7 +401,7 @@
 
         jitsiScript.onerror = () => {
           agentLoadError("Jitsi 程式載入失敗，請檢查會議網址與網路。");
-          pageLog("無法載入 Jitsi 程式：" + jitsiScript.src);
+          pageLog("無法載入 Jitsi 程式\n  技術細節：" + jitsiScript.src);
         };
 
         document.head.appendChild(jitsiScript);

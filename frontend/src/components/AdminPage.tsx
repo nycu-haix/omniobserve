@@ -12,22 +12,14 @@ import { getDefaultRoomName } from "../lib/defaultRoomName";
 import { getValidIdeaBlockJumpTargetIds, isValidIdeaBlockJumpTarget } from "../lib/ideaBlockJumpTargets";
 import { formatParticipantDisplayName } from "../lib/participantDefaults";
 import { isAdminParticipantId, isAdminRankingRole, isAudioTranscriptionRole, isParticipantAnalysisRole, normalizeParticipantRole, type ParticipantRole } from "../lib/participantRoles";
-import {
-	DEFAULT_SESSION_PHASE,
-	DEFAULT_SESSION_PHASE_OPTIONS,
-	getSessionPhaseLabel,
-	normalizeSessionPhase,
-	normalizeSessionPhaseOptions,
-	type SessionPhase,
-	type SessionPhaseOption
-} from "../lib/sessionPhase";
+import { DEFAULT_SESSION_PHASE_OPTIONS, getSessionPhaseLabel, normalizeSessionPhase, normalizeSessionPhaseOptions, type SessionPhase, type SessionPhaseOption } from "../lib/sessionPhase";
 import { isSimilarityCueDisplayPhase } from "../lib/similarityCueLifecycle";
 import { cn } from "../lib/utils";
 import { apiUrl, fetchTaskConfig, type Phase1BuilderOption, type TaskConfigItem } from "../services/api";
 import { normalizePresenceParticipantsPayload, type ParticipantPresence } from "../services/presence";
 import type { PublicChatMessage } from "../types";
 import { RankingViewport } from "./admin/RankingViewport";
-import { commandResult, type AdminCommand } from "./admin/commands";
+import { commandResult, countdownSeconds, type AdminCommand } from "./admin/commands";
 import { PublicChatComposer, PublicChatMessages } from "./private-board/PublicChatPanel";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
@@ -748,158 +740,94 @@ function getRankConflict(itemId: string | undefined, publicRank: number, private
 	} as const;
 }
 
-function useAdminRealtimeSocket(source: "admin" | "board", sessionId: string, adminClientId: string, onEvent: (source: "admin" | "board", message: RealtimeMessage) => void) {
-	const [isConnected, setIsConnected] = useState(false);
-	const [lastMessage, setLastMessage] = useState<RealtimeMessage | null>(null);
-	const retryCountRef = useRef(0);
-	const retryTimerRef = useRef<number | null>(null);
+type SocketSource = "admin" | "board" | "presence";
+type SocketStatus = "connecting" | "live" | "retrying" | "stopped";
+
+function useAdminRealtimeSocket(source: SocketSource, sessionId: string, adminClientId: string, onEvent: (source: SocketSource, message: RealtimeMessage) => void) {
+	const [status, setStatus] = useState<SocketStatus>("connecting");
+	const [rejected, setRejected] = useState(false);
+	const [attempt, setAttempt] = useState(0);
+	const [connectedAt, setConnectedAt] = useState(0);
+	const [disconnectedAt, setDisconnectedAt] = useState(0);
 	const onEventRef = useRef(onEvent);
 	const socketRef = useRef<WebSocket | null>(null);
-
 	useEffect(() => {
 		onEventRef.current = onEvent;
 	}, [onEvent]);
 
 	useEffect(() => {
 		let disposed = false;
-		let socket: WebSocket | null = null;
-
+		let retries = 0;
+		let retryTimer: number | undefined;
 		const connect = () => {
-			if (!sessionId || disposed) {
-				return;
-			}
-
-			const queryParam = source === "admin" ? `admin_id=${encodeURIComponent(adminClientId)}` : `participant_id=${encodeURIComponent(adminClientId)}`;
-			const wsUrl = `${getWsBaseUrl()}/ws/sessions/${encodeURIComponent(sessionId)}/${source}?${queryParam}`;
-			socket = new WebSocket(wsUrl);
+			const key = source === "admin" ? "admin_id" : "participant_id";
+			const socket = new WebSocket(`${getWsBaseUrl()}/ws/sessions/${encodeURIComponent(sessionId)}/${source}?${key}=${encodeURIComponent(adminClientId)}`);
 			socketRef.current = socket;
-
 			socket.onopen = () => {
-				retryCountRef.current = 0;
-				setIsConnected(true);
-				socket?.send(
-					JSON.stringify({
-						type: "join",
-						participant_id: adminClientId
-					})
-				);
+				if (disposed) return;
+				setConnectedAt(Date.now());
+				socket.send(JSON.stringify({ type: "join", participant_id: adminClientId }));
 			};
-
 			socket.onmessage = event => {
-				let parsedMessage: RealtimeMessage;
+				if (disposed) return;
+				let message: RealtimeMessage;
 				try {
-					parsedMessage = JSON.parse(event.data) as RealtimeMessage;
+					message = JSON.parse(event.data);
 				} catch {
-					parsedMessage = { type: "raw_message", payload: event.data };
-				}
-				setLastMessage(parsedMessage);
-				onEventRef.current(source, parsedMessage);
-			};
-
-			socket.onclose = event => {
-				setIsConnected(false);
-				if (event.code === 1008) {
 					return;
 				}
-				if (!disposed && retryCountRef.current < 5) {
-					retryCountRef.current += 1;
-					retryTimerRef.current = window.setTimeout(connect, 3000);
+				if (isJoinRejectedMessage(message)) {
+					setRejected(true);
+					return;
 				}
+				// An open socket alone says nothing about the contents of this session.
+				const synced =
+					source === "admin" ? message.type === "joined" && !!normalizeSessionPhase(message.current_phase) : source === "board" ? isBoardStateMessage(message) : isPresenceStateMessage(message);
+				if (synced) {
+					retries = 0;
+					setDisconnectedAt(0);
+					setStatus("live");
+				}
+				onEventRef.current(source, message);
 			};
-
-			socket.onerror = () => {
-				socket?.close();
+			socket.onclose = event => {
+				if (disposed) return;
+				const closedAt = Date.now();
+				setDisconnectedAt(previous => previous || closedAt);
+				if (event.code === 1008 || retries >= 5) {
+					setStatus("stopped");
+					return;
+				}
+				retries++;
+				setStatus("retrying");
+				retryTimer = window.setTimeout(connect, 3000);
 			};
+			socket.onerror = () => socket.close();
 		};
-
 		connect();
-
 		return () => {
 			disposed = true;
-			if (retryTimerRef.current !== null) {
-				window.clearTimeout(retryTimerRef.current);
-			}
-			socket?.close();
+			window.clearTimeout(retryTimer);
+			socketRef.current?.close();
 		};
-	}, [adminClientId, sessionId, source]);
-
+	}, [adminClientId, sessionId, source, attempt]);
 	const sendMessage = useCallback((msg: object) => {
-		if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-			socketRef.current.send(JSON.stringify(msg));
-			return true;
-		}
-		return false;
+		if (socketRef.current?.readyState !== WebSocket.OPEN) return false;
+		socketRef.current.send(JSON.stringify(msg));
+		return true;
 	}, []);
-
-	return { isConnected, lastMessage, sendMessage };
+	const retry = () => {
+		if (status !== "live") {
+			setStatus("connecting");
+			setAttempt(n => n + 1);
+		}
+	};
+	return { status, connectedAt, disconnectedAt, rejected, sendMessage, retry };
 }
 
-function useAdminPresenceSocket(sessionId: string, adminClientId: string, onEvent: (source: "presence", message: RealtimeMessage) => void) {
-	const [isConnected, setIsConnected] = useState(false);
-	const retryCountRef = useRef(0);
-	const retryTimerRef = useRef<number | null>(null);
-	const onEventRef = useRef(onEvent);
-
-	useEffect(() => {
-		onEventRef.current = onEvent;
-	}, [onEvent]);
-
-	useEffect(() => {
-		let disposed = false;
-		let socket: WebSocket | null = null;
-
-		const connect = () => {
-			if (!sessionId || disposed) {
-				return;
-			}
-
-			const wsUrl = `${getWsBaseUrl()}/ws/sessions/${encodeURIComponent(sessionId)}/presence?participant_id=${encodeURIComponent(adminClientId)}`;
-			socket = new WebSocket(wsUrl);
-
-			socket.onopen = () => {
-				retryCountRef.current = 0;
-				setIsConnected(true);
-				socket?.send(JSON.stringify({ type: "join", participant_id: adminClientId }));
-			};
-
-			socket.onmessage = event => {
-				let parsedMessage: RealtimeMessage;
-				try {
-					parsedMessage = JSON.parse(event.data) as RealtimeMessage;
-				} catch {
-					parsedMessage = { type: "raw_message", payload: event.data };
-				}
-				onEventRef.current("presence", parsedMessage);
-			};
-
-			socket.onclose = event => {
-				setIsConnected(false);
-				if (event.code === 1008) {
-					return;
-				}
-				if (!disposed && retryCountRef.current < 5) {
-					retryCountRef.current += 1;
-					retryTimerRef.current = window.setTimeout(connect, 3000);
-				}
-			};
-
-			socket.onerror = () => {
-				socket?.close();
-			};
-		};
-
-		connect();
-
-		return () => {
-			disposed = true;
-			if (retryTimerRef.current !== null) {
-				window.clearTimeout(retryTimerRef.current);
-			}
-			socket?.close();
-		};
-	}, [adminClientId, sessionId]);
-
-	return { isConnected };
+function SyncNote({ updatedAt, live }: { updatedAt: number | null; live: boolean }) {
+	if (live && updatedAt !== null) return null;
+	return <span className="text-[13px] font-medium text-amber-900">{updatedAt === null ? "未知" : `最後更新 ${new Date(updatedAt).toLocaleTimeString("zh-TW", { hour12: false })}`}</span>;
 }
 
 function ConnectionBadge({ connected }: { connected: boolean }) {
@@ -916,7 +844,7 @@ function ErrorNotice({ children, detail }: { children: React.ReactNode; detail?:
 		<div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm leading-5 text-red-900">
 			{children}
 			{detail && (
-				<details className="mt-1 text-xs text-red-800">
+				<details className="mt-1 text-[13px] text-red-800">
 					<summary className="cursor-pointer py-1 font-medium">技術資訊</summary>
 					<p className="whitespace-pre-wrap break-all">{detail}</p>
 				</details>
@@ -935,26 +863,19 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 	);
 }
 
-function AdminPhaseTimer({ endTimeMs }: { endTimeMs: number }) {
-	const [timeLeft, setTimeLeft] = useState(() => Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000)));
-
-	useEffect(() => {
-		const updateTimer = () => {
-			setTimeLeft(Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000)));
-		};
-		updateTimer();
-		const timer = window.setInterval(updateTimer, 1000);
-		return () => window.clearInterval(timer);
-	}, [endTimeMs]);
-
-	const minutes = Math.floor(timeLeft / 60);
-	const seconds = timeLeft % 60;
+function Countdown({ seconds }: { seconds: number | null }) {
 	return (
 		<span className="font-mono text-base font-semibold tabular-nums">
-			{minutes}:{seconds.toString().padStart(2, "0")}
+			<span role="status" className="font-sans text-amber-900">
+				{seconds === 0 ? "時間到" : ""}
+			</span>
+			{seconds === null ? "--:--" : seconds === 0 ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
 		</span>
 	);
 }
+
+type HistorySource = "transcripts" | "idea-blocks" | "similarities" | "chat-messages";
+type HistoryStatus = { updatedAt: number | null; failed: boolean };
 
 export function AdminPage() {
 	const roomName = useMemo(() => getRoomName(), []);
@@ -965,9 +886,17 @@ export function AdminPage() {
 	const statusTimer = useRef<number | undefined>(undefined);
 	const nowTimer = useRef<number | undefined>(undefined);
 	const [rankingsCopyFailed, setRankingsCopyFailed] = useState(false);
-	const [chatLoading, setChatLoading] = useState(true);
-	const [chatLoadFailed, setChatLoadFailed] = useState(false);
-	const [taskConfigFailed, setTaskConfigFailed] = useState(false);
+	const [historyStatus, setHistoryStatus] = useState<Partial<Record<HistorySource, HistoryStatus>>>({});
+	const [phaseUpdatedAt, setPhaseUpdatedAt] = useState<number | null>(null);
+	const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<number | null>(null);
+	const [boardRankingAt, setBoardRankingAt] = useState<number | null>(null);
+	const [rankingUpdatedAt, setRankingUpdatedAt] = useState<number | null>(null);
+	const [showAllNow, setShowAllNow] = useState(false);
+	const nowPanel = useRef<HTMLElement>(null);
+	const [configRetry, setConfigRetry] = useState(0);
+
+	const [taskConfigStatus, setTaskConfigStatus] = useState<"loading" | "failed" | "ready">("loading");
+	const taskConfigFailed = taskConfigStatus === "failed";
 	useEffect(
 		() => () => {
 			window.clearTimeout(statusTimer.current);
@@ -987,8 +916,6 @@ export function AdminPage() {
 	const [publicChatError, setPublicChatError] = useState<string | null>(null);
 	const [isSendingPublicChat, setIsSendingPublicChat] = useState(false);
 	const [isApiLoading, setIsApiLoading] = useState(false);
-	const [apiError, setApiError] = useState<string | null>(null);
-	const [lastApiLoadedAt, setLastApiLoadedAt] = useState<string | null>(null);
 	const [isExportingTaskPackage, setIsExportingTaskPackage] = useState(false);
 	const [taskPackageError, setTaskPackageError] = useState<string | null>(null);
 	const [lastTaskPackageDownloadedAt, setLastTaskPackageDownloadedAt] = useState<string | null>(null);
@@ -1014,10 +941,10 @@ export function AdminPage() {
 	const [publicNowError, setPublicNowError] = useState<string | null>(null);
 	const [clockNowMs, setClockNowMs] = useState(() => Date.now());
 	const confirmation = useRef<HTMLDialogElement>(null);
-	const [pendingSwitch, setPendingSwitch] = useState<{ phase: SessionPhase } | { condition: CueCondition } | null>(null);
-	const [currentPhase, setCurrentPhase] = useState<SessionPhase>(DEFAULT_SESSION_PHASE);
+	const [pendingSwitch, setPendingSwitch] = useState<{ phase: SessionPhase } | { condition: CueCondition } | { countdown: string } | null>(null);
+	const [currentPhase, setCurrentPhase] = useState<SessionPhase | null>(null);
 	const [taskPhases, setTaskPhases] = useState<SessionPhaseOption[]>(DEFAULT_SESSION_PHASE_OPTIONS);
-	const [cueCondition, setCueCondition] = useState<CueCondition>("experimental");
+	const [cueCondition, setCueCondition] = useState<CueCondition | null>(null);
 	const [timerEndTime, setTimerEndTime] = useState(0);
 	const [countdownDurationMinutes, setCountdownDurationMinutes] = useState("15");
 	const [leftSidebarWidth, setLeftSidebarWidth] = useState(() => {
@@ -1105,64 +1032,50 @@ export function AdminPage() {
 		"--admin-right-sidebar-width": `${rightSidebarWidth}px`
 	} as CSSProperties;
 
+	const requests = useRef(new Map<HistorySource, AbortController>());
+	const loadHistory = useCallback(
+		async (source: HistorySource) => {
+			const controller = new AbortController();
+			requests.current.get(source)?.abort();
+			requests.current.set(source, controller);
+			try {
+				const response = await fetch(buildSessionApiUrl(roomName, "/" + source), { signal: controller.signal });
+				if (!response.ok) throw new Error(String(response.status));
+				const data = await response.json();
+				if (controller.signal.aborted) return;
+				switch (source) {
+					case "transcripts":
+						setTranscripts(current => upsertById(current, data));
+						break;
+					case "idea-blocks":
+						setIdeaBlocks(current => upsertById(current, data));
+						break;
+					case "similarities":
+						setSimilarities(data);
+						break;
+					case "chat-messages": {
+						const messages = (data as ChatMessageResponse[]).map(item => chatMessageResponseToMessage(item, adminClientId));
+						setPublicChatMessages(prev => mergePublicChatMessages(messages, prev));
+						break;
+					}
+				}
+				const updatedAt = Date.now();
+				setHistoryStatus(prev => ({ ...prev, [source]: { updatedAt, failed: false } }));
+			} catch (error) {
+				if (controller.signal.aborted) return;
+				console.warn("[admin] unable to load", source, error);
+				setHistoryStatus(prev => ({ ...prev, [source]: { updatedAt: prev[source]?.updatedAt ?? null, failed: true } }));
+			} finally {
+				if (!controller.signal.aborted) requests.current.delete(source);
+			}
+		},
+		[roomName, adminClientId]
+	);
 	const loadAdminApiData = useCallback(async () => {
 		setIsApiLoading(true);
-
-		try {
-			const [transcriptsResponse, ideaBlocksResponse, similaritiesResponse] = await Promise.all([
-				fetch(buildSessionApiUrl(roomName, "/transcripts")),
-				fetch(buildSessionApiUrl(roomName, "/idea-blocks")),
-				fetch(buildSessionApiUrl(roomName, "/similarities"))
-			]);
-
-			if (!transcriptsResponse.ok) {
-				throw new Error(`Failed to load transcripts (${transcriptsResponse.status})`);
-			}
-			if (!ideaBlocksResponse.ok) {
-				throw new Error(`Failed to load idea blocks (${ideaBlocksResponse.status})`);
-			}
-			if (!similaritiesResponse.ok) {
-				throw new Error(`Failed to load similarities (${similaritiesResponse.status})`);
-			}
-
-			const [nextTranscripts, nextIdeaBlocks, nextSimilarities] = (await Promise.all([transcriptsResponse.json(), ideaBlocksResponse.json(), similaritiesResponse.json()])) as [
-				TranscriptRecord[],
-				IdeaBlockRecord[],
-				SimilarityRecord[]
-			];
-			setTranscripts(current => upsertById(current, nextTranscripts));
-			setIdeaBlocks(current => upsertById(current, nextIdeaBlocks));
-			setSimilarities(nextSimilarities);
-			setApiError(null);
-			setLastApiLoadedAt(
-				new Intl.DateTimeFormat("zh-TW", {
-					hour: "2-digit",
-					minute: "2-digit",
-					second: "2-digit",
-					hour12: false
-				}).format(new Date())
-			);
-		} catch (error) {
-			setApiError(error instanceof Error ? error.message : String(error));
-		} finally {
-			setIsApiLoading(false);
-		}
-	}, [roomName]);
-
-	const loadChatHistory = useCallback(async () => {
-		try {
-			const response = await fetch(buildSessionApiUrl(roomName, "/chat-messages"));
-			if (!response.ok) throw new Error(String(response.status));
-			const chatMessagesFromDb = ((await response.json()) as ChatMessageResponse[]).map(item => chatMessageResponseToMessage(item, adminClientId));
-			setPublicChatMessages(prev => mergePublicChatMessages(chatMessagesFromDb, prev));
-			setChatLoadFailed(false);
-		} catch (error) {
-			console.warn("[admin] failed to load chat history", error);
-			setChatLoadFailed(true);
-		} finally {
-			setChatLoading(false);
-		}
-	}, [adminClientId, roomName]);
+		await Promise.all([loadHistory("transcripts"), loadHistory("idea-blocks"), loadHistory("similarities")]);
+		setIsApiLoading(false);
+	}, [loadHistory]);
 
 	useEffect(() => {
 		publicChatMessagesRef.current = publicChatMessages;
@@ -1173,7 +1086,7 @@ export function AdminPage() {
 		return () => window.clearInterval(timer);
 	}, []);
 
-	const recordEvent = (message: RealtimeMessage) => {
+	const recordEvent = (source: SocketSource, message: RealtimeMessage) => {
 		const pending = pendingCommand.current;
 		if (pending) {
 			const result = commandResult(pending.command, message);
@@ -1194,18 +1107,22 @@ export function AdminPage() {
 			hour12: false
 		}).format(new Date(receivedAtMs));
 
-		const nextPhase = normalizeSessionPhase(message.phase) ?? normalizeSessionPhase(message.current_phase);
-		if (nextPhase) {
-			setCurrentPhase(nextPhase);
-		}
-		if (typeof message.end_time_ms === "number") {
-			setTimerEndTime(message.end_time_ms);
-		} else if (typeof message.timer_end_time_ms === "number") {
-			setTimerEndTime(message.timer_end_time_ms);
-		}
-		const nextCueCondition = normalizeCueCondition(message.cue_condition) ?? normalizeCueCondition(message.condition);
-		if (nextCueCondition) {
-			setCueCondition(nextCueCondition);
+		if (source === "admin") {
+			const nextPhase = normalizeSessionPhase(message.phase) ?? normalizeSessionPhase(message.current_phase);
+			if (nextPhase) {
+				setCurrentPhase(nextPhase);
+			}
+			if (nextPhase || message.type === "countdown_changed" || message.type === "cue_condition_changed") setPhaseUpdatedAt(receivedAtMs);
+			if (typeof message.end_time_ms === "number" || typeof message.timer_end_time_ms === "number") setClockNowMs(receivedAtMs);
+			if (typeof message.end_time_ms === "number") {
+				setTimerEndTime(message.end_time_ms);
+			} else if (typeof message.timer_end_time_ms === "number") {
+				setTimerEndTime(message.timer_end_time_ms);
+			}
+			const nextCueCondition = normalizeCueCondition(message.cue_condition) ?? normalizeCueCondition(message.condition);
+			if (nextCueCondition) {
+				setCueCondition(nextCueCondition);
+			}
 		}
 		if (isPublicContextComponentStateMessage(message)) {
 			const stateUpdatedAtMs = normalizeOptionalNumberValue(message.stateUpdatedAtMs ?? message.state_updated_at_ms ?? message.timestamp_ms);
@@ -1246,6 +1163,7 @@ export function AdminPage() {
 		}
 
 		if (isBoardStateMessage(message)) {
+			setBoardRankingAt(receivedAtMs);
 			setBoardState(message);
 			if (isTaskConfigItemList(message.ranking_items)) {
 				setTaskItems(message.ranking_items);
@@ -1254,6 +1172,7 @@ export function AdminPage() {
 
 		const nestedAdminRankingState = readNestedAdminRankingState(message);
 		if (nestedAdminRankingState) {
+			setRankingUpdatedAt(receivedAtMs);
 			setAdminRankingState(nestedAdminRankingState);
 			if (isTaskConfigItemList(nestedAdminRankingState.ranking_items)) {
 				setTaskItems(nestedAdminRankingState.ranking_items);
@@ -1261,6 +1180,7 @@ export function AdminPage() {
 		}
 
 		if (isAdminRankingStateMessage(message)) {
+			setRankingUpdatedAt(receivedAtMs);
 			setAdminRankingState(message);
 			if (isTaskConfigItemList(message.ranking_items)) {
 				setTaskItems(message.ranking_items);
@@ -1275,6 +1195,7 @@ export function AdminPage() {
 				items: Array.isArray(message.items) ? (message.items as string[]) : []
 			};
 
+			setBoardRankingAt(receivedAtMs);
 			setBoardState(current => ({
 				type: "board_state",
 				revision: typeof message.revision === "number" ? message.revision : current?.revision || 0,
@@ -1321,7 +1242,8 @@ export function AdminPage() {
 			}));
 		}
 
-		if (isPresenceStateMessage(message)) {
+		if (source === "presence" && isPresenceStateMessage(message)) {
+			setPresenceUpdatedAt(receivedAtMs);
 			setParticipants(normalizePresenceParticipants(message));
 		}
 
@@ -1416,19 +1338,23 @@ export function AdminPage() {
 	};
 
 	useEffect(() => {
-		const initialTimer = window.setTimeout(() => {
-			void loadAdminApiData();
-			void loadChatHistory();
-		}, 0);
-		const timer = window.setInterval(() => {
-			void loadAdminApiData();
-		}, API_REFRESH_INTERVAL_MS);
-
-		return () => {
-			window.clearTimeout(initialTimer);
-			window.clearInterval(timer);
+		let disposed = false;
+		const activeRequests = requests.current;
+		let timer: number;
+		const poll = async () => {
+			await loadAdminApiData();
+			if (!disposed) timer = window.setTimeout(poll, API_REFRESH_INTERVAL_MS);
 		};
-	}, [loadAdminApiData, loadChatHistory]);
+		timer = window.setTimeout(() => {
+			void poll();
+			void loadHistory("chat-messages");
+		}, 0);
+		return () => {
+			disposed = true;
+			window.clearTimeout(timer);
+			activeRequests.forEach(controller => controller.abort());
+		};
+	}, [loadAdminApiData, loadHistory]);
 
 	useEffect(() => {
 		const abortController = new AbortController();
@@ -1440,20 +1366,20 @@ export function AdminPage() {
 				setPhase1Components(taskConfig.phase1_builder?.components ?? []);
 				const nextTaskPhases = normalizeSessionPhaseOptions(taskConfig.phases);
 				setTaskPhases(nextTaskPhases);
-				setCurrentPhase(current => (nextTaskPhases.some(phase => phase.id === current) ? current : (nextTaskPhases[0]?.id ?? DEFAULT_SESSION_PHASE)));
+				setTaskConfigStatus("ready");
 			} catch (error) {
 				if (error instanceof DOMException && error.name === "AbortError") {
 					return;
 				}
 				console.error("Failed to load task config", error);
-				setTaskConfigFailed(true);
+				setTaskConfigStatus("failed");
 			}
 		};
 
 		void loadTaskConfig();
 
 		return () => abortController.abort();
-	}, [roomName]);
+	}, [roomName, configRetry]);
 
 	useEffect(() => {
 		const handleResize = () => {
@@ -1478,11 +1404,35 @@ export function AdminPage() {
 		if (window.innerWidth >= 1280) window.localStorage.setItem(ADMIN_RIGHT_SIDEBAR_WIDTH_STORAGE_KEY, String(rightSidebarWidth));
 	}, [rightSidebarWidth]);
 
-	const { isConnected: adminConnected, lastMessage: adminLastMessage, sendMessage: sendAdminMessage } = useAdminRealtimeSocket("admin", roomName, adminClientId, (_, msg) => recordEvent(msg));
-	const { isConnected: boardConnected, lastMessage: boardLastMessage } = useAdminRealtimeSocket("board", roomName, adminClientId, (_, msg) => recordEvent(msg));
-	const { isConnected: presenceConnected } = useAdminPresenceSocket(roomName, adminClientId, (_, msg) => recordEvent(msg));
+	const admin = useAdminRealtimeSocket("admin", roomName, adminClientId, recordEvent);
+	const board = useAdminRealtimeSocket("board", roomName, adminClientId, recordEvent);
+	const presence = useAdminRealtimeSocket("presence", roomName, adminClientId, recordEvent);
+	const adminConnected = admin.status === "live";
+	const boardConnected = board.status === "live";
+	const nowLive = adminConnected && publicNowDiagnostics.receivedAtMs !== null && publicNowDiagnostics.receivedAtMs >= admin.connectedAt;
+	const rankingLive = adminConnected && rankingUpdatedAt !== null && rankingUpdatedAt >= admin.connectedAt;
 
-	const joinRejectedMessage = (isJoinRejectedMessage(adminLastMessage) ? adminLastMessage.message : null) || (isJoinRejectedMessage(boardLastMessage) ? boardLastMessage.message : null);
+	const presenceConnected = presence.status === "live";
+	const sendAdminMessage = admin.sendMessage;
+	const joinRejected = admin.rejected || board.rejected;
+	const lastAdminConnection = useRef(0);
+	useEffect(() => {
+		if (!adminConnected || admin.connectedAt === lastAdminConnection.current) return;
+		const reconnect = lastAdminConnection.current !== 0;
+		lastAdminConnection.current = admin.connectedAt;
+		if (!reconnect) return;
+		const timer = window.setTimeout(() => {
+			void loadHistory("chat-messages");
+			void loadAdminApiData();
+		}, 0);
+		return () => window.clearTimeout(timer);
+	}, [admin.connectedAt, adminConnected, loadAdminApiData, loadHistory]);
+	const timerSeconds = countdownSeconds(timerEndTime, adminConnected ? clockNowMs : admin.disconnectedAt || clockNowMs);
+	const running = timerSeconds !== null && timerSeconds > 0;
+	const changeTimer = (countdown: string) => {
+		if (running) requestSwitch({ countdown });
+		else startCountdown(countdown);
+	};
 	const handleLeftSidebarResizeStart = (event: React.PointerEvent<HTMLButtonElement>) => {
 		event.preventDefault();
 		const resizeHandle = event.currentTarget;
@@ -1576,7 +1526,7 @@ export function AdminPage() {
 		}, 5000);
 	};
 	const requestSwitch = (target: NonNullable<typeof pendingSwitch>) => {
-		if ("phase" in target ? target.phase === currentPhase : target.condition === cueCondition) return;
+		if (("phase" in target && target.phase === currentPhase) || ("condition" in target && target.condition === cueCondition)) return;
 		setPendingSwitch(target);
 		confirmation.current?.showModal();
 	};
@@ -1586,10 +1536,10 @@ export function AdminPage() {
 		if ("phase" in pendingSwitch) {
 			const { phase } = pendingSwitch;
 			if (phase !== currentPhase) runCommand({ type: "switch_phase", phase }, `已切換至 ${getSessionPhaseLabel(phase, taskPhases)}`);
-		} else if (pendingSwitch.condition !== cueCondition) setSessionCueCondition(pendingSwitch.condition);
+		} else if ("countdown" in pendingSwitch) startCountdown(pendingSwitch.countdown);
+		else if (pendingSwitch.condition !== cueCondition) setSessionCueCondition(pendingSwitch.condition);
 	};
 	const startCountdown = (value: string) => runCommand({ type: "set_countdown", duration_s: durationSecondsFromMinutes(value) }, durationSecondsFromMinutes(value) ? "已啟動倒數" : "已清除倒數");
-	const clearCountdown = () => runCommand({ type: "set_countdown", duration_s: 0 }, "已清除倒數");
 	const setSessionCueCondition = (condition: CueCondition) => runCommand({ type: "set_cue_condition", condition }, condition === "experimental" ? "已切換至實驗組" : "已切換至對照組");
 	const setPublicNowTargets = ({ componentIds = [], taskItemIds = [] }: { componentIds?: string[]; taskItemIds?: number[] }) => {
 		if (isSettingPublicNow) {
@@ -1700,7 +1650,7 @@ export function AdminPage() {
 	};
 
 	const downloadTaskPackage = async () => {
-		if (isExportingTaskPackage) {
+		if (isExportingTaskPackage || !cueCondition) {
 			return;
 		}
 
@@ -1760,6 +1710,7 @@ export function AdminPage() {
 	};
 
 	const isExperimentalCondition = cueCondition === "experimental";
+	const conditionName = cueCondition === null ? "未知" : isExperimentalCondition ? "實驗組" : "對照組";
 	const isSimilarityCueActive = isExperimentalCondition && isSimilarityCueDisplayPhase(currentPhase);
 	const activePublicNowComponents = publicNowComponentIds.map(componentId => phase1ComponentById.get(componentId)).filter((component): component is Phase1BuilderOption => !!component);
 	const activePublicNowTaskItems = publicNowTaskItemIds
@@ -1785,7 +1736,7 @@ export function AdminPage() {
 		ageMs: publicNowAgeMs,
 		staleBudgetMs: PUBLIC_NOW_STALE_BUDGET_MS
 	});
-	const publicNowStatusLabel = isPublicNowStateStale ? "已過期" : "最新";
+	const publicNowStatusLabel = !nowLive || isPublicNowStateStale ? "已過期" : "最新";
 	const publicNowLatencyParts = [
 		publicNowAgeMs !== null ? (publicNowAgeMs < 1000 ? "剛剛更新" : `${Math.floor(publicNowAgeMs / 1000)} 秒前更新`) : null,
 		publicNowDiagnostics.displayLatencyMs !== null ? `顯示 ${formatPublicNowLatency(publicNowDiagnostics.displayLatencyMs)}` : null,
@@ -1926,7 +1877,7 @@ export function AdminPage() {
 		return () => window.cancelAnimationFrame(frame);
 	}, [filteredIdeaBlocks, pendingJumpBlockIds]);
 	const createManualCue = async () => {
-		if (!selectedCueSourceBlock || selectedCueTargetBlocks.length === 0 || isCreatingManualCue || !isExperimentalCondition) {
+		if (!selectedCueSourceBlock || selectedCueTargetBlocks.length === 0 || isCreatingManualCue || !adminConnected || !isExperimentalCondition) {
 			return;
 		}
 
@@ -2056,13 +2007,43 @@ export function AdminPage() {
 	};
 
 	const connected = adminConnected && boardConnected && presenceConnected;
-	const disconnected = [!adminConnected && "管理", !boardConnected && "白板", !presenceConnected && "Presence"].filter(Boolean).join("、");
+	const ideas = historyStatus["idea-blocks"],
+		transcriptHistory = historyStatus.transcripts,
+		chat = historyStatus["chat-messages"];
+	const chatLoadFailed = chat?.failed;
+	const chatLoading = !chat;
+	const historyFailed = Object.values(historyStatus).some(s => s.failed);
+	const sockets = [admin, board, presence];
+	const retrying = sockets.some(socket => socket.status === "retrying");
+	const interrupted = sockets.some(socket => socket.status === "stopped") || retrying;
+	const outage = interrupted || historyFailed || taskConfigFailed;
+	const paused = [!adminConnected && "會議控制與聊天傳送", !boardConnected && "白板更新", !presenceConnected && "在場名單更新", historyFailed && "部分紀錄同步", taskConfigFailed && "任務設定同步"]
+		.filter(Boolean)
+		.join("、");
+	const retry = () => {
+		sockets.forEach(socket => socket.retry());
+		if (taskConfigFailed) setConfigRetry(n => n + 1);
+		if (chatLoadFailed) void loadHistory("chat-messages");
+		if (historyFailed) void loadAdminApiData();
+	};
+	const timerChange = pendingSwitch && "countdown" in pendingSwitch ? pendingSwitch.countdown : null;
+	const timerAction = timerChange !== null && durationSecondsFromMinutes(timerChange) > 0 ? "重設" : "清除";
+	const switchTitle =
+		pendingSwitch === null
+			? ""
+			: "phase" in pendingSwitch
+				? `切換至 ${getSessionPhaseLabel(pendingSwitch.phase, taskPhases)}`
+				: "condition" in pendingSwitch
+					? `切換至 ${pendingSwitch.condition === "experimental" ? "實驗組" : "對照組"}`
+					: timerAction === "清除"
+						? "清除倒數"
+						: `重設倒數為 ${formatDurationLabel(pendingSwitch.countdown)}`;
 	const filtered = selectedUserId !== "all" || !!normalizedQuery;
 	const resetFilters = () => {
 		setQuery("");
 		setSelectedUserId("all");
 	};
-	if (joinRejectedMessage) {
+	if (joinRejected) {
 		return (
 			<main className="grid min-h-screen place-items-center bg-muted/40 p-4 text-foreground [--muted-foreground:215_20%_37%]">
 				<section className="grid max-w-md gap-4 rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
@@ -2071,9 +2052,9 @@ export function AdminPage() {
 						<h1 className="text-lg font-semibold">無法進入管理頁面</h1>
 					</div>
 					<p className="text-sm leading-6 text-muted-foreground">這場會議已經有另一個管理頁面在使用，不能同時開啟兩個。</p>
-					<p className="text-sm text-slate-600">請關閉重複的管理分頁後重新整理，或回首頁選擇其他會議。</p>
-					<Button type="button" className="h-11" onClick={() => window.location.assign("/")}>
-						回到首頁
+					<p className="text-sm text-slate-600">請使用原來的管理分頁，或先關閉該分頁，再在此重試。</p>
+					<Button type="button" className="h-11" onClick={() => window.location.reload()}>
+						重試
 					</Button>
 				</section>
 			</main>
@@ -2093,22 +2074,24 @@ export function AdminPage() {
 				className="m-auto w-[min(24rem,92vw)] rounded-lg border bg-card p-5 text-foreground shadow-xl backdrop:bg-slate-950/40"
 			>
 				<h2 id="switch-title" className="text-lg font-semibold">
-					切換至 {pendingSwitch && ("phase" in pendingSwitch ? getSessionPhaseLabel(pendingSwitch.phase, taskPhases) : pendingSwitch.condition === "experimental" ? "實驗組" : "對照組")}？
+					{switchTitle}？
 				</h2>
 				<p id="switch-effect" className="mt-2 text-sm leading-6 text-slate-700">
 					{pendingSwitch &&
-						("phase" in pendingSwitch
-							? "所有參與者會同時切換階段。"
-							: pendingSwitch.condition === "experimental"
-								? "所有參與者將改用實驗組條件，在適用階段顯示相似提示。"
-								: "所有參與者將改用對照組條件，停用相似提示。")}
+						("countdown" in pendingSwitch
+							? "目前的倒數將停止，所有參與者的計時器會一起更新。"
+							: "phase" in pendingSwitch
+								? "所有參與者會同時切換階段。"
+								: pendingSwitch.condition === "experimental"
+									? "所有參與者將改用實驗組條件，在適用階段顯示相似提示。"
+									: "所有參與者將改用對照組條件，停用相似提示。")}
 				</p>
 				<div className="mt-5 flex justify-end gap-2">
 					<Button variant="outline" onClick={() => confirmation.current?.close()}>
 						取消
 					</Button>
 					<Button disabled={!adminConnected} onClick={confirmSwitch}>
-						確認切換
+						確認{timerChange === null ? "切換" : timerAction}
 					</Button>
 				</div>
 			</dialog>
@@ -2116,52 +2099,64 @@ export function AdminPage() {
 
 			<header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3 short:gap-x-2 short:gap-y-0 short:px-2 short:py-0">
 				<div className="flex w-full min-w-0 items-center gap-2 md:w-auto md:flex-1 max-md:justify-between short:sm:w-auto short:sm:flex-1">
-					<h1 className="flex min-w-0 items-baseline text-sm font-semibold md:text-base xl:text-lg short:!text-xs" title={roomName}>
-						<span className="mr-2 shrink-0 text-xs font-medium text-slate-600 short:hidden">Admin</span>
-						<span className="truncate">{roomName.slice(0, -10)}</span>
-						<span className="shrink-0">{roomName.slice(-10)}</span>
+					<h1 className="flex min-w-0 items-baseline text-sm font-semibold md:text-base xl:text-lg short:!text-[13px]" title={roomName}>
+						<span className="mr-2 shrink-0 text-[13px] font-medium text-slate-600 short:hidden">Admin</span>
+						<span className="truncate short:hidden">{roomName.slice(0, -10)}</span>
+						<span className="shrink-0 short:hidden">{roomName.slice(-10)}</span>
+						<span className="hidden truncate short:inline">{roomName}</span>
 					</h1>
 					<span
 						role="status"
-						className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium", connected ? "bg-emerald-50 text-emerald-900" : "bg-amber-100 text-amber-950")}
+						className={cn(
+							"inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium short:p-0",
+							connected ? "bg-emerald-50 text-emerald-900" : "bg-amber-100 text-amber-950"
+						)}
 					>
 						<span className={cn("size-2 rounded-full", connected ? "bg-emerald-600" : "bg-amber-700")} />
-						{connected ? "已連線" : !adminConnected && !boardConnected && !presenceConnected ? "未連線" : "部分中斷"}
+						<span className="short:sr-only">{connected ? "已連線" : !interrupted ? "同步中" : !adminConnected && !boardConnected && !presenceConnected ? "未連線" : "部分中斷"}</span>
 					</span>
 				</div>
-				<div className="flex w-full items-center justify-between gap-2 text-sm md:w-auto md:gap-4 xl:text-base short:sm:w-auto short:!gap-1 short:!text-xs">
+				<div className="flex w-full items-center justify-between gap-2 text-sm md:w-auto md:gap-4 xl:text-base short:sm:w-auto short:!gap-1 short:!text-[13px]">
 					<span className="flex min-w-0 items-center gap-2 font-semibold">
 						<Radio className="size-4 shrink-0 text-slate-600" />
-						{getSessionPhaseLabel(currentPhase, taskPhases)}
+						{currentPhase ? getSessionPhaseLabel(currentPhase, taskPhases) : "階段未知"}
 					</span>
 					<span className="flex items-center gap-2 rounded-md bg-muted px-2 py-1">
 						<Clock className="size-4" />
-						{timerEndTime > 0 ? <AdminPhaseTimer endTimeMs={timerEndTime} /> : <span className="font-mono text-sm">--:--</span>}
+						<Countdown seconds={timerSeconds} />
 					</span>
-					<span className="shrink-0 text-sm font-medium">{isExperimentalCondition ? "實驗組" : "對照組"}</span>
+					<span className="shrink-0 text-sm font-medium">{conditionName}</span>
 				</div>
-				<nav className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 md:max-lg:w-64 lg:w-80 xl:hidden short:p-0 short:text-xs" aria-label="管理頁面">
+				<nav className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 md:max-lg:w-[19rem] lg:w-80 xl:hidden short:p-0 short:text-[13px]" aria-label="管理頁面">
 					{(
 						[
 							["controls", "控制"],
-							["ideas", "想法"],
-							["records", "排序與紀錄"]
+							["ideas", "Idea Blocks"],
+							["records", "排序紀錄"]
 						] as const
 					).map(([id, label]) => (
-						<Button key={id} data-admin-view={id} aria-pressed={view === id} className="gap-1.5 px-1" variant={view === id ? "default" : "ghost"} onClick={() => setView(id)}>
-							{id === "controls" ? <Radio className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4 max-[370px]:hidden md:max-lg:hidden" />}
+						<Button
+							key={id}
+							data-admin-view={id}
+							aria-pressed={view === id}
+							className="gap-1 px-1 text-[13px] min-[900px]:text-sm max-[360px]:[&_svg]:hidden"
+							variant={view === id ? "default" : "ghost"}
+							onClick={() => setView(id)}
+						>
+							{id === "controls" ? <Radio className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4" />}
 							{label}
 						</Button>
 					))}
 				</nav>
 			</header>
-			{!connected && (
+			{outage && (
 				<div role="status" className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1 text-sm text-amber-950">
 					<span>
-						{disconnected} 未連線，資料可能已過期。{!adminConnected && "暫停會議控制與聊天傳送。"}
+						{interrupted ? "連線中斷" : "資料載入失敗"}，已暫停{paused}。{!adminConnected && phaseUpdatedAt && <SyncNote updatedAt={phaseUpdatedAt} live={false} />}{" "}
+						{retrying ? "正在自動重連。" : interrupted ? "自動重連已停止。" : Object.entries(historyStatus).some(([k, v]) => k !== "chat-messages" && v.failed) ? "紀錄每 5 秒重試。" : "等待重試。"}
 					</span>
-					<Button size="sm" variant="outline" className="shrink-0" onClick={() => window.location.reload()}>
-						重新連線
+					<Button size="sm" variant="outline" className="shrink-0 text-[13px]" onClick={retry}>
+						重試
 					</Button>
 				</div>
 			)}
@@ -2180,15 +2175,26 @@ export function AdminPage() {
 						onKeyDown={handleLeftSidebarResizeKeyDown}
 					/>
 
-					<div className="scroll-fade grid h-full grid-cols-1 content-start items-start gap-3 overflow-y-auto md:max-xl:grid-cols-2">
-						<section className="grid gap-3 rounded-lg border bg-card p-3">
-							<div className="flex items-center justify-between gap-2">
+					<div className="scroll-fade grid h-full grid-cols-1 content-start items-start gap-2 overflow-y-auto md:max-xl:grid-cols-2 xl:scroll-pt-52">
+						<section className="grid gap-2 rounded-lg border bg-card p-2.5 xl:sticky xl:top-0 xl:z-10 xl:shadow-sm short:!static">
+							<div className="flex flex-wrap items-center justify-between gap-2">
 								<h2 className="flex items-center gap-2 text-sm font-semibold">
 									<Radio className="size-4 text-slate-600" />
 									會議階段
 								</h2>
+								<SyncNote updatedAt={phaseUpdatedAt} live={adminConnected} />
+								<Button
+									variant="outline"
+									size="sm"
+									className="gap-1 text-[13px] xl:hidden"
+									onClick={() => {
+										nowPanel.current?.focus({ preventScroll: true });
+										nowPanel.current?.scrollIntoView({ block: "start" });
+									}}
+								>
+									跳至 Public NOW <ArrowRight className="size-4" />
+								</Button>
 							</div>
-							{taskConfigFailed && <ErrorNotice>無法取得任務設定，請重新整理以確認階段與項目。</ErrorNotice>}
 							<div className={cn("grid gap-1.5", taskPhases.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
 								{taskPhases.map(phase => (
 									<Button
@@ -2205,35 +2211,66 @@ export function AdminPage() {
 									</Button>
 								))}
 							</div>
-							<div className="grid gap-2 border-t pt-3">
-								<label htmlFor="countdown-duration" className="flex items-center gap-2 text-sm font-semibold">
-									<Clock className="size-4 text-slate-600" />
-									倒數時間（分鐘）
-								</label>
+							<div className="grid gap-1.5 border-t pt-2">
+								<div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+									<label htmlFor="countdown-duration" className="font-semibold">
+										新的倒數（分鐘）
+									</label>
+									<span className="flex items-center gap-1 text-slate-700">
+										<Clock className="size-4" />
+										{timerSeconds === null ? (
+											phaseUpdatedAt ? (
+												"未計時"
+											) : (
+												"未知"
+											)
+										) : (
+											<>
+												<span>{timerSeconds > 0 ? "剩餘" : ""}</span>
+												<Countdown seconds={timerSeconds} />
+											</>
+										)}
+									</span>
+								</div>
+								{adminConnected && timerSeconds === 0 && <p className="text-[13px] text-slate-700">可依討論進度切換階段。</p>}
 								<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-2">
 									<input
 										id="countdown-duration"
-										className="min-w-0 rounded-md border bg-background px-3 text-sm"
+										className="min-w-0 rounded-md border border-input bg-background px-3 text-sm"
 										inputMode="decimal"
 										type="text"
 										value={countdownDurationMinutes}
 										onChange={e => setCountdownDurationMinutes(e.target.value)}
 									/>
-									<Button className="h-auto min-h-9 whitespace-normal px-2" disabled={!adminConnected} onClick={() => startCountdown(countdownDurationMinutes)}>
-										{timerEndTime > clockNowMs ? "重設為" : "開始"} {formatDurationLabel(countdownDurationMinutes)}
+									<Button className="h-auto min-h-9 whitespace-normal px-2" disabled={!adminConnected} onClick={() => changeTimer(countdownDurationMinutes)}>
+										{running ? "重設為" : "開始"} {formatDurationLabel(countdownDurationMinutes)}
 									</Button>
-									<Button disabled={!adminConnected} variant="secondary" onClick={clearCountdown}>
+									<Button disabled={!adminConnected} variant="secondary" onClick={() => changeTimer("")}>
 										清除
 									</Button>
 								</div>
 							</div>
-							<div className="grid gap-2 border-t pt-3">
+						</section>
+						<section className="grid gap-2 rounded-lg border bg-card p-2.5">
+							<div className="grid gap-1.5">
 								<div className="flex items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
 										<Lightbulb className="size-4 text-slate-600" />
 										提示條件
 									</h2>
-									<span className="text-xs text-slate-600">{isSimilarityCueActive ? "目前顯示相似提示" : "目前不顯示相似提示"}</span>
+									<span className="text-[13px] text-slate-600">
+										{!adminConnected ? (
+											<SyncNote updatedAt={phaseUpdatedAt} live={false} />
+										) : !cueCondition ? (
+											"未知"
+										) : !isExperimentalCondition ? (
+											"此組不顯示提示"
+										) : isSimilarityCueActive ? (
+											"正在顯示提示"
+										) : (
+											"Public Phase 起才會顯示提示"
+										)}
+									</span>
 								</div>
 								<div className="grid grid-cols-2 gap-2">
 									{(["experimental", "control"] as const).map(condition => (
@@ -2254,44 +2291,53 @@ export function AdminPage() {
 									{commandStatus.text}
 								</p>
 							)}
-							<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
-								<div className="grid gap-0.5 text-xs text-slate-600">
+							<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+								<div className="grid gap-0.5 text-[13px] text-slate-600">
 									<span className="font-medium text-foreground">任務資料包 · ZIP</span>
-									<span>{isExperimentalCondition ? "實驗組" : "對照組"}</span>
+									<span>{conditionName}</span>
 								</div>
-								<Button variant="outline" className="gap-2" onClick={() => void downloadTaskPackage()} disabled={isExportingTaskPackage}>
+								<Button variant="outline" className="gap-2" onClick={() => void downloadTaskPackage()} disabled={isExportingTaskPackage || !cueCondition}>
 									<Download className="size-4" />
-									{isExportingTaskPackage ? "匯出中…" : "Export 匯出"}
+									{isExportingTaskPackage ? (
+										"匯出中…"
+									) : (
+										<>
+											Export <span className="text-[13px] font-normal text-slate-600">匯出</span>
+										</>
+									)}
 								</Button>
 							</div>
 							{lastTaskPackageDownloadedAt && (
-								<p role="status" className="text-xs text-slate-600">
+								<p role="status" className="text-[13px] text-slate-600">
 									上次匯出 {lastTaskPackageDownloadedAt}
 								</p>
 							)}
-							{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗，請確認連線後重試。</ErrorNotice>}
+							{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗。</ErrorNotice>}
 						</section>
-						<section className="rounded-lg border bg-card p-3">
-							<header className="mb-3 flex items-center gap-2">
+						<section className="rounded-lg border bg-card px-2.5 py-2">
+							<header className="flex flex-wrap items-center gap-2">
 								<Users className="size-4 text-slate-600" />
-								<h2 className="text-sm font-semibold">Presence · 在場人員</h2>
-								<Badge variant="secondary">{participants.length}</Badge>
+								<h2 className="text-sm font-semibold">
+									Presence <span className="text-[13px] font-normal text-slate-600">在場人員</span>
+								</h2>
+								<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
+								{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
 							</header>
 							{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
 							{participants.length ? (
-								<div className="grid gap-2">
+								<div className="mt-1 grid divide-y">
 									{participants.map(participant => {
 										const latestTranscript = latestTranscripts[participant.id];
 										const participantRole = normalizeParticipantRole(participant.participant_role);
 										const name = getParticipantLabel(participant.id);
 										return (
-											<div key={participant.id} className="grid gap-1 rounded-md border px-2 py-1.5">
+											<div key={participant.id} className="grid gap-1 py-1">
 												<div className="flex items-center justify-between gap-2 text-sm">
 													<div className="min-w-0">
 														<p className="font-semibold">
-															{name} <span className="text-xs font-normal text-slate-600">ID {participant.id}</span>
+															{name} <span className="text-[13px] font-normal text-slate-600">ID {participant.id}</span>
 														</p>
-														<p className="mt-1 text-xs text-slate-600">
+														<p className="text-[13px] text-slate-600">
 															{participant.transcription_enabled ? "語音辨識開啟" : "語音辨識關閉"} ·{" "}
 															{!participant.audio_connected || participant.mic_mode === "off"
 																? "麥克風關閉"
@@ -2301,11 +2347,11 @@ export function AdminPage() {
 																		? "私人發言"
 																		: "麥克風開啟"}
 														</p>
-														{(participantRole === "test" || participantRole === "facilitator") && <p className="text-xs text-amber-900">非實驗角色</p>}
+														{(participantRole === "test" || participantRole === "facilitator") && <p className="text-[13px] text-amber-900">非實驗角色</p>}
 													</div>
 													<select
 														aria-label={`${name} 的角色`}
-														className={cn("h-9 rounded-md border px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
+														className={cn("h-9 rounded-md border border-input px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
 														value={participantRole}
 														onChange={e => void setParticipantRole(participant, e.target.value as ParticipantRole)}
 														disabled={roleUpdatingParticipantId !== null || !presenceConnected}
@@ -2318,11 +2364,11 @@ export function AdminPage() {
 													</select>
 												</div>
 												{latestTranscript && (
-													<div className="mt-1 rounded-md bg-muted px-2 py-1.5 text-xs leading-5">
+													<div className="mt-1 rounded-md bg-muted px-2 py-1.5 text-[13px] leading-5">
 														<div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
 															<div className="flex min-w-0 items-center gap-1.5">
 																<span className="shrink-0">{latestTranscript.scope}</span>
-																<Badge variant="outline" className={cn("px-1.5 py-0 text-xs", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
+																<Badge variant="outline" className={cn("px-1.5 py-0 text-[13px]", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
 																	{LATEST_TRANSCRIPT_STATUS_LABELS[latestTranscript.ideaBlockStatus]}
 																</Badge>
 															</div>
@@ -2336,46 +2382,55 @@ export function AdminPage() {
 									})}
 								</div>
 							) : (
-								<EmptyState
-									title={presenceConnected ? "目前沒有人在線上" : "無法取得在場名單"}
-									detail={presenceConnected ? "參與者加入此會議後，即可查看麥克風狀態與調整角色。" : "請確認網路後重新連線。"}
-								/>
+								<p className="mt-2 text-sm text-slate-600">{presenceUpdatedAt ? "目前沒有人在線上" : "名單未知"}</p>
 							)}
 						</section>
-						<section className="rounded-lg border bg-card p-3 text-card-foreground">
-							<header className="mb-3 flex items-center gap-2">
+						<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-lg border bg-card p-2.5 text-card-foreground">
+							<header className="mb-1.5 flex flex-wrap items-center gap-2">
 								<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 								<h2 className="text-sm font-semibold">Public NOW</h2>
-								<Button type="button" size="sm" className="ml-auto" variant="secondary" onClick={clearPublicNowTargets} disabled={isSettingPublicNow || !adminConnected || publicNowTargetCount === 0}>
+								{publicNowDiagnostics.receivedAtMs !== null && <SyncNote updatedAt={publicNowDiagnostics.receivedAtMs} live={nowLive} />}
+								<Button
+									type="button"
+									size="sm"
+									className="ml-auto text-[13px]"
+									variant="secondary"
+									onClick={clearPublicNowTargets}
+									disabled={isSettingPublicNow || !nowLive || publicNowTargetCount === 0}
+								>
 									清除 NOW
 								</Button>
 							</header>
 							<div className="grid gap-2">
-								<p className="text-xs leading-5 text-slate-600">指定目前討論的項目，在參與者白板上標示相關想法。</p>
-								<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-2 text-sm">
-									<div className="min-w-0">
-										<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
-										<div className="text-xs leading-5 text-muted-foreground">
-											{publicNowSourceLabel} · {publicNowMatchCount} 則想法 · {publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 個白板` : "尚未傳送至白板"}
+								<p className="text-[13px] leading-5 text-slate-600">選擇討論項目，在參與者白板上標示相關想法。</p>
+								{publicNowDiagnostics.receivedAtMs === null ? (
+									<p className="text-sm text-slate-600">討論項目未知</p>
+								) : (
+									<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-1 text-sm">
+										<div className="min-w-0">
+											<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
+											<div className="text-[13px] leading-5 text-muted-foreground">
+												{publicNowSourceLabel} · {publicNowMatchCount} 則想法 · {publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 個白板` : "尚未傳送至白板"}
+											</div>
+											<div className={cn("text-[13px] leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
+												{publicNowLatencyParts.join(" · ")}
+												{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
+											</div>
 										</div>
-										<div className={cn("text-xs leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
-											{publicNowLatencyParts.join(" · ")}
-											{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
-										</div>
+										{publicNowTargetCount > 0 && (
+											<Badge
+												variant="secondary"
+												className={cn("shrink-0", isPublicNowStateStale ? "border-amber-300 bg-amber-50 text-amber-900" : undefined)}
+												title={`超過 ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)} 未更新即標示過期`}
+											>
+												{publicNowStatusLabel}
+											</Badge>
+										)}
 									</div>
-									{publicNowTargetCount > 0 && (
-										<Badge
-											variant="secondary"
-											className={cn("shrink-0", isPublicNowStateStale ? "border-amber-300 bg-amber-50 text-amber-900" : undefined)}
-											title={`超過 ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)} 未更新即標示過期`}
-										>
-											{publicNowStatusLabel}
-										</Badge>
-									)}
-								</div>
+								)}
 								{publicNowTargets.length > 0 ? (
-									<div className="scroll-fade flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-										{publicNowTargets.map(target => {
+									<div className="flex flex-wrap gap-1.5">
+										{publicNowTargets.slice(0, showAllNow ? undefined : 6).map(target => {
 											const isSelected = target.kind === "component" ? publicNowComponentIds.includes(target.id) : publicNowTaskItemIds.includes(target.taskItemId);
 											return (
 												<Button
@@ -2383,10 +2438,10 @@ export function AdminPage() {
 													type="button"
 													size="sm"
 													variant={isSelected ? "default" : "outline"}
-													className="h-auto min-h-8 max-w-full flex-auto whitespace-normal break-words px-2 py-1 text-center text-xs leading-5"
+													className="h-auto min-h-8 max-w-full flex-auto whitespace-normal break-words px-2 py-1 text-center text-[13px] leading-5"
 													aria-pressed={isSelected}
 													onClick={() => selectPublicNowTarget(target)}
-													disabled={isSettingPublicNow || !adminConnected}
+													disabled={isSettingPublicNow || !nowLive}
 													title={target.title}
 												>
 													<span className="whitespace-normal break-words text-left">{target.label}</span>
@@ -2395,61 +2450,69 @@ export function AdminPage() {
 										})}
 									</div>
 								) : (
-									<p className="rounded-md border border-dashed bg-background p-3 text-xs leading-5 text-muted-foreground">這項任務沒有可手動指定的討論項目。</p>
+									<p className="rounded-md border border-dashed bg-background p-3 text-[13px] leading-5 text-muted-foreground">
+										{taskConfigStatus !== "ready" ? "項目未知" : "這項任務沒有可手動指定的討論項目。"}
+									</p>
+								)}
+								{publicNowTargets.length > 6 && (
+									<Button variant="outline" aria-expanded={showAllNow} onClick={() => setShowAllNow(value => !value)}>
+										{showAllNow ? "收合" : `顯示全部（${publicNowTargets.length}）`}
+									</Button>
 								)}
 								{isSettingPublicNow && (
-									<p role="status" className="text-xs">
+									<p role="status" className="text-[13px]">
 										正在更新…
 									</p>
 								)}
 								{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
 							</div>
 						</section>
-						<section className="grid gap-3 rounded-lg border bg-card p-3 text-sm">
-							<h2 className="font-semibold">連線與同步</h2>
-							<p className="text-xs text-slate-600">
-								{roomName} · <span title={adminClientId}>{ADMIN_PARTICIPANT_ID}</span>
-							</p>
-							<div className="flex flex-wrap justify-between gap-2">
-								{(
-									[
-										["白板", boardConnected],
-										["管理", adminConnected],
-										["Presence", presenceConnected]
-									] as const
-								).map(([name, online]) => (
-									<div className="grid justify-items-start gap-1 text-xs" key={name}>
-										{name}
-										<ConnectionBadge connected={online} />
-									</div>
-								))}
+						<details className="rounded-lg border bg-card px-3 py-2 text-sm">
+							<summary className="cursor-pointer font-semibold">連線與同步</summary>
+							<div className="mt-2 grid gap-2">
+								<p className="text-[13px] text-slate-600">
+									{roomName} · <span title={adminClientId}>{ADMIN_PARTICIPANT_ID}</span>
+								</p>
+								<div className="flex flex-wrap justify-between gap-2">
+									{(
+										[
+											["白板", boardConnected],
+											["管理", adminConnected],
+											["Presence", presenceConnected]
+										] as const
+									).map(([name, online]) => (
+										<div className="grid justify-items-start gap-1 text-[13px]" key={name}>
+											{name}
+											<ConnectionBadge connected={online} />
+										</div>
+									))}
+								</div>
+								<dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3">
+									{(
+										[
+											["參與分析", presenceUpdatedAt ? analysisParticipantCount : "—"],
+											["參與排序", presenceUpdatedAt ? adminRankingParticipantCount : "—"],
+											["語音辨識開啟", presenceUpdatedAt ? transcriptionEnabledCount : "—"],
+											["不參與排序", presenceUpdatedAt ? nonRankingParticipantCount : "—"],
+											["逐字稿", transcriptHistory?.updatedAt ? transcripts.length : "—"],
+											["Idea Blocks", ideas?.updatedAt ? ideaBlocks.length : "—"]
+										] as const
+									).map(([label, count]) => (
+										<div className="flex justify-between gap-1" key={label}>
+											<dt className="text-slate-600">{label}</dt>
+											<dd>{count}</dd>
+										</div>
+									))}
+								</dl>
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<span className="text-[13px] text-slate-600">上次同步 {ideas?.updatedAt ? new Date(ideas.updatedAt).toLocaleTimeString("zh-TW") : "—"}</span>
+									<Button variant="outline" size="sm" className="gap-2 text-[13px]" onClick={() => void loadAdminApiData()} disabled={isApiLoading}>
+										<RefreshCw className={cn("size-3.5", isApiLoading && "motion-safe:animate-spin")} />
+										重新同步
+									</Button>
+								</div>
 							</div>
-							<dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3">
-								{(
-									[
-										["參與分析", analysisParticipantCount],
-										["參與排序", adminRankingParticipantCount],
-										["語音辨識開啟", transcriptionEnabledCount],
-										["不參與排序", nonRankingParticipantCount],
-										["逐字稿", transcripts.length],
-										["想法", ideaBlocks.length]
-									] as const
-								).map(([label, count]) => (
-									<div className="flex justify-between gap-1" key={label}>
-										<dt className="text-slate-600">{label}</dt>
-										<dd>{count}</dd>
-									</div>
-								))}
-							</dl>
-							<div className="flex flex-wrap items-center justify-between gap-2">
-								<span className="text-xs text-slate-600">上次同步 {lastApiLoadedAt || "—"}</span>
-								<Button variant="outline" size="sm" className="gap-2" onClick={() => void loadAdminApiData()} disabled={isApiLoading}>
-									<RefreshCw className={cn("size-3.5", isApiLoading && "motion-safe:animate-spin")} />
-									重新同步
-								</Button>
-							</div>
-							{apiError && <ErrorNotice detail={apiError}>逐字稿、想法與相似度同步失敗，系統每 5 秒會重試。</ErrorNotice>}
-						</section>
+						</details>
 					</div>
 				</aside>
 
@@ -2462,15 +2525,16 @@ export function AdminPage() {
 					<div className="grid grid-cols-1 auto-rows-max content-start shrink-0 gap-3 border-b p-3 md:max-xl:pb-5 md:max-xl:scroll-fade md:max-xl:overflow-y-auto md:max-xl:border-b-0 md:max-xl:border-r">
 						<header className="flex items-center gap-2">
 							<Lightbulb className="size-4 text-slate-600" />
-							<h2 className="text-base font-semibold">想法區塊</h2>
-							<Badge variant="secondary">{filteredIdeaBlocks.length}</Badge>
+							<h2 className="text-base font-semibold">Idea Blocks</h2>
+							<Badge variant="secondary">{ideas?.updatedAt ? filteredIdeaBlocks.length : "—"}</Badge>
+							<SyncNote updatedAt={ideas?.updatedAt ?? null} live={!ideas?.failed && adminConnected} />
 							{filtered && (
-								<Button className="ml-auto" variant="ghost" size="sm" onClick={resetFilters}>
+								<Button className="ml-auto text-[13px]" variant="ghost" size="sm" onClick={resetFilters}>
 									清除篩選
 								</Button>
 							)}
 						</header>
-						{apiError && <ErrorNotice>同步失敗，想法可能不完整。系統每 5 秒會重試。</ErrorNotice>}
+						{historyStatus.similarities?.failed && <p className="text-sm text-slate-600">提示紀錄未同步</p>}
 						<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-2 xl:grid-cols-1">
 							<div className="relative">
 								<Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -2480,12 +2544,12 @@ export function AdminPage() {
 									type="search"
 									aria-label="搜尋逐字稿與想法"
 									placeholder="搜尋逐字稿與想法"
-									className="h-9 w-full rounded-md border bg-background pl-9 pr-3 text-sm outline-none placeholder:text-slate-600 focus:border-ring"
+									className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none focus:border-ring"
 								/>
 							</div>
 							<select
 								aria-label="依參與者篩選"
-								className="min-w-0 rounded-md border bg-background px-2 text-sm xl:hidden"
+								className="min-w-0 rounded-md border border-input bg-background px-2 text-sm xl:hidden"
 								value={selectedUserId}
 								onChange={e => setSelectedUserId(e.target.value === "all" ? "all" : Number(e.target.value))}
 							>
@@ -2498,7 +2562,14 @@ export function AdminPage() {
 							</select>
 						</div>
 						<div className="hidden flex-wrap gap-2 xl:flex">
-							<Button type="button" size="sm" aria-pressed={selectedUserId === "all"} variant={selectedUserId === "all" ? "default" : "outline"} onClick={() => setSelectedUserId("all")}>
+							<Button
+								type="button"
+								size="sm"
+								className="text-[13px]"
+								aria-pressed={selectedUserId === "all"}
+								variant={selectedUserId === "all" ? "default" : "outline"}
+								onClick={() => setSelectedUserId("all")}
+							>
 								所有人
 							</Button>
 							{participantFilterOptions.map(userId => (
@@ -2506,7 +2577,7 @@ export function AdminPage() {
 									key={userId}
 									type="button"
 									size="sm"
-									className="h-auto min-h-8 max-w-full whitespace-normal"
+									className="h-auto min-h-8 max-w-full whitespace-normal text-[13px]"
 									aria-pressed={selectedUserId === userId}
 									variant={selectedUserId === userId ? "default" : "outline"}
 									onClick={() => setSelectedUserId(userId)}
@@ -2519,20 +2590,22 @@ export function AdminPage() {
 							<div className="min-w-0 text-sm">
 								<div className="flex items-center gap-2 font-medium">
 									<Link2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-									<h3 className="font-semibold">手動提示 · Manual cue</h3>
+									<h3 className="font-semibold">手動提示</h3>
 									{selectedCueBlocks.length > 0 && (
-										<Button size="sm" className="ml-auto gap-1" variant="outline" onClick={() => setSelectedCueBlockIds([])} disabled={isCreatingManualCue}>
+										<Button size="sm" className="ml-auto gap-1 text-[13px]" variant="outline" onClick={() => setSelectedCueBlockIds([])} disabled={isCreatingManualCue}>
 											<X className="size-3.5" />
 											清除選取
 										</Button>
 									)}
 								</div>
 								<p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-									{!isExperimentalCondition
-										? "對照組已停用相似提示。"
-										: selectedCueBlocks.length > 0
-											? `${selectedCueSourceBlock ? `來源 #${selectedCueSourceBlock.id} ${getParticipantLabel(selectedCueSourceBlock.user_id)}` : ""}${selectedCueTargetBlocks.length > 0 ? ` → ${selectedCueTargetBlocks.map(block => `#${block.id} ${getParticipantLabel(block.user_id)}`).join(" + ")}` : " → 請選取相關想法"}`
-											: "先選取一則來源，再選取一則以上的相關想法。"}
+									{!adminConnected || !cueCondition
+										? "提示條件未知"
+										: !isExperimentalCondition
+											? "對照組已停用相似提示。"
+											: selectedCueBlocks.length > 0
+												? `${selectedCueSourceBlock ? `來源 #${selectedCueSourceBlock.id} ${getParticipantLabel(selectedCueSourceBlock.user_id)}` : ""}${selectedCueTargetBlocks.length > 0 ? ` → ${selectedCueTargetBlocks.map(block => `#${block.id} ${getParticipantLabel(block.user_id)}`).join(" + ")}` : " → 請選取相關想法"}`
+												: "先選取一則來源，再選取一則以上的相關想法。"}
 								</p>
 							</div>
 							<div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -2545,11 +2618,11 @@ export function AdminPage() {
 												type="button"
 												aria-pressed={isSelected}
 												className={cn(
-													"h-7 whitespace-nowrap rounded px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+													"h-7 whitespace-nowrap rounded px-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
 													isSelected ? "bg-background text-foreground shadow-sm ring-1 ring-slate-400" : "text-muted-foreground hover:text-foreground"
 												)}
 												onClick={() => setManualCueReasonType(reasonType)}
-												disabled={isCreatingManualCue || !isExperimentalCondition}
+												disabled={isCreatingManualCue || !adminConnected || !isExperimentalCondition}
 											>
 												{MANUAL_CUE_REASON_LABELS[reasonType]}
 											</button>
@@ -2559,9 +2632,9 @@ export function AdminPage() {
 								<Button
 									type="button"
 									size="sm"
-									className="flex-1 gap-1 px-2 sm:flex-none"
+									className="flex-1 gap-1 px-2 text-[13px] sm:flex-none"
 									onClick={() => void createManualCue()}
-									disabled={manualCuePairCount === 0 || isCreatingManualCue || !isExperimentalCondition}
+									disabled={manualCuePairCount === 0 || isCreatingManualCue || !adminConnected || !isExperimentalCondition}
 								>
 									<Link2 className="h-3.5 w-3.5" aria-hidden="true" />
 									{isCreatingManualCue ? "傳送中…" : manualCuePairCount > 1 ? `送出 ${manualCuePairCount} 則提示` : "送出提示"}
@@ -2580,13 +2653,13 @@ export function AdminPage() {
 								</div>
 								<div className="scroll-fade grid max-h-44 min-w-0 gap-1.5 overflow-y-auto">
 									{manualCueHistory.map(similarity => (
-										<div key={similarity.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-md bg-muted/70 px-2 py-1.5 text-xs">
+										<div key={similarity.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-md bg-muted/70 px-2 py-1.5 text-[13px]">
 											<div className="min-w-0 overflow-hidden">
 												<div className="flex flex-wrap min-w-0 max-w-full items-center gap-2 font-medium">
 													<span className="min-w-0">
 														#{similarity.idea_block_id_1} ↔ #{similarity.idea_block_id_2}
 													</span>
-													<Badge variant="outline" className={cn("shrink-0 px-1.5 py-0 text-xs", SIMILARITY_REASON_TAG_CLASSES[similarity.is_same_reason ? "same" : "different"])}>
+													<Badge variant="outline" className={cn("shrink-0 px-1.5 py-0 text-[13px]", SIMILARITY_REASON_TAG_CLASSES[similarity.is_same_reason ? "same" : "different"])}>
 														{SIMILARITY_REASON_LABELS[similarity.is_same_reason ? "same" : "different"]}
 													</Badge>
 												</div>
@@ -2597,7 +2670,14 @@ export function AdminPage() {
 													{similarity.idea_block_1.summary || "Idea block"} / {similarity.idea_block_2.summary || "Idea block"}
 												</div>
 											</div>
-											<Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => void undoManualCue(similarity)} disabled={undoingManualCueId !== null}>
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												className="h-7 shrink-0 gap-1 px-2 text-[13px]"
+												onClick={() => void undoManualCue(similarity)}
+												disabled={undoingManualCueId !== null}
+											>
 												<Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
 												{undoingManualCueId === similarity.id ? "撤銷中…" : "撤銷"}
 											</Button>
@@ -2643,7 +2723,7 @@ export function AdminPage() {
 														<button
 															type="button"
 															className={cn(
-																"inline-flex h-7 max-w-full shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+																"inline-flex h-7 max-w-full shrink-0 items-center gap-1 rounded-md border px-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
 																SIMILARITY_REASON_TAG_CLASSES[similarityReasonKind]
 															)}
 															title={
@@ -2665,9 +2745,9 @@ export function AdminPage() {
 														size="sm"
 														variant={isCueSourceBlock ? "default" : isSelectedForCue ? "secondary" : "outline"}
 														aria-pressed={isSelectedForCue}
-														className="gap-1"
+														className="gap-1 text-[13px]"
 														onClick={() => toggleCueBlockSelection(block.id)}
-														disabled={isCreatingManualCue || !isExperimentalCondition}
+														disabled={isCreatingManualCue || !adminConnected || !isExperimentalCondition}
 													>
 														{isSelectedForCue && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
 														{isCueSourceBlock ? "來源" : isSelectedForCue ? "已選取" : "選取"}
@@ -2688,7 +2768,7 @@ export function AdminPage() {
 																key={link.id}
 																type="button"
 																className={cn(
-																	"inline-flex min-h-6 max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+																	"inline-flex min-h-6 max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
 																	SIMILARITY_REASON_TAG_CLASSES[linkKind]
 																)}
 																title={
@@ -2708,15 +2788,15 @@ export function AdminPage() {
 													})}
 												</div>
 											)}
-											{block.transcript && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-xs leading-5 text-muted-foreground">{block.transcript}</p>}
+											{block.transcript && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-[13px] leading-5 text-muted-foreground">{block.transcript}</p>}
 										</article>
 									);
 								})}
 							</div>
 						) : (
 							<EmptyState
-								title={filtered ? "找不到符合的想法" : apiError ? "目前無法載入想法" : !lastApiLoadedAt ? "正在載入想法…" : "尚無想法區塊"}
-								detail={filtered ? "請更換關鍵字或清除篩選。" : apiError ? "請確認連線，系統將自動重試。" : "參與者發言並產生想法後，會自動顯示在這裡。"}
+								title={!ideas?.updatedAt ? "Idea Blocks 未知" : filtered ? "找不到符合的想法" : "尚無 Idea Blocks"}
+								detail={!ideas?.updatedAt ? "" : filtered ? "請更換關鍵字或清除篩選。" : "參與者發言並產生想法後，會自動顯示在這裡。"}
 							/>
 						)}
 					</div>
@@ -2775,11 +2855,11 @@ export function AdminPage() {
 										</div>
 										{publicRankingSnapshot && (
 											<div className="flex shrink-0 items-center gap-1.5">
-												<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={() => void copyRankings()} aria-label="複製排序到剪貼簿">
+												<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-[13px]" onClick={() => void copyRankings()} aria-label="複製排序到剪貼簿">
 													{rankingsCopied ? <Check className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
 													<span role="status">{rankingsCopied ? "已複製" : "複製"}</span>
 												</Button>
-												<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs" onClick={downloadRankings} aria-label="下載排序 CSV 檔">
+												<Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-[13px]" onClick={downloadRankings} aria-label="下載排序 CSV 檔">
 													<Download className="h-3.5 w-3.5" aria-hidden="true" />
 													下載
 												</Button>
@@ -2789,6 +2869,7 @@ export function AdminPage() {
 									{publicRankingSnapshot ? (
 										<>
 											{rankingsCopyFailed && <ErrorNotice>無法存取剪貼簿，請改用下載按鈕儲存 CSV。</ErrorNotice>}
+											<SyncNote updatedAt={rankingUpdatedAt ?? boardRankingAt} live={adminRankingState ? rankingLive : boardConnected} />
 											<RankingViewport count={privateRankingColumns.length}>
 												<thead className="sticky top-0 z-20 bg-muted">
 													<tr className="border-b bg-muted/60">
@@ -2796,14 +2877,14 @@ export function AdminPage() {
 														<th className="sticky left-7 z-10 bg-muted px-2 py-2 font-semibold">
 															<div className="flex min-w-0 items-center justify-between gap-2">
 																<span className="truncate">Public</span>
-																<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-xs font-medium text-muted-foreground">r{publicRankingSnapshot.revision}</span>
+																<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-[13px] font-medium text-muted-foreground">r{publicRankingSnapshot.revision}</span>
 															</div>
 														</th>
 														{privateRankingColumns.map(column => (
 															<th key={column.key} className="px-1 py-1 text-center font-semibold">
 																<div className="grid justify-items-center gap-0.5">
 																	<span>{column.label}</span>
-																	<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-xs font-medium text-muted-foreground">r{column.revision}</span>
+																	<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-[13px] font-medium text-muted-foreground">r{column.revision}</span>
 																</div>
 															</th>
 														))}
@@ -2841,7 +2922,7 @@ export function AdminPage() {
 																				{conflict && conflict.amount > 0 ? (
 																					<span
 																						className={cn(
-																							"inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold",
+																							"inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold",
 																							conflict.isConflict && conflict.direction === "up" && "text-emerald-800",
 																							conflict.isConflict && conflict.direction === "down" && "text-rose-700",
 																							!conflict.isConflict && "text-muted-foreground"
@@ -2876,7 +2957,7 @@ export function AdminPage() {
 											</RankingViewport>
 										</>
 									) : (
-										<EmptyState title={adminConnected ? "等待排序資料" : "無法同步排序"} detail={adminConnected ? "會議開始排序後，會自動顯示公開與個人排序。" : "請確認網路後重新連線。"} />
+										<EmptyState title="排序未知" detail="" />
 									)}
 								</div>
 							)}
@@ -2888,9 +2969,10 @@ export function AdminPage() {
 											<FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 											<h2 className="text-sm font-semibold">逐字稿</h2>
 										</div>
-										<Badge variant="outline">{filteredTranscripts.length}</Badge>
+										<Badge variant="outline">{transcriptHistory?.updatedAt ? filteredTranscripts.length : "—"}</Badge>
+										<SyncNote updatedAt={transcriptHistory?.updatedAt ?? null} live={!transcriptHistory?.failed && adminConnected} />
 									</header>
-									{apiError && <ErrorNotice>逐字稿同步失敗，系統會自動重試。</ErrorNotice>}
+
 									{filtered && (
 										<div className="flex items-center justify-between gap-2 text-sm text-slate-600">
 											<span>
@@ -2912,7 +2994,7 @@ export function AdminPage() {
 															</Badge>
 															<span className="font-medium">#{item.id}</span>
 														</div>
-														<span className="text-xs text-muted-foreground">{formatApiTime(item.time_stamp)}</span>
+														<span className="text-[13px] text-muted-foreground">{formatApiTime(item.time_stamp)}</span>
 													</div>
 													<p className="whitespace-pre-wrap break-words leading-5">{item.transcript}</p>
 												</article>
@@ -2920,8 +3002,8 @@ export function AdminPage() {
 										</div>
 									) : (
 										<EmptyState
-											title={filtered ? "找不到符合的逐字稿" : apiError ? "無法載入逐字稿" : "尚無逐字稿"}
-											detail={filtered ? "請更換關鍵字或清除篩選。" : apiError ? "請確認網路連線。" : "請確認參與者已開啟麥克風，發言後會自動顯示逐字稿。"}
+											title={!transcriptHistory?.updatedAt ? "逐字稿未知" : filtered ? "找不到符合的逐字稿" : "尚無逐字稿"}
+											detail={!transcriptHistory?.updatedAt ? "" : filtered ? "請更換關鍵字或清除篩選。" : "參與者發言後會自動顯示逐字稿。"}
 										/>
 									)}
 								</div>
@@ -2934,22 +3016,15 @@ export function AdminPage() {
 											<MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 											<h2 className="text-sm font-semibold">聊天室</h2>
 										</div>
-										<Badge variant="outline">{publicChatMessages.length}</Badge>
+										<Badge variant="outline">{chat?.updatedAt ? publicChatMessages.length : "—"}</Badge>
+										<SyncNote updatedAt={chat?.updatedAt ?? null} live={!chatLoadFailed && adminConnected} />
 									</header>
-									{chatLoadFailed && (
-										<ErrorNotice>
-											無法取得聊天紀錄。
-											<Button size="sm" variant="outline" onClick={() => void loadChatHistory()}>
-												重新載入
-											</Button>
-										</ErrorNotice>
-									)}
 									{chatLoading && !publicChatMessages.length ? (
 										<p role="status" className="text-sm text-slate-600">
 											正在載入聊天紀錄…
 										</p>
 									) : !publicChatMessages.length && !chatLoadFailed ? (
-										<EmptyState title="尚無公開訊息" detail={adminConnected ? "在下方輸入訊息即可開始討論。" : "請重新連線後再傳送訊息。"} />
+										<EmptyState title="尚無公開訊息" detail={adminConnected ? "在下方輸入訊息即可開始討論。" : ""} />
 									) : (
 										publicChatMessages.length > 0 && <PublicChatMessages messages={publicChatMessages} />
 									)}
@@ -2958,7 +3033,7 @@ export function AdminPage() {
 						</div>
 
 						{activeTab === "chat" && (
-							<footer aria-live="polite" className="shrink-0 border-t bg-card p-3 [&_textarea]:max-h-[25dvh] [&_textarea]:overflow-y-auto [&_textarea]:placeholder:text-slate-600">
+							<footer aria-live="polite" className="shrink-0 border-t bg-card p-3 [&_textarea]:max-h-[25dvh] [&_textarea]:overflow-y-auto [&_textarea]:border-input">
 								<PublicChatComposer
 									messageText={publicChatText}
 									error={publicChatError}

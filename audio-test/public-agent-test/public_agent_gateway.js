@@ -133,8 +133,8 @@ async function startAgent() {
 		// log("Starting Public Agent...");
 		startPublicAgent();
 	} catch (err) {
-		window.showAgentStatus?.(err.name === "SyntaxError" ? "音訊服務網址格式錯誤，請修正 apiWsUrl 參數。" : "無法啟動公開音訊，請檢查 Jitsi 與音訊設定。", "error");
-		log("公開音訊啟動失敗： " + (err.message || err), true);
+		window.showAgentStatus?.(err.name === "SyntaxError" ? "音訊服務網址格式錯誤，請檢查音訊網址。" : "無法啟動公開音訊，請檢查會議網址。", "error");
+		log("公開音訊啟動失敗\n  技術細節：" + (err.message || err), true);
 		console.error(err);
 
 		hasStartedAgent = false;
@@ -322,15 +322,15 @@ function connectVadWebSocket() {
 			try {
 				const { type } = JSON.parse(event.data);
 				if (type === "asr_error" || type === "transcript_error" || type === "pipeline_error") {
-					window.showAgentStatus?.("音訊服務無法完成語音辨識，請檢查服務狀態。", "error");
+					window.showAgentStatus?.("音訊服務無法完成語音辨識，請稍後再試。", "error");
 				}
 			} catch {
 				debug("無法讀取音訊服務訊息");
 			}
 		};
 
-		vadWs.onclose = () => {
-			if (hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("音訊服務已中斷，請停止測試並檢查連線後再試。", "error");
+		vadWs.onclose = event => {
+			if (event.target === vadWs && hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("音訊服務已中斷，請檢查音訊網址後再試。", "error");
 			debug("WebSocket closed");
 		};
 
@@ -357,7 +357,7 @@ function startPublicAgent() {
 		if (isStoppingAgent) return;
 
 		window.showAgentStatus?.("無法連上 Jitsi 會議，請檢查會議網址與網路。", "error");
-		log("Jitsi 連線失敗：" + JSON.stringify(err));
+		log("Jitsi 連線失敗\n  技術細節：" + JSON.stringify(err));
 		console.error("Jitsi connection failed:", err);
 		console.error("Jitsi options:", options);
 	});
@@ -436,7 +436,7 @@ function onConnectionSuccess() {
 		// log("✅ Conference object created");
 	} catch (err) {
 		window.showAgentStatus?.("無法連上 Jitsi 會議，請檢查會議網址與網路。", "error");
-		log("Jitsi 會議初始化失敗：" + (err.message || err));
+		log("Jitsi 會議初始化失敗\n  技術細節：" + (err.message || err));
 		console.error(err);
 		return;
 	}
@@ -449,7 +449,7 @@ function onConnectionSuccess() {
 		try {
 			conference.setDisplayName("Public Audio Agent");
 		} catch (err) {
-			log("無法設定顯示名稱：" + err.message);
+			log("無法設定顯示名稱\n  技術細節：" + err.message);
 		}
 		addLocalMicTrackForReceivingTest();
 
@@ -472,7 +472,7 @@ function onConnectionSuccess() {
 
 	conference.on(JitsiMeetJS.events.conference.CONFERENCE_FAILED, error => {
 		window.showAgentStatus?.("無法連上 Jitsi 會議，請檢查會議網址與網路。", "error");
-		log("會議連線失敗：" + JSON.stringify(error));
+		log("會議連線失敗\n  技術細節：" + JSON.stringify(error));
 		console.error("Conference failed:", error);
 	});
 
@@ -549,7 +549,7 @@ function onConnectionSuccess() {
 		// log("conference.join() called");
 	} catch (err) {
 		window.showAgentStatus?.("加入 Jitsi 會議失敗，請檢查會議設定。", "error");
-		log("加入會議失敗：" + (err.message || err));
+		log("加入會議失敗\n  技術細節：" + (err.message || err));
 		console.error(err);
 	}
 }
@@ -792,7 +792,7 @@ function startAudioElementPipeline(jitsiTrack, participantId) {
 		// log("✅ Jitsi track attached to audio element");
 	} catch (err) {
 		window.showAgentStatus?.("無法接收 Jitsi 音軌，請檢查會議連線。", "error");
-		log("無法接收 Jitsi 音軌：" + err.message);
+		log("無法接收 Jitsi 音軌\n  技術細節：" + err.message);
 
 		return function cleanup() {
 			try {
@@ -871,13 +871,13 @@ function startAudioElementPipeline(jitsiTrack, participantId) {
 				}
 			} catch (err) {
 				window.showAgentStatus?.("無法處理公開音訊，請檢查音訊設定。", "error");
-				log("無法處理音訊：" + err.message);
+				log("無法處理音訊\n  技術細節：" + err.message);
 				console.error(err);
 			}
 		})
 		.catch(err => {
 			window.showAgentStatus?.("瀏覽器無法播放遠端音訊，請允許此網站播放聲音。", "error");
-			log("無法播放遠端音訊：" + err.message);
+			log("無法播放遠端音訊\n  技術細節：" + err.message);
 		});
 
 	mediaStreamTrack.onmute = () => {
@@ -1085,7 +1085,7 @@ async function addLocalMicTrackForReceivingTest() {
 			// log("🔇 Local mic track muted");
 		} catch (err) {
 			window.showAgentStatus?.("本機麥克風靜音失敗，請停止測試並檢查裝置。", "error");
-			log("麥克風靜音失敗：" + err.message);
+			log("麥克風靜音失敗\n  技術細節：" + err.message);
 		}
 
 		await conference.addTrack(audioTrack);
@@ -1099,7 +1099,7 @@ async function addLocalMicTrackForReceivingTest() {
 				? "找不到麥克風，請連接裝置後再試。"
 				: "Jitsi 無法加入本機音軌，請檢查麥克風與會議設定。";
 		window.showAgentStatus?.(message, "error");
-		log("加入本機音軌失敗：" + (err.message || err));
+		log("加入本機音軌失敗\n  技術細節：" + (err.message || err));
 		console.error(err);
 	}
 }
