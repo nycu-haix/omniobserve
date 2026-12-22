@@ -408,7 +408,7 @@
             agentScript.onload = () => {
               if (!document.getElementById("connection").classList.contains("error")) {
                 document.getElementById("startBtn").disabled = false;
-                showAgentStatus("已就緒，可開始接收公開發言音訊。", "running");
+                showAgentStatus("已就緒，可開始接收公開發言音訊。");
               }
             };
             agentScript.onerror = () => {

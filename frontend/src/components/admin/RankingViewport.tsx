@@ -40,7 +40,7 @@ export function RankingViewport({ count, children }: { count: number; children: 
 	}, [count]);
 	return (
 		<>
-			<div className="text-[13px] leading-5 text-slate-600">
+			<div className="text-sm leading-5 text-slate-600">
 				<p>排序版本：r0 尚未調整，r1 以上表示已更新。</p>
 				{count ? (
 					<p>
@@ -50,7 +50,7 @@ export function RankingViewport({ count, children }: { count: number; children: 
 								<strong>
 									顯示 {visible}／{count} 位，左右捲動比較。
 								</strong>
-								<Button size="sm" variant="outline" onClick={nextColumn}>
+								<Button size="sm" className="text-sm" variant="outline" onClick={nextColumn}>
 									{atEnd ? "回到第一欄" : "下一欄 →"}
 								</Button>
 							</span>
@@ -62,7 +62,7 @@ export function RankingViewport({ count, children }: { count: number; children: 
 			</div>
 			<div ref={viewport} className="overflow-auto rounded-lg border bg-background [mask-composite:intersect] xl:max-h-[calc(100dvh-16rem)]" tabIndex={0} role="region" aria-label="各參與者的排序差異">
 				<table
-					className="w-full table-fixed border-separate border-spacing-0 text-left text-[13px] [&_td]:border-b min-w-[calc(140px+var(--people)*50px)] md:min-w-[calc(140px+var(--people)*60px)]"
+					className="w-full table-fixed border-separate border-spacing-0 text-left text-sm [&_td]:border-b min-w-[calc(140px+var(--people)*50px)] md:min-w-[calc(140px+var(--people)*60px)]"
 					style={{ "--people": count } as CSSProperties}
 				>
 					<colgroup>
