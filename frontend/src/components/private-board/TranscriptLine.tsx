@@ -34,6 +34,7 @@ export function TranscriptLine({ line, onJumpToBlock, ideaBlockStatus = "raw", i
 				>
 					<div className="flex min-w-0 flex-col items-start gap-1">
 						{line.source === "public" && speakerName && <span className="text-xs font-semibold text-muted-foreground">{speakerName}</span>}
+						{isPrivate && isOwn && <span className="text-xs font-semibold text-muted-foreground">你的悄悄話</span>}
 						<span>{line.text}</span>
 						{line.time && <span className="whitespace-nowrap text-xs text-muted-foreground">{line.time}</span>}
 					</div>

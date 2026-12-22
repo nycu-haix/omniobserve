@@ -363,10 +363,28 @@ function isCallDownStatus(status: JitsiConnectionStatus) {
 	return status === "unavailable" || status === "closed";
 }
 
-function MicStatusIndicator({ snapshot, ownStatus, ownTone, isCallDown }: { snapshot: JitsiAudioSnapshot; ownStatus: string; isCallDown: boolean; ownTone: "active" | "idle" | "error" }) {
+function MicStatusIndicator({
+	snapshot,
+	ownStatus,
+	ownTone,
+	isCallDown,
+	isSessionDown
+}: {
+	snapshot: JitsiAudioSnapshot;
+	ownStatus: string;
+	isCallDown: boolean;
+	isSessionDown: boolean;
+	ownTone: "active" | "idle" | "error";
+}) {
 	const activeSpeaker = snapshot.participants.find(participant => participant.isDominant && !participant.isMuted) ?? snapshot.participants.find(participant => participant.isDominant);
 	const openMics = snapshot.participants.filter(participant => !participant.isMuted);
-	const statusLabel = isCallDown ? "視訊未連線，其他人聽不到你" : !snapshot.connected ? "視訊連線中" : activeSpeaker ? `發言中：${activeSpeaker.displayName}` : "目前無人發言";
+	const statusLabel = isCallDown
+		? "視訊未連線，其他人聽不到你"
+		: !snapshot.connected
+			? "視訊連線中"
+			: activeSpeaker
+				? `${isSessionDown ? "視訊仍連線，" : ""}發言中：${activeSpeaker.displayName}`
+				: "目前無人發言";
 
 	return (
 		<div
@@ -1118,6 +1136,7 @@ function LostAtSeaRankingPanel({
 	readOnly?: boolean;
 }) {
 	const ownerLabel = getRankingOwnerLabel(participantDisplayName, participantId);
+	const hasRankDeltas = items.some(item => (getRankDelta?.(item) ?? 0) !== 0);
 	const componentGroups = getRankingComponentGroups(
 		items.map(item => ({
 			id: item.id,
@@ -1145,13 +1164,17 @@ function LostAtSeaRankingPanel({
 				</div>
 			)}
 			{items.length > 0 && !readOnly && (
-				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:text-xs short:leading-4")}>
+				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:max-h-5 md:overflow-hidden", !pausedReason && "short:text-xs short:leading-4")}>
 					<span className={cn(pausedReason ? "flex items-center gap-1.5 font-medium text-foreground" : "short:hidden")}>
 						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
 					</span>
-					{!pausedReason && <span className="short:hidden">第 1 名最優先</span>}
-					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 後（差 4 名以上上色）</span>}
+					{!pausedReason && <span className={cn("short:hidden", hasRankDeltas && "md:hidden")}>第 1 名最優先</span>}
+					{hasRankDeltas && (
+						<span title="數字是與 Public 排序的名次差，差 4 名以上會上色">
+							▲ 比 Public 前、▼ 後<span className="md:hidden">（差 4 名以上上色）</span>
+						</span>
+					)}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -3020,6 +3043,7 @@ export default function MeetingRoom() {
 							<MicStatusIndicator
 								snapshot={displayedJitsiAudioSnapshot}
 								isCallDown={isCallDown}
+								isSessionDown={isConnectionLost || isConnectionStopped}
 								ownStatus={ownMicStatus}
 								ownTone={isMicDisabledForRole ? "idle" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
@@ -3031,7 +3055,7 @@ export default function MeetingRoom() {
 								className={cn(
 									"h-9 gap-2 px-4 text-sm",
 									isPublicSpeechLocked
-										? "disabled:opacity-70"
+										? "border-dashed text-muted-foreground disabled:opacity-70"
 										: micMode !== "public" && (isCallDown ? "border-dashed text-muted-foreground" : "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive")
 								)}
 								aria-pressed={micMode === "public"}
@@ -3042,9 +3066,11 @@ export default function MeetingRoom() {
 							>
 								{isPublicSpeechLocked || isCallDown ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
 								{micMode === "public" ? "結束公開發言" : "公開發言"}
-								<span className="touch:hidden">
-									<ShortcutKey label="Space" />
-								</span>
+								{!isPublicSpeechLocked && (
+									<span className="touch:hidden">
+										<ShortcutKey label="Space" />
+									</span>
+								)}
 							</Button>
 							<Button
 								type="button"

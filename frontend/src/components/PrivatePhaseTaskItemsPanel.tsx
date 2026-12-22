@@ -434,7 +434,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	};
 
 	return (
-		<section className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto]" aria-label="第一階段改善項目">
+		<section className="flex h-full min-h-0 flex-col" aria-label="第一階段改善項目">
 			<div className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto pr-1">
 				<div className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
@@ -555,7 +555,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					)}
 				</div>
 			</div>
-			<div className="flex flex-wrap items-center gap-2 border-t bg-background pt-2">
+			<div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2">
 				{selectedComponent ? (
 					<div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-muted py-1 pl-3 pr-1 text-sm leading-6">
 						<span className="min-w-0 flex-1 break-words">{previewStatement || `${selectedComponent.label_zh}：再選改善動作`}</span>

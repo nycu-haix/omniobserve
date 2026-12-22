@@ -344,7 +344,7 @@ export function IdeaBlockItem({
 			) : (
 				<button
 					type="button"
-					className="flex min-w-20 flex-1 items-center gap-2 rounded-sm py-0.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default touch:min-h-11"
+					className="flex min-w-20 flex-1 items-center gap-2 max-sm:min-w-[min(9.5rem,100%)] rounded-sm py-0.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default touch:min-h-11"
 					aria-expanded={canToggle ? !!block.expanded : undefined}
 					disabled={!canToggle}
 					onClick={event => {
