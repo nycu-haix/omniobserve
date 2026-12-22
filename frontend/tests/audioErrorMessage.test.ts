@@ -23,13 +23,14 @@ test("unknown gateway errors do not leak technical text", () => {
 });
 
 test("own mic status never claims to record when nothing is captured", () => {
-	const base = { isStreaming: true, isDisabledForRole: false } as const;
+	const base = { isStreaming: true, isConnected: true, isDisabledForRole: false } as const;
 	assert.equal(describeOwnMicStatus({ ...base, micMode: "private", capture: "ok" }), "正在記錄悄悄話");
 	assert.equal(describeOwnMicStatus({ ...base, micMode: "private", capture: "unrecorded" }), "悄悄話沒有被記錄");
 	assert.equal(describeOwnMicStatus({ ...base, micMode: "public", capture: "blocked" }), "麥克風無法使用");
 	assert.equal(describeOwnMicStatus({ ...base, micMode: "private", capture: "ok", isStreaming: false }), "麥克風準備中");
+	assert.equal(describeOwnMicStatus({ ...base, micMode: "private", capture: "ok", isStreaming: false, isConnected: false }), "尚未收音，等待連線");
 });
 
 test("public speech is still described as public when only the transcript is missing", () => {
-	assert.match(describeOwnMicStatus({ micMode: "public", capture: "unrecorded", isStreaming: false, isDisabledForRole: false }), /公開發言中/);
+	assert.match(describeOwnMicStatus({ micMode: "public", capture: "unrecorded", isStreaming: false, isConnected: true, isDisabledForRole: false }), /公開發言中/);
 });

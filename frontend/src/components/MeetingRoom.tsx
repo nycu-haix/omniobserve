@@ -355,12 +355,12 @@ function MicStatusIndicator({ snapshot, ownStatus, ownTone }: { snapshot: JitsiA
 
 	return (
 		<div
-			className="grid min-w-0 flex-1 gap-0.5 text-xs leading-4 text-muted-foreground"
+			className="grid min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground"
 			title={openMics.length > 0 ? `${statusLabel}。已開麥：${openMics.map(participant => participant.displayName).join("、")}` : statusLabel}
 		>
 			<p className="flex min-w-0 items-center gap-1.5" role="status">
 				<span className={cn("h-2 w-2 shrink-0 rounded-full", ownTone === "active" ? "bg-emerald-600" : ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
-				<span className={cn("min-w-0 truncate font-semibold", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
+				<span className={cn("min-w-0 truncate text-sm font-semibold", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
 			</p>
 			<p className="flex min-w-0 items-center gap-1.5">
 				<Volume2 className={cn("-mx-0.5 h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
@@ -823,10 +823,17 @@ function isJoinRejectedMessage(message: object | null): message is {
 	return !!message && "type" in message && message.type === "join_rejected";
 }
 
-function RankingCutoffSeparator({ scope, limit, changeCount }: { scope: RankingScope; limit: number; changeCount: number }) {
+function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scope: RankingScope; limit: number; changeCount: number; itemCount: number }) {
 	const { setNodeRef, isOver } = useDroppable({
 		id: getRankingCutoffDropId(scope)
 	});
+	if (changeCount >= itemCount) {
+		return (
+			<p ref={setNodeRef} className={cn("rounded-md px-1 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors", isOver && "bg-primary/5 text-primary")}>
+				{itemCount} 項都會納入改善排序（最多 {limit} 項）。不想改動的項目可以拖到這裡。
+			</p>
+		);
+	}
 	const label = changeCount >= limit ? `前 ${limit} 個會納入改善排序；以下項目不會改動` : `前 ${changeCount} 個會納入改善排序（最多 ${limit} 個）；以下項目不會改動`;
 	return (
 		<div
@@ -982,6 +989,7 @@ function SortableLostAtSeaItem({
 					</span>
 				)}
 			</span>
+			{!hasRankDelta && typeof rankDelta === "number" && <span aria-hidden="true" />}
 			{hasRankDelta && (
 				<span
 					className={cn(
@@ -1106,15 +1114,19 @@ function LostAtSeaRankingPanel({
 				</div>
 			)}
 			{items.length > 0 && !readOnly && (
-				<p className="flex shrink-0 flex-wrap gap-x-3 px-1 text-xs leading-5 text-muted-foreground short:hidden">
-					<span>共 {items.length} 項，拖曳或點名次調整</span>
+				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:hidden")}>
+					<span className={cn(pausedReason && "flex items-center gap-1.5 font-medium text-foreground")}>
+						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
+					</span>
 					{items.some(item => (getRankDelta?.(item) ?? 0) !== 0) && <span>▲ 比 Public 前、▼ 比 Public 後</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
 			{items.map((item, index) => (
 				<Fragment key={item.id}>
-					{!readOnly && rankingLimit !== undefined && changeCount !== undefined && index === changeCount && <RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} />}
+					{!readOnly && rankingLimit !== undefined && changeCount !== undefined && index === changeCount && (
+						<RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} itemCount={items.length} />
+					)}
 					<SortableLostAtSeaItem
 						item={item}
 						rankDelta={getRankDelta?.(item)}
@@ -1131,7 +1143,9 @@ function LostAtSeaRankingPanel({
 					/>
 				</Fragment>
 			))}
-			{!readOnly && rankingLimit !== undefined && changeCount !== undefined && changeCount >= items.length && <RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} />}
+			{!readOnly && rankingLimit !== undefined && changeCount !== undefined && changeCount >= items.length && (
+				<RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} itemCount={items.length} />
+			)}
 		</div>
 	);
 
@@ -1290,8 +1304,10 @@ function TaskWorkspace({
 	const isCapstoneUploadAvailable = isCapstoneTask && (currentPhase === "private" || isPrivatePhase1(currentPhase) || isPrivatePhase2(currentPhase));
 	const taskReferencePanelId = "task-reference-panel";
 	const isNarrowLayout = useMediaQuery("(max-width: 767px)");
-	const [narrowPaneContent, setNarrowPaneContent] = useState<TaskPaneContent | null>(null);
 	const [isTaskReferenceOpen, setIsTaskReferenceOpen] = useState(false);
+	const closeTaskReference = useCallback(() => setIsTaskReferenceOpen(false), []);
+	const referenceSheetRef = useDialogFocus<HTMLDivElement>(isTaskReferenceOpen && isNarrowLayout, closeTaskReference);
+	const [narrowPaneContent, setNarrowPaneContent] = useState<TaskPaneContent | null>(null);
 	const [referenceImageStatus, setReferenceImageStatus] = useState({ src: "", retryToken: 0, failed: false });
 	const normalizedReferenceImageSrc = referenceImageSrc || "";
 	const referenceImageRetryToken = referenceImageStatus.src === normalizedReferenceImageSrc ? referenceImageStatus.retryToken : 0;
@@ -1375,7 +1391,7 @@ function TaskWorkspace({
 		<section
 			className={cn(
 				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 short:gap-1.5 short:p-2",
-				(isTaskReferenceOpen && phase1BuilderEnabled) || (isCapstoneTask && !isCapstoneItemListLoaded) ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
+				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout) || (isCapstoneTask && !isCapstoneItemListLoaded) ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
 			)}
 			aria-label="任務"
 		>
@@ -1397,8 +1413,8 @@ function TaskWorkspace({
 							onClick={() => setIsTaskReferenceOpen(current => !current)}
 						>
 							<Info className="h-3.5 w-3.5" aria-hidden="true" />
-							<span>元件說明</span>
-							{isTaskReferenceOpen ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
+							<span>{isNarrowLayout ? "看海報與元件" : "元件說明"}</span>
+							{isNarrowLayout ? null : isTaskReferenceOpen ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
 						</Button>
 					)}
 					{isCapstoneItemListLoaded && isCapstoneUploadAvailable && <CapstoneUploadButton onUpload={onCapstoneItemUpload} />}
@@ -1406,7 +1422,35 @@ function TaskWorkspace({
 					{headerStatus}
 				</div>
 			</header>
-			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} />}
+			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && !isNarrowLayout && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} />}
+			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && isNarrowLayout && (
+				<div className="fixed inset-0 z-[60] flex items-end bg-foreground/40" onClick={closeTaskReference}>
+					<div
+						ref={referenceSheetRef}
+						id={taskReferencePanelId}
+						role="dialog"
+						aria-modal="true"
+						aria-label="海報與元件說明"
+						tabIndex={-1}
+						className="grid max-h-[88dvh] w-full grid-rows-[auto_minmax(0,1fr)] rounded-t-lg border bg-card"
+						onClick={event => event.stopPropagation()}
+					>
+						<div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+							<h2 className="text-base font-semibold">海報與元件說明</h2>
+							<Button type="button" variant="outline" size="sm" onClick={closeTaskReference}>
+								回到編輯
+							</Button>
+						</div>
+						<div className="grid content-start gap-4 overflow-y-auto p-4">
+							{referenceImageDisplaySrc && !isReferenceImageFailed && (
+								<img className="w-full rounded-md border bg-white object-contain" src={referenceImageDisplaySrc} alt={referenceImageAlt || taskTitle} />
+							)}
+							<TaskReferenceList title="海報元件" items={phase1Builder.components} getDescription={getComponentReferenceDescription} getMeta={getComponentReferenceMeta} />
+							<TaskReferenceList title="改善動作" items={phase1Builder.actions} getDescription={getActionReferenceDescription} getMeta={getActionDetailHint} />
+						</div>
+					</div>
+				</div>
+			)}
 			{isCapstoneUploadAvailable && !isCapstoneItemListLoaded && <CapstoneTaskItemUploadPanel itemCount={capstoneItemCount} uploadError={capstoneUploadError} onUpload={onCapstoneItemUpload} />}
 			<div className="min-h-0 overflow-hidden">
 				{loadStatus !== "ready" ? (
@@ -1692,7 +1736,7 @@ function TaskPane({
 				className={cn("flex min-h-10 shrink-0 items-center justify-between gap-2 border-b bg-muted/35 px-3 py-1.5 short:min-h-7 short:py-0.5", isCollapsed && "min-h-0 justify-center border-b-0 p-1")}
 			>
 				<div className="flex min-w-0 items-center gap-2">
-					<div
+					<h2
 						className={cn(
 							"truncate text-sm font-medium",
 							isCollapsed && "text-xs text-muted-foreground",
@@ -1700,7 +1744,7 @@ function TaskPane({
 						)}
 					>
 						{TASK_PANE_CONTENT_LABELS[pane.content]}
-					</div>
+					</h2>
 				</div>
 			</header>
 			<div className={cn("min-h-0 overflow-hidden p-2", isCollapsed && "hidden")}>{children}</div>
@@ -1784,7 +1828,8 @@ export default function MeetingRoom() {
 	const isMicDisabledForRole = audioError === AUDIO_TRANSCRIPTION_DISABLED_MESSAGE;
 	const isMicBlocked = micCapture === "blocked";
 	const isWhisperLost = micMode === "private" && micCapture !== "ok";
-	const ownMicStatus = describeOwnMicStatus({ micMode, capture: micCapture, isStreaming: isAudioStreaming, isDisabledForRole: isMicDisabledForRole });
+	const isWhisperRecording = micMode === "private" && micCapture === "ok" && isAudioStreaming;
+	const ownMicStatus = describeOwnMicStatus({ micMode, capture: micCapture, isStreaming: isAudioStreaming, isConnected, isDisabledForRole: isMicDisabledForRole });
 	const isCompactLayout = useMediaQuery("(max-width: 1279px)");
 	const isBoardHidden = isCompactLayout ? activeView !== "board" : isPrivateBoardCollapsed;
 	const isVideoCollapsed = isJitsiCollapsed && !isCompactLayout;
@@ -2271,6 +2316,13 @@ export default function MeetingRoom() {
 		window.setTimeout(() => privateBoardRef.current?.openLatestUnreadIdeaBlock(), 0);
 	}, []);
 
+	const openIdeaComposer = useCallback(() => {
+		setIsJitsiFocused(false);
+		setActiveView("board");
+		setIsPrivateBoardCollapsed(false);
+		window.setTimeout(() => privateBoardRef.current?.focusIdeaComposer(), 0);
+	}, []);
+
 	const openUnreadPublicChat = useCallback(() => {
 		setActiveView("board");
 		setIsPrivateBoardCollapsed(false);
@@ -2534,6 +2586,17 @@ export default function MeetingRoom() {
 			style={meetingLayoutStyle}
 		>
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
+			<nav
+				className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:left-2 focus-within:top-2 focus-within:z-[80] focus-within:flex focus-within:gap-2 focus-within:rounded-md focus-within:border focus-within:bg-background focus-within:p-2 focus-within:shadow-md"
+				aria-label="快速跳轉"
+			>
+				<Button type="button" size="sm" variant="outline" onClick={() => document.getElementById("speech-controls")?.querySelector("button")?.focus()}>
+					跳到發言控制
+				</Button>
+				<Button type="button" size="sm" variant="outline" onClick={openIdeaComposer}>
+					跳到想法輸入
+				</Button>
+			</nav>
 			<div className="sr-only" role="status">
 				{getSessionPhaseLabel(currentPhase)}
 			</div>
@@ -2733,12 +2796,10 @@ export default function MeetingRoom() {
 
 				<div className="col-start-1 row-start-4 grid gap-1.5 xl:row-start-4 xl:pt-1">
 					{(isConnectionStopped || isConnectionLost) && (
-						<StatusBanner tone="error" title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"} detail="排序和聊天室會在恢復連線後同步。">
-							{isConnectionStopped && (
-								<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={reconnect}>
-									重新連線
-								</Button>
-							)}
+						<StatusBanner tone="error" title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"} detail="排序與聊天已暫停。想法仍可輸入，沒存成功時文字會保留。">
+							<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={reconnect}>
+								{isConnectionStopped ? "重新連線" : "立即重試"}
+							</Button>
 						</StatusBanner>
 					)}
 					{rankingError && (
@@ -2751,9 +2812,14 @@ export default function MeetingRoom() {
 					{audioErrorDescription && !isConnectionStopped && (
 						<StatusBanner tone={audioErrorDescription.tone} title={audioErrorDescription.title} detail={audioErrorDescription.detail}>
 							{audioErrorDescription.canRetry && (
-								<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={handleAudioReconnect}>
-									重新連線音訊
-								</Button>
+								<>
+									<Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={openIdeaComposer}>
+										改用文字
+									</Button>
+									<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={handleAudioReconnect}>
+										重新連線音訊
+									</Button>
+								</>
 							)}
 						</StatusBanner>
 					)}
@@ -2784,7 +2850,7 @@ export default function MeetingRoom() {
 								ownTone={isMicDisabledForRole ? "idle" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
 						</div>
-						<div className="order-last col-span-2 grid grid-cols-2 gap-2 sm:order-none sm:col-span-1 sm:flex sm:justify-center" role="group" aria-label="發言方式">
+						<div className="order-last col-span-2 grid grid-cols-2 gap-2 sm:order-none sm:col-span-1 sm:flex sm:justify-center" id="speech-controls" role="group" aria-label="發言方式">
 							<Button
 								type="button"
 								variant={micMode === "public" && !isMicBlocked ? "destructive" : "outline"}
@@ -2793,21 +2859,21 @@ export default function MeetingRoom() {
 									isMicBlocked ? "disabled:opacity-70" : micMode !== "public" && "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
 								)}
 								aria-pressed={micMode === "public" && !isMicBlocked}
-								aria-label={`公開發言，${isMicBlocked ? ownMicStatus : publicMicToggleLabel}`}
+								aria-label={micMode === "public" && !isMicBlocked ? "結束公開發言，切回悄悄話" : `公開發言，${isMicBlocked ? ownMicStatus : publicMicToggleLabel}`}
 								title={isMicBlocked ? ownMicStatus : publicMicToggleLabel}
 								disabled={isMicBlocked}
 								onClick={handlePublicMicActivation}
 							>
 								{isMicBlocked ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-								公開發言
+								{micMode === "public" && !isMicBlocked ? "結束公開發言" : "公開發言"}
 								<span className="touch:hidden">
 									<ShortcutKey label="Space" />
 								</span>
 							</Button>
 							<Button
 								type="button"
-								className={cn("h-9 gap-2 px-4 text-sm", isWhisperLost && "border-dashed disabled:opacity-70")}
-								variant={micMode === "private" && !isWhisperLost ? "default" : "outline"}
+								className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed disabled:opacity-70")}
+								variant={isWhisperRecording ? "default" : "outline"}
 								aria-pressed={micMode === "private" && !isMicBlocked}
 								disabled={isMicBlocked}
 								onClick={() => void handleMic("private")}

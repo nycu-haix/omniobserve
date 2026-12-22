@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
 import { getActionReferenceDescription, getComponentReferenceCategoryLabel, getComponentReferenceDescription, groupComponentReferenceOptions } from "../lib/taskItemReference";
 import { cn } from "../lib/utils";
@@ -109,36 +109,6 @@ function minimumItemCount(builder: Phase1BuilderConfig): number {
 	return Number.isFinite(configuredMinimum) && configuredMinimum > 0 ? Math.floor(configuredMinimum) : 4;
 }
 
-function PhaseTaskItemThresholdSeparator({ label }: { label: string }) {
-	return (
-		<div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 py-1 text-xs font-medium text-muted-foreground">
-			<span className="h-px bg-border" />
-			<span className="max-w-[min(28rem,70vw)] rounded-full border bg-background px-3 py-1 text-center leading-5">{label}</span>
-			<span className="h-px bg-border" />
-		</div>
-	);
-}
-
-function KeywordDropSlot({ label, selectedOption, isActive, onClear }: { label: string; selectedOption?: Phase1BuilderOption; isActive: boolean; onClear: () => void }) {
-	return (
-		<div className={cn("flex min-h-12 items-center justify-between gap-3 rounded-md border border-dashed bg-card px-3 py-2 transition-colors", isActive && "border-primary/60 bg-primary/5")}>
-			<div className="flex min-w-0 items-baseline gap-2">
-				<span className="shrink-0 text-xs font-semibold text-muted-foreground">{label}</span>
-				{selectedOption ? (
-					<span className="min-w-0 truncate text-sm font-semibold leading-6">{selectedOption.label_zh}</span>
-				) : (
-					<span className="text-sm leading-6 text-muted-foreground">尚未選擇</span>
-				)}
-			</div>
-			{selectedOption && (
-				<Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="清除" aria-label={`清除${label}`} onClick={onClear}>
-					<X className="h-3.5 w-3.5" />
-				</Button>
-			)}
-		</div>
-	);
-}
-
 function KeywordChip({
 	kind,
 	option,
@@ -242,6 +212,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const [movingItemId, setMovingItemId] = useState<number | null>(null);
 	const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [isComponentListOpen, setIsComponentListOpen] = useState(false);
+	const builderRef = useRef<HTMLDivElement | null>(null);
 	const participantUserId = getParticipantUserId(participantId);
 	const selectedComponent = builder.components.find(item => item.id === form.componentId);
 	const availableActions = getAllowedActionsForComponent(selectedComponent, builder.actions);
@@ -347,6 +319,9 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	};
 
 	const selectKeyword = (kind: KeywordKind, id: string) => {
+		if (kind === "component") {
+			setIsComponentListOpen(false);
+		}
 		setForm(current => {
 			if (kind === "component") {
 				const component = builder.components.find(item => item.id === id);
@@ -373,6 +348,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 
 	const editTaskItem = (item: PrivatePhaseTaskItem) => {
 		setEditingItemId(item.id);
+		builderRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
 		setForm({
 			componentId: item.component_id,
 			actionId: item.action_id,
@@ -441,23 +417,25 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	};
 
 	return (
-		<section className="grid h-full min-h-0 content-start gap-4 overflow-y-auto pr-1" aria-label="第一階段改善項目">
-			<div className="grid gap-2" aria-label="優先改善項目清單">
-				<div className="flex items-center justify-between gap-3">
-					<h3 className="text-sm font-semibold">優先改善項目</h3>
-					<span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
-						{items.length} / 至少 {requiredItemCount}
-					</span>
-				</div>
-				{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
-				{!isLoading && items.length === 0 && (
-					<div className="grid min-h-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
-						<p className="max-w-xs p-3 text-center leading-6">尚無改善項目。從下方選一個海報元件和改善動作，再按「新增」。</p>
+		<section className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_auto]" aria-label="第一階段改善項目">
+			<div className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto pr-1">
+				<div className="grid gap-2" aria-label="優先改善項目清單">
+					<div className="flex items-center justify-between gap-3">
+						<h3 className="text-sm font-semibold">優先改善項目</h3>
+						<span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+							{items.length >= requiredItemCount && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
+							{items.length} 項 · 至少 {requiredItemCount} 項
+						</span>
 					</div>
-				)}
-				{!isLoading &&
-					sortPrivatePhaseTaskItems(items).map((item, index, sortedItems) => (
-						<div key={item.id} className="contents">
+					{items.length > 0 && <p className="text-[13px] leading-5 text-muted-foreground">所有項目都會帶入下一階段。</p>}
+					{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
+					{!isLoading && items.length === 0 && (
+						<div className="grid min-h-32 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">
+							<p className="max-w-xs p-3 text-center leading-6">尚無改善項目。先選海報元件，再選改善動作，然後按「新增」。</p>
+						</div>
+					)}
+					{!isLoading &&
+						sortPrivatePhaseTaskItems(items).map((item, index, sortedItems) => (
 							<PrivatePhaseTaskItemRow
 								key={item.id}
 								item={item}
@@ -470,140 +448,139 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 								onEdit={editTaskItem}
 								onDelete={itemId => void deleteTaskItem(itemId)}
 							/>
-							{index === requiredItemCount - 1 && <PhaseTaskItemThresholdSeparator label={`最低 ${requiredItemCount} 個門檻；下面的項目也會全部帶入下一階段`} />}
-						</div>
-					))}
-			</div>
-
-			<div className="grid gap-3 rounded-md border bg-background p-3" aria-label="建立第一階段改善項目">
-				<div className="grid gap-3 sm:grid-cols-2">
-					<KeywordDropSlot
-						label="海報元件"
-						selectedOption={selectedComponent}
-						isActive={!!selectedComponent}
-						onClear={() => {
-							setForm(current => ({ ...current, componentId: "", actionId: "", detail: "" }));
-							setError(null);
-						}}
-					/>
-					<KeywordDropSlot
-						label="改善動作"
-						selectedOption={selectedAction}
-						isActive={!!selectedAction}
-						onClear={() => {
-							setForm(current => ({ ...current, actionId: "", detail: "" }));
-							setError(null);
-						}}
-					/>
+						))}
 				</div>
-				<div className="sticky bottom-0 z-10 order-last -mx-3 -mb-3 flex items-center gap-2 rounded-b-md border-t bg-background p-3">
-					<div className="min-w-0 flex-1 rounded-md bg-muted px-3 py-2 text-sm leading-6 text-foreground">
-						<span className="break-words">{previewStatement || (selectedComponent ? "再選一個改善動作" : "先選海報元件，再選改善動作")}</span>
-					</div>
-					<div className="flex shrink-0 gap-2">
-						{editingItemId !== null && (
-							<Button type="button" variant="outline" size="icon" className="h-10 w-10" title="取消編輯" aria-label="取消編輯" onClick={resetForm}>
+
+				<div ref={builderRef} className="grid scroll-mt-1 gap-4 rounded-md border bg-muted/40 p-3" role="group" aria-label="建立第一階段改善項目">
+					<>
+						<div className="grid gap-2">
+							<div className="flex items-center justify-between gap-2">
+								<h4 className="text-sm font-semibold">1. 海報元件{selectedComponent && <span className="font-normal text-muted-foreground md:hidden">：{selectedComponent.label_zh}</span>}</h4>
+								{selectedComponent && !isComponentListOpen && (
+									<Button type="button" variant="outline" size="sm" className="md:hidden" onClick={() => setIsComponentListOpen(true)}>
+										更換元件
+									</Button>
+								)}
+							</div>
+							<div className={cn("grid gap-2", selectedComponent && !isComponentListOpen && "max-md:hidden")}>
+								{componentGroups.map(group => (
+									<section key={group.id} className="grid gap-1.5" aria-label={`海報元件：${group.label}`}>
+										<div className="text-xs font-semibold text-muted-foreground">{group.label}</div>
+										<div className="flex flex-wrap gap-2">
+											{group.items.map(component => (
+												<KeywordChip
+													key={component.id}
+													kind="component"
+													option={component}
+													isSelected={component.id === form.componentId}
+													showCategoryLabel={false}
+													onSelect={() => selectKeyword("component", component.id)}
+												/>
+											))}
+										</div>
+									</section>
+								))}
+							</div>
+						</div>
+						<div className="grid gap-2">
+							<h4 className="text-sm font-semibold">2. 改善動作</h4>
+							{selectedComponent ? (
+								<div className="flex flex-wrap gap-2">
+									{availableActions.map(action => (
+										<KeywordChip key={action.id} kind="action" option={action} isSelected={action.id === form.actionId} onSelect={() => selectKeyword("action", action.id)} />
+									))}
+									{availableActions.length === 0 && <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">此元件目前沒有可用動作</div>}
+								</div>
+							) : (
+								<div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">先選擇海報元件</div>
+							)}
+							{selectedActionRequiresDetail && selectedActionUsesLibraryNumber && (
+								<label className="grid max-w-56 gap-1.5">
+									<span className="text-xs font-medium text-muted-foreground">{selectedAction?.detail_input?.label_zh || "Library 編號"}</span>
+									<input
+										value={form.detail}
+										inputMode="numeric"
+										pattern="[0-9]*"
+										className="h-10 rounded-md border bg-background px-3 py-2 text-sm touch:h-11 touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
+										placeholder={selectedAction?.detail_input?.placeholder_zh || "例如：7"}
+										onChange={event => {
+											setForm(current => ({ ...current, detail: event.target.value }));
+											setError(null);
+										}}
+									/>
+									{(isLibraryNumberInvalid || normalizedDetail.length > 0) && (
+										<span className={cn("text-xs text-muted-foreground", isLibraryNumberInvalid && "text-destructive")}>{isLibraryNumberInvalid ? "請輸入正整數" : `編號 ${normalizedDetail}`}</span>
+									)}
+								</label>
+							)}
+							{selectedActionRequiresDetail && !selectedActionUsesLibraryNumber && (
+								<label className="grid gap-1.5">
+									<span className="text-xs font-medium text-muted-foreground">自訂動作內容</span>
+									<textarea
+										value={form.detail}
+										maxLength={280}
+										className="min-h-20 resize-y rounded-md border bg-background px-3 py-2 text-sm touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
+										placeholder="例如：改成更有活動邀請感的語氣"
+										onChange={event => {
+											setForm(current => ({ ...current, detail: event.target.value }));
+											setError(null);
+										}}
+									/>
+									{normalizedDetail.length > 0 && <span className="text-xs text-muted-foreground">{form.detail.length} / 280</span>}
+								</label>
+							)}
+						</div>
+					</>
+					{error && (
+						<p className="text-xs leading-5 text-destructive" role="alert">
+							{error}
+						</p>
+					)}
+				</div>
+			</div>
+			<div className="flex flex-wrap items-center gap-2 border-t bg-background pt-2">
+				{selectedComponent ? (
+					<div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-muted py-1 pl-3 pr-1 text-sm leading-6">
+						<span className="min-w-0 flex-1 break-words">{previewStatement || `${selectedComponent.label_zh}：再選改善動作`}</span>
+						{editingItemId === null && (
+							<Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" title="清除選擇" aria-label="清除選擇" onClick={resetForm}>
 								<X className="h-4 w-4" />
 							</Button>
 						)}
-						{editingItem && (
-							<Button
-								type="button"
-								variant="destructive"
-								className="h-10 gap-2 px-3"
-								title={getPrivatePhaseTaskItemActionLabel("刪除", editingItem, Math.max(0, editingItem.priority - 1))}
-								aria-label={getPrivatePhaseTaskItemActionLabel("刪除", editingItem, Math.max(0, editingItem.priority - 1))}
-								disabled={!canDeleteEditingItem}
-								onClick={() => void deleteTaskItem(editingItem.id)}
-							>
-								<Trash2 className="h-4 w-4" />
-								刪除
-							</Button>
-						)}
+					</div>
+				) : (
+					<Button type="button" variant="outline" className="h-10 min-w-0 flex-1 gap-2" onClick={() => builderRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}>
+						<Plus className="h-4 w-4" aria-hidden="true" />
+						選擇海報元件
+					</Button>
+				)}
+				<div className="flex shrink-0 gap-2">
+					{editingItemId !== null && (
+						<Button type="button" variant="outline" size="icon" className="h-10 w-10" title="取消編輯" aria-label="取消編輯" onClick={resetForm}>
+							<X className="h-4 w-4" />
+						</Button>
+					)}
+					{editingItem && (
+						<Button
+							type="button"
+							variant="destructive"
+							className="h-10 gap-2 px-3"
+							title={getPrivatePhaseTaskItemActionLabel("刪除", editingItem, Math.max(0, editingItem.priority - 1))}
+							aria-label={getPrivatePhaseTaskItemActionLabel("刪除", editingItem, Math.max(0, editingItem.priority - 1))}
+							disabled={!canDeleteEditingItem}
+							onClick={() => void deleteTaskItem(editingItem.id)}
+						>
+							<Trash2 className="h-4 w-4" />
+							刪除
+						</Button>
+					)}
+					{selectedComponent && (
 						<Button type="button" className="h-10 gap-2 px-3" disabled={!canSave} onClick={() => void saveTaskItem()}>
 							{editingItemId !== null ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
 							{isSaving ? "儲存中" : editingItemId !== null ? "更新" : "新增"}
 						</Button>
-					</div>
+					)}
 				</div>
-				<div className="grid gap-3 rounded-md bg-muted/40 p-3" aria-label="可選項目">
-					<div className="text-xs font-semibold text-muted-foreground">可選項目</div>
-					<div className="grid gap-2">
-						<div className="text-xs font-medium text-muted-foreground">海報元件</div>
-						<div className="grid gap-2">
-							{componentGroups.map(group => (
-								<section key={group.id} className="grid gap-1.5" aria-label={`海報元件：${group.label}`}>
-									<div className="text-xs font-semibold text-muted-foreground">{group.label}</div>
-									<div className="flex flex-wrap gap-2">
-										{group.items.map(component => (
-											<KeywordChip
-												key={component.id}
-												kind="component"
-												option={component}
-												isSelected={component.id === form.componentId}
-												showCategoryLabel={false}
-												onSelect={() => selectKeyword("component", component.id)}
-											/>
-										))}
-									</div>
-								</section>
-							))}
-						</div>
-					</div>
-					<div className="grid gap-2">
-						<div className="text-xs font-medium text-muted-foreground">改善動作</div>
-						{selectedComponent ? (
-							<div className="flex flex-wrap gap-2">
-								{availableActions.map(action => (
-									<KeywordChip key={action.id} kind="action" option={action} isSelected={action.id === form.actionId} onSelect={() => selectKeyword("action", action.id)} />
-								))}
-								{availableActions.length === 0 && <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">此元件目前沒有可用動作</div>}
-							</div>
-						) : (
-							<div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">先選擇海報元件</div>
-						)}
-						{selectedActionRequiresDetail && selectedActionUsesLibraryNumber && (
-							<label className="grid max-w-56 gap-1.5">
-								<span className="text-xs font-medium text-muted-foreground">{selectedAction?.detail_input?.label_zh || "Library 編號"}</span>
-								<input
-									value={form.detail}
-									inputMode="numeric"
-									pattern="[0-9]*"
-									className="h-10 rounded-md border bg-background px-3 py-2 text-sm touch:h-11 touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
-									placeholder={selectedAction?.detail_input?.placeholder_zh || "例如：7"}
-									onChange={event => {
-										setForm(current => ({ ...current, detail: event.target.value }));
-										setError(null);
-									}}
-								/>
-								{(isLibraryNumberInvalid || normalizedDetail.length > 0) && (
-									<span className={cn("text-xs text-muted-foreground", isLibraryNumberInvalid && "text-destructive")}>{isLibraryNumberInvalid ? "請輸入正整數" : `編號 ${normalizedDetail}`}</span>
-								)}
-							</label>
-						)}
-						{selectedActionRequiresDetail && !selectedActionUsesLibraryNumber && (
-							<label className="grid gap-1.5">
-								<span className="text-xs font-medium text-muted-foreground">自訂動作內容</span>
-								<textarea
-									value={form.detail}
-									maxLength={280}
-									className="min-h-20 resize-y rounded-md border bg-background px-3 py-2 text-sm touch:text-base leading-6 text-foreground shadow-sm outline-none transition focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-ring"
-									placeholder="例如：改成更有活動邀請感的語氣"
-									onChange={event => {
-										setForm(current => ({ ...current, detail: event.target.value }));
-										setError(null);
-									}}
-								/>
-								{normalizedDetail.length > 0 && <span className="text-xs text-muted-foreground">{form.detail.length} / 280</span>}
-							</label>
-						)}
-					</div>
-				</div>
-				{error && (
-					<p className="text-xs leading-5 text-destructive" role="alert">
-						{error}
-					</p>
-				)}
 			</div>
 		</section>
 	);

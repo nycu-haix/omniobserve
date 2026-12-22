@@ -1,5 +1,5 @@
-import { Eye, Lightbulb, UserRound, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { ChevronRight, Eye, Lightbulb, UserRound, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NOTIFICATION_AUTO_DISMISS_MS } from "../../lib/notificationTiming";
 import { shouldAutoDismissSimilarityCue } from "../../lib/similarityCueLifecycle";
@@ -20,6 +20,7 @@ interface SimilarityCueProps {
 
 export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent, isCompactLayout = false, cueSlot = null }: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
+	const [selectedCueId, setSelectedCueId] = useState<string | null>(null);
 
 	useEffect(() => {
 		onDismissRef.current = onDismiss;
@@ -43,17 +44,38 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 		return null;
 	}
 
+	// Small screens show one cue at a time so the ranking stays usable. The summary goes first because it is
+	// the only cue that closes by itself; the others wait until the participant answers them.
+	const orderedCues = isCompactLayout ? [...cues].sort((first, second) => Number(second.kind === "phase-transition-summary") - Number(first.kind === "phase-transition-summary")) : cues;
+	const selectedIndex = Math.max(
+		0,
+		orderedCues.findIndex(cue => cue.id === selectedCueId)
+	);
+	const visibleCues = isCompactLayout ? orderedCues.slice(selectedIndex, selectedIndex + 1) : orderedCues;
+	const cuePager =
+		isCompactLayout && orderedCues.length > 1 ? (
+			<Button
+				type="button"
+				variant="ghost"
+				size="sm"
+				className="mr-auto gap-1 px-2 tabular-nums"
+				aria-label={`第 ${selectedIndex + 1} 則提示，共 ${orderedCues.length} 則，看下一則`}
+				onClick={() => setSelectedCueId(orderedCues[(selectedIndex + 1) % orderedCues.length].id)}
+			>
+				{selectedIndex + 1}/{orderedCues.length} 下一則
+				<ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+			</Button>
+		) : null;
+
 	const cueStack = (
 		<div
 			className={cn(
 				"flex flex-col gap-2",
-				isCompactLayout
-					? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:flex-row short:[&>*]:min-w-0 short:[&>*]:flex-1 short:touch:[&_button]:min-h-9"
-					: "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
+				isCompactLayout ? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:touch:[&_button]:min-h-9" : "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
 			)}
 		>
 			{topContent}
-			{cues.map(cue => {
+			{visibleCues.map(cue => {
 				if (cue.kind === "phase-transition-summary") {
 					return (
 						<div className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm" key={cue.id} role="status">
@@ -65,6 +87,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 										<span>Same reason：{cue.sameReasonCount} 個</span>
 										<span>Different reason：{cue.differentReasonCount} 個</span>
 									</div>
+									{cuePager}
 								</div>
 							</div>
 							<Button aria-label="關閉相似想法摘要" className="-mr-1.5 -mt-1.5 h-8 w-8 shrink-0" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
@@ -78,15 +101,20 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 				const canJump = canJumpToBlock ? canJumpToBlock(cue.blockId) : true;
 				const message = isDifferentReason ? "有人和你有相似的想法但原因略有不同。" : "有人和你想法一樣，要不要試著發表？";
 				return (
-					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm" key={cue.id} role="status">
-						<div className="mb-3 flex items-start gap-2 text-sm max-xl:mb-1.5">
+					<div
+						className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm max-sm:relative max-sm:pr-11 max-sm:[&>div:last-child]:-mr-8 sm:max-xl:flex sm:max-xl:items-center sm:max-xl:gap-3"
+						key={cue.id}
+						role="status"
+					>
+						<div className="mb-3 flex items-start gap-2 text-sm max-xl:mb-1.5 sm:max-xl:mb-0 sm:max-xl:flex-1">
 							<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />
 							<div className="grid gap-1">
 								<span>{message}</span>
 								{isDifferentReason && <span className="text-muted-foreground">AI：你想不想讓別人知道你的理由？</span>}
 							</div>
 						</div>
-						<div className="flex flex-wrap justify-end gap-2">
+						<div className="flex flex-wrap items-center justify-end gap-2 max-sm:gap-1">
+							{cuePager}
 							<Button className="gap-1.5" size="sm" title="分享給相似想法對象" onClick={() => onShareReason(cue)}>
 								<UserRound className="h-3.5 w-3.5" />
 								分享我的理由
@@ -102,7 +130,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 								<Eye className="h-3.5 w-3.5" />
 								查看想法
 							</Button>
-							<Button aria-label="關閉相似想法提示" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
+							<Button aria-label="關閉相似想法提示" className="max-sm:absolute max-sm:right-0.5 max-sm:top-0.5" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
 								<X className="h-4 w-4" />
 							</Button>
 						</div>

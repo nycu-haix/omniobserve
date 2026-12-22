@@ -341,7 +341,7 @@ export function IdeaBlockItem({
 			) : (
 				<button
 					type="button"
-					className="flex min-w-28 touch:min-w-36 flex-1 items-start gap-2 rounded-sm py-0.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default touch:min-h-11 touch:items-center"
+					className="flex min-w-24 flex-1 items-center touch:min-w-36 gap-2 rounded-sm py-0.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default touch:min-h-11"
 					aria-expanded={canToggle ? !!block.expanded : undefined}
 					disabled={!canToggle}
 					onClick={event => {
@@ -418,8 +418,9 @@ export function IdeaBlockItem({
 							) : (
 								<>
 									{isDeleted && (
-										<Button aria-label={`復原想法：${rowLabel}`} className="h-7 w-7" title="復原" size="icon" variant="ghost" onClick={restoreBlock} disabled={isRestoring}>
-											<RotateCcw className={cn("h-4 w-4", isRestoring && "animate-spin")} />
+										<Button aria-label={`復原想法：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" size="sm" variant="outline" onClick={restoreBlock} disabled={isRestoring}>
+											<RotateCcw className={cn("h-3.5 w-3.5", isRestoring && "animate-spin")} aria-hidden="true" />
+											復原
 										</Button>
 									)}
 									{!isDeleted && canShareCurrentBlock && (

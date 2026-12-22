@@ -41,6 +41,7 @@ export interface PrivateBoardHandle {
 	openLatestUnreadIdeaBlock: () => void;
 	openIdeaBlocks: () => void;
 	openPublicChat: () => void;
+	focusIdeaComposer: () => void;
 	markVisiblePublicChatRead: () => void;
 }
 
@@ -1733,7 +1734,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		}
 	}, [visibleActiveTab]);
 
-	useImperativeHandle(ref, () => ({ openLatestUnreadIdeaBlock, openIdeaBlocks: () => selectBoardTab("ideablock"), openPublicChat, markVisiblePublicChatRead }), [
+	const focusIdeaComposer = useCallback(() => {
+		selectBoardTab("ideablock");
+		window.setTimeout(() => manualIdeaTextareaRef.current?.focus(), 0);
+	}, [selectBoardTab]);
+
+	useImperativeHandle(ref, () => ({ openLatestUnreadIdeaBlock, openIdeaBlocks: () => selectBoardTab("ideablock"), openPublicChat, focusIdeaComposer, markVisiblePublicChatRead }), [
 		openLatestUnreadIdeaBlock,
 		openPublicChat,
 		markVisiblePublicChatRead,
@@ -3745,7 +3751,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 				{visibleActiveTab === "transcript" && (
 					<section className="m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background">
-						<div className="border-b px-3 py-2 text-sm font-medium">逐字稿</div>
+						<h2 className="border-b px-3 py-2 text-sm font-medium">逐字稿</h2>
 						<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={transcriptScrollViewportRef} viewportProps={{ onScroll: handleTranscriptScroll }}>
 							<TranscriptLines
 								lines={transcriptLines}
@@ -3781,7 +3787,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 						)}
 						<section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-background">
 							<div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-								<div className="text-sm font-medium">Idea Blocks</div>
+								<h2 className="text-sm font-medium">Idea Blocks</h2>
 								{whisperStatusLabel && (
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
