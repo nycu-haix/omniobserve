@@ -1763,6 +1763,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	useImperativeHandle(ref, () => ({ openLatestUnreadIdeaBlock, openIdeaBlocks: () => selectBoardTab("ideablock"), openPublicChat, focusIdeaComposer, markVisiblePublicChatRead }), [
 		openLatestUnreadIdeaBlock,
 		openPublicChat,
+		focusIdeaComposer,
 		markVisiblePublicChatRead,
 		selectBoardTab
 	]);
