@@ -1454,6 +1454,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const previousIdeaBlockTopsRef = useRef<Record<string, number>>({});
 	const transcriptRefs = useRef<Record<string, HTMLDivElement | null>>({});
 	const manualIdeaTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+	const isKeyboardNavigationRef = useRef(false);
 	const publicChatTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 	const ideaBlocksRef = useRef<IdeaBlock[]>(ENABLE_PRIVATE_BOARD_MOCK_DATA ? MOCK_IDEA_BLOCKS : []);
 	const activeTranscriptDraftsRef = useRef<Map<string, { id: string; text: string; source?: TranscriptLineType["source"]; userId?: string; timestampMs?: number; isFinal?: boolean }>>(new Map());
@@ -2042,6 +2043,23 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	}, [isIdeaBlocksTabActive, visibleActiveTab]);
 
 	useEffect(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Tab") {
+				isKeyboardNavigationRef.current = true;
+			}
+		};
+		const handlePointerDown = () => {
+			isKeyboardNavigationRef.current = false;
+		};
+		window.addEventListener("keydown", handleKeyDown, true);
+		window.addEventListener("pointerdown", handlePointerDown, true);
+		return () => {
+			window.removeEventListener("keydown", handleKeyDown, true);
+			window.removeEventListener("pointerdown", handlePointerDown, true);
+		};
+	}, []);
+
+	useEffect(() => {
 		const handleComposerShortcutKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || isEditableShortcutTarget(event.target)) {
 				return;
@@ -2065,9 +2083,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				return;
 			}
 
-			// Someone moving through controls with the keyboard expects Enter to press the focused one.
-			// After a mouse click focus is not "visible", so the shortcut still jumps to the composer.
-			if (event.key === "Enter" && event.target instanceof Element && event.target.matches("button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible")) {
+			// Someone moving through controls with Tab expects Enter to press the focused one.
+			// After a pointer click the shortcut still jumps to the composer.
+			if (event.key === "Enter" && isKeyboardNavigationRef.current && event.target instanceof Element && event.target.closest("button, a, select, summary")) {
 				return;
 			}
 
