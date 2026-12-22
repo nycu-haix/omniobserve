@@ -1,0 +1,56 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+export function RankingViewport({ count, children }: { count: number; children: ReactNode }) {
+	const viewport = useRef<HTMLDivElement>(null);
+	const [visible, setVisible] = useState(count);
+	useEffect(() => {
+		const region = viewport.current!;
+		const update = () => {
+			const [, items, ...people] = region.querySelectorAll("th");
+			const left = items.getBoundingClientRect().right;
+			const right = region.getBoundingClientRect().left + region.clientLeft + region.clientWidth;
+			setVisible(
+				people.filter(person => {
+					const rect = person.getBoundingClientRect();
+					return rect.left >= left - 1 && rect.right <= right + 1;
+				}).length
+			);
+		};
+		const observer = new ResizeObserver(update);
+		observer.observe(region);
+		region.addEventListener("scroll", update);
+		return () => {
+			observer.disconnect();
+			region.removeEventListener("scroll", update);
+		};
+	}, [count]);
+	return (
+		<>
+			<div className="text-xs leading-5 text-slate-600">
+				<p>排序版本：r0 尚未調整，r1 以上表示已更新。</p>
+				{count ? (
+					<p>
+						▲ 個人排序較前，▼ 較後。
+						{visible < count && (
+							<strong>
+								顯示 {visible}／{count} 位，左右捲動比較。
+							</strong>
+						)}
+					</p>
+				) : (
+					<p>參與者加入並排序後，即可比較個人與公開排序。</p>
+				)}
+			</div>
+			<div ref={viewport} className="overflow-auto rounded-lg border bg-background xl:scroll-fade xl:max-h-[calc(100dvh-18rem)]" tabIndex={0} role="region" aria-label="各參與者的排序差異">
+				<table className="w-full table-fixed border-separate border-spacing-0 text-left text-xs [&_td]:border-b" style={{ minWidth: 140 + 60 * count }}>
+					<colgroup>
+						<col className="w-7" />
+						<col className={count ? "w-28" : undefined} />
+						{count > 0 && <col span={count} />}
+					</colgroup>
+					{children}
+				</table>
+			</div>
+		</>
+	);
+}

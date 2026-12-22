@@ -105,6 +105,10 @@
         background: #0f172a;
         border-color: #0f172a;
       }
+      input::placeholder {
+        color: #475569;
+        opacity: 1;
+      }
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
@@ -199,6 +203,17 @@
         }
       }
 
+      @media (max-width: 760px) {
+        .layout > .stack {
+          display: contents;
+        }
+        .metrics {
+          order: 1;
+        }
+        .events {
+          order: 2;
+        }
+      }
       .meter {
         height: 8px;
         background: #e2e8f0;
@@ -248,59 +263,68 @@
         <p>允許麥克風權限後，說 2 到 5 秒中文並停頓約 1.2 秒，即可檢查語音辨識結果。</p>
       </header>
       <div class="layout">
-        <section class="stack">
-          <h2>音訊連線</h2>
-          <div class="fields">
-            <label class="wide">
-              WebSocket URL
-              <input id="wsUrlInput" autocomplete="off" />
-            </label>
-            <label>
-              會議名稱
-              <input id="roomInput" autocomplete="off" value="audio-diagnostic" />
-            </label>
-            <label>
-              音訊範圍
-              <select id="scopeInput">
-                <option value="private">private</option>
-                <option value="public">public</option>
-              </select>
-            </label>
-            <label>
-              參與者編號
-              <input id="participantInput" autocomplete="off" value="diagnostic_user" />
-            </label>
-            <label>
-              顯示名稱
-              <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
-            </label>
-          </div>
-          <div id="statusPill" class="notice" role="status">等待啟動</div>
-          <div class="actions">
-            <button id="startBtn" class="primary">開始麥克風測試</button>
-            <button id="stopBtn" disabled>停止</button>
-          </div>
-          <div class="meter" aria-hidden="true"><div id="meterFill"></div></div>
-          <div class="stats">
-            <div>
-              <span>WebSocket</span>
-              <strong id="wsState">closed</strong>
+        <div class="stack">
+          <section class="stack">
+            <h2>音訊連線</h2>
+            <div class="fields">
+              <label class="wide">
+                WebSocket URL
+                <input id="wsUrlInput" autocomplete="off" />
+              </label>
+              <label>
+                會議名稱
+                <input id="roomInput" autocomplete="off" value="audio-diagnostic" />
+              </label>
+              <label>
+                音訊範圍
+                <select id="scopeInput">
+                  <option value="private">個人</option>
+                  <option value="public">公開</option>
+                </select>
+              </label>
+              <label>
+                參與者編號
+                <input id="participantInput" autocomplete="off" value="diagnostic_user" />
+              </label>
+              <label>
+                顯示名稱
+                <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
+              </label>
             </div>
-            <div>
-              <span>PCM 區塊</span>
-              <strong id="chunkCount">0</strong>
+            <div id="statusPill" class="notice" role="status">等待啟動</div>
+            <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
+            <div class="actions">
+              <button id="startBtn" class="primary">開始麥克風測試</button>
+              <button id="stopBtn" disabled>停止</button>
             </div>
-            <div>
-              <span>RMS</span>
-              <strong id="rmsValue">0.000000</strong>
+          </section>
+          <section class="stack metrics">
+            <div class="row">
+              <h2>音訊詳情</h2>
+              <strong id="volume">等待音訊</strong>
             </div>
-            <div>
-              <span>Peak</span>
-              <strong id="peakValue">0.000000</strong>
+            <div class="meter" aria-hidden="true"><div id="meterFill"></div></div>
+            <div class="stats">
+              <div>
+                <span>WebSocket</span>
+                <strong id="wsState">已關閉</strong>
+              </div>
+              <div>
+                <span>PCM 區塊</span>
+                <strong id="chunkCount">0</strong>
+              </div>
+              <div>
+                <span>RMS</span>
+                <span id="rmsValue">0.000000</span>
+              </div>
+              <div>
+                <span>Peak</span>
+                <span id="peakValue">0.000000</span>
+              </div>
             </div>
-          </div>
-          <small>16 kHz · 單聲道 · Float32 PCM</small>
-        </section>
+            <small>16 kHz · 單聲道 · Float32 PCM</small>
+          </section>
+        </div>
         <div class="stack">
           <section class="stack">
             <div class="row">
@@ -309,7 +333,7 @@
             </div>
             <div id="transcriptBox" aria-live="polite"><span class="placeholder">語音辨識完成後，這裡會顯示最新一段文字。</span></div>
           </section>
-          <section>
+          <section class="events">
             <div class="row">
               <h2>事件紀錄</h2>
               <button id="clearBtn">清除紀錄</button>
@@ -375,12 +399,24 @@
         return `${protocol}//${host}/ws/audio`;
       }
 
-      function microphoneApiFailureMessage() {
-        if (!window.isSecureContext || window.location.hostname === "0.0.0.0") {
-          return "Microphone requires HTTPS or localhost. Open http://localhost:8000/ instead of http://0.0.0.0:8000/.";
+      function microphoneFailure(error) {
+        if (!window.isSecureContext) return "無法使用麥克風，請以 HTTPS 或 localhost 開啟。";
+        if (!navigator.mediaDevices?.getUserMedia) return "瀏覽器不支援麥克風存取，請更換瀏覽器。";
+        switch (error.name) {
+          case "NotFoundError":
+          case "DevicesNotFoundError":
+            return "找不到麥克風，請連接裝置後再試。";
+          case "NotAllowedError":
+          case "SecurityError":
+            return "麥克風權限遭拒，請在網站與系統設定中允許存取。";
+          case "NotReadableError":
+          case "TrackStartError":
+            return "無法讀取麥克風，請檢查裝置或關閉其他錄音程式。";
+          case "SyntaxError":
+            return "連線網址格式錯誤，請檢查音訊服務網址。";
+          default:
+            return "音訊初始化失敗，請檢查裝置與事件紀錄。";
         }
-
-        return "Browser does not support getUserMedia";
       }
 
       function log(message, data) {
@@ -398,17 +434,17 @@
           "Requesting mic": "請允許瀏覽器使用麥克風。",
           Running: "麥克風已開啟，正在傳送音訊。",
           "Waiting ASR": "已停止錄音，等待辨識結果…",
-          "No microphone API": "無法使用麥克風，請使用 HTTPS 或 localhost。",
           Disconnected: "音訊連線中斷，請先停止測試，確認連線後再試。",
-          "ASR error": "語音辨識失敗，請檢查音訊服務後重新測試。",
+          語音辨識失敗: "語音辨識失敗，請檢查音訊服務後重新測試。",
         };
+        document.getElementById("reloadBtn").hidden = state !== "error";
         statusPill.textContent = labels[text] || text;
         statusPill.className = `notice ${state || ""}`.trim();
       }
 
       function updateWsState() {
-        const stateNames = ["connecting", "open", "closing", "closed"];
-        wsState.textContent = ws ? stateNames[ws.readyState] || String(ws.readyState) : "closed";
+        const stateNames = ["連線中", "已連線", "關閉中", "已關閉"];
+        wsState.textContent = ws ? stateNames[ws.readyState] || String(ws.readyState) : "已關閉";
       }
 
       function clearStopWaitTimeout() {
@@ -520,7 +556,7 @@
 
       function handleServerMessage(event) {
         if (typeof event.data !== "string") {
-          log("Backend binary message ignored");
+          log("已略過後端二進位訊息");
           return;
         }
 
@@ -528,17 +564,17 @@
         try {
           data = JSON.parse(event.data);
         } catch {
-          log("Backend text", event.data);
+          log("後端文字", event.data);
           return;
         }
 
         if (data.type === "vad") {
-          log("VAD event", data.event);
+          log("偵測到語音事件", data.event);
           return;
         }
 
         if (data.type === "segment_saved") {
-          log("Segment saved", {
+          log("已儲存音訊片段", {
             start: data.start,
             end: data.end,
             duration: data.duration,
@@ -549,7 +585,7 @@
 
         if (data.type === "transcript" || data.type === "transcript.final") {
           transcriptBox.textContent = data.text || "";
-          log("Transcript", {
+          log("收到逐字稿", {
             scope: data.scope,
             displayName: data.displayName,
             text: data.text,
@@ -557,14 +593,14 @@
           return;
         }
 
-        if (data.type === "asr_error" || data.type === "transcript_error") {
-          setStatus("ASR error", "error");
+        if (data.type === "asr_error" || data.type === "transcript_error" || data.type === "pipeline_error") {
+          setStatus("語音辨識失敗", "error");
           transcriptBox.textContent = "未取得逐字稿，請查看下方事件紀錄。";
-          log("ASR error", data);
+          log("語音辨識失敗", data);
           return;
         }
 
-        log(`Backend ${data.type || "message"}`, data);
+        log("收到後端訊息", data);
       }
 
       function connectWebSocket() {
@@ -585,7 +621,7 @@
             window.clearTimeout(timeout);
             updateWsState();
             socket.send(JSON.stringify(buildStartMessage()));
-            log("WebSocket connected");
+            log("音訊服務已連線");
             resolve();
           };
 
@@ -605,7 +641,7 @@
             updateWsState();
             if (running) {
               setStatus("Disconnected", "error");
-              log("WebSocket closed");
+              log("音訊連線已關閉");
             } else {
               setControls(false);
               if (!statusPill.classList.contains("error")) setStatus("Idle", "");
@@ -631,6 +667,8 @@
           const downsampled = downsampleTo16k(input, audioContext.sampleRate);
           const level = stats(downsampled);
 
+          // Display only. The PCM stream and VAD thresholds are unchanged.
+          document.getElementById("volume").textContent = level.peak >= 0.98 ? "音量過大" : level.rms < 0.01 ? "音量過低" : "音量正常";
           rmsValue.textContent = level.rms.toFixed(6);
           peakValue.textContent = level.peak.toFixed(6);
           meterFill.style.width = `${Math.min(100, level.peak * 180)}%`;
@@ -643,8 +681,8 @@
         if (running) return;
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          setStatus("No microphone API", "error");
-          log(microphoneApiFailureMessage());
+          setStatus(microphoneFailure({}), "error");
+          log(microphoneFailure({}));
           return;
         }
 
@@ -673,13 +711,14 @@
           await audioContext.resume();
           running = true;
           startAudioPipeline();
-          setStatus("Running", "running");
-          log(`Microphone started, browser sampleRate=${audioContext.sampleRate}`);
+          if (ws?.readyState === WebSocket.OPEN) setStatus("Running", "running");
+          else setStatus("Disconnected", "error");
+          log(`麥克風已啟動，取樣率 ${audioContext.sampleRate}`);
         } catch (error) {
-          log("Start failed", { error: error.message || String(error) });
-          const micFailed = ws?.readyState === WebSocket.OPEN;
+          log("啟動失敗", { error: error.message || String(error) });
+          const micFailed = ws?.readyState === WebSocket.OPEN || error.name === "SyntaxError";
           await stop();
-          const advice = micFailed ? "請檢查麥克風與網站權限，待連線結束後再試。" : "無法連上音訊服務，請檢查網址後再試。";
+          const advice = micFailed ? microphoneFailure(error) : "無法連上音訊服務，請檢查網址後再試。";
           setStatus(advice, "error");
           transcriptBox.textContent = "測試尚未啟動，沒有逐字稿。";
         }
@@ -735,7 +774,7 @@
             if (socketToClose.readyState === WebSocket.OPEN) {
               socketToClose.send(JSON.stringify({ type: "stop" }));
               setStatus("Waiting ASR", "");
-              log("Stop sent, waiting for backend transcript");
+              log("已送出停止指令，等待逐字稿");
               waitingForBackend = true;
             }
           } catch {}
@@ -746,7 +785,7 @@
               try {
                 socketToClose.close();
               } catch {}
-              log("WebSocket closed after wait timeout");
+              log("等待逾時，已關閉音訊連線");
             }
             if (ws === socketToClose) {
               stopWaitTimeoutId = null;
@@ -755,7 +794,8 @@
         }
 
         meterFill.style.width = "0%";
-        if (wasRunning) log("Microphone stopped");
+        document.getElementById("volume").textContent = "等待音訊";
+        if (wasRunning) log("麥克風已停止");
         if (waitingForBackend) {
           startBtn.disabled = true;
           stopBtn.disabled = true;
@@ -772,7 +812,7 @@
       stopBtn.addEventListener("click", stop);
       clearBtn.addEventListener("click", () => {
         logBox.textContent = "";
-        lastEvent.textContent = "log cleared";
+        lastEvent.textContent = "已清除紀錄";
       });
       updateWsState();
     </script>

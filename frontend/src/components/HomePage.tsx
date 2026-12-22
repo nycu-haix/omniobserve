@@ -61,6 +61,14 @@ function buildMeetingUrl(sessionName: string, participantId: string, displayName
 	return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
 }
 
+function nextFreeId(ids: string[]) {
+	const preferred = getNextAvailableParticipantId(ids);
+	const taken = new Set(ids);
+	let candidate = Number(preferred);
+	while (taken.has(String(candidate))) candidate++;
+	return String(candidate);
+}
+
 export function HomePage() {
 	const [sessionName, setSessionName] = useState(defaultGeneratedSessionName);
 	const [taskTemplates, setTaskTemplates] = useState<TaskTemplate[]>(fallbackTaskTemplates);
@@ -71,11 +79,17 @@ export function HomePage() {
 	const [presenceUnavailable, setPresenceUnavailable] = useState(false);
 	const linkRef = useRef<HTMLDivElement>(null);
 	const copyTimer = useRef<number | undefined>(undefined);
-	const [participantIdError, setParticipantIdError] = useState("");
+	const [presence, setPresence] = useState<{ session: string; ids: string[] } | null>(null);
+	const [retry, setRetry] = useState(0);
 	const [isCheckingParticipantId, setIsCheckingParticipantId] = useState(false);
 	const participantIdEditedRef = useRef(false);
 	const displayNameEditedRef = useRef(false);
+	const session = sessionName.trim() || defaultGeneratedSessionName;
+	const occupied = presence?.session === session ? presence.ids : [];
 	const isParticipantIdValid = isValidParticipantId(participantId);
+	const conflict = occupied.includes(participantId);
+
+	const canUseLink = isParticipantIdValid && !conflict;
 	const meetingUrl = useMemo(() => buildMeetingUrl(sessionName, participantId, displayName), [displayName, participantId, sessionName]);
 	const selectedTemplateId = useMemo(() => getSessionTemplateId(sessionName, taskTemplates), [sessionName, taskTemplates]);
 
@@ -84,6 +98,8 @@ export function HomePage() {
 		const loadTaskTemplates = async () => {
 			try {
 				const templates = await fetchTaskTemplates(abortController.signal);
+				if (abortController.signal.aborted) return;
+				setTemplatesUnavailable(false);
 				setTaskTemplates(templates.length > 0 ? templates : fallbackTaskTemplates);
 			} catch (error) {
 				if (error instanceof DOMException && error.name === "AbortError") {
@@ -95,9 +111,10 @@ export function HomePage() {
 
 		void loadTaskTemplates();
 		return () => abortController.abort();
-	}, []);
+	}, [retry]);
 
 	useEffect(() => {
+		if (isCheckingParticipantId) return;
 		let disposed = false;
 		let pollTimer: number | null = null;
 		let abortController: AbortController | null = null;
@@ -107,17 +124,18 @@ export function HomePage() {
 			abortController = new AbortController();
 
 			try {
-				const participants = await fetchSessionParticipants(sessionName, abortController.signal);
+				const participants = await fetchSessionParticipants(session, abortController.signal);
 				if (disposed) {
 					return;
 				}
 
 				setPresenceUnavailable(false);
-				const nextParticipantId = getNextAvailableParticipantId(participants);
+				setPresence({ session, ids: participants });
+				const nextParticipantId = nextFreeId(participants);
 
 				if (!participantIdEditedRef.current) {
 					setParticipantId(nextParticipantId);
-					setParticipantIdError("");
+
 					if (!displayNameEditedRef.current) {
 						setDisplayName(getDefaultParticipantName(nextParticipantId));
 					}
@@ -137,12 +155,12 @@ export function HomePage() {
 				window.clearInterval(pollTimer);
 			}
 		};
-	}, [sessionName]);
+	}, [session, retry, isCheckingParticipantId]);
 
 	useEffect(() => () => window.clearTimeout(copyTimer.current), []);
-	const copied = copyResult?.url === meetingUrl && copyResult.success;
+	const copied = canUseLink && copyResult?.url === meetingUrl && copyResult.success;
 	const copyUrl = async () => {
-		if (!isParticipantIdValid) {
+		if (!canUseLink) {
 			return;
 		}
 		window.clearTimeout(copyTimer.current);
@@ -160,28 +178,26 @@ export function HomePage() {
 	};
 
 	const enterMeeting = async () => {
-		if (!isParticipantIdValid) {
-			setParticipantIdError("請輸入數字作為參與者編號。");
+		if (!canUseLink) {
 			return;
 		}
 
 		setIsCheckingParticipantId(true);
-		setParticipantIdError("");
 
 		try {
 			const normalizedParticipantId = normalizeParticipantId(participantId);
-			const participants = await fetchSessionParticipants(sessionName);
+			const participants = await fetchSessionParticipants(session);
+			setPresence({ session, ids: participants });
 			setPresenceUnavailable(false);
 
 			if (participants.includes(normalizedParticipantId)) {
-				setParticipantIdError(`編號 ${normalizedParticipantId} 已有人使用，請更換參與者編號再進入會議。`);
+				participantIdEditedRef.current = true;
 				return;
 			}
 
 			window.location.assign(meetingUrl);
 		} catch {
 			setPresenceUnavailable(true);
-			setParticipantIdError("無法確認編號是否可用，請檢查連線後再試。");
 		} finally {
 			setIsCheckingParticipantId(false);
 		}
@@ -190,11 +206,16 @@ export function HomePage() {
 	const selectTemplate = (taskId: string) => {
 		participantIdEditedRef.current = false;
 		displayNameEditedRef.current = false;
-		setParticipantIdError("");
 		setSessionName(current => buildSessionNameForTemplate(taskId, current, taskTemplates));
 	};
 
-	const errorMessage = !isParticipantIdValid ? "請輸入數字作為參與者編號。" : participantIdError;
+	const suggestion = conflict ? nextFreeId(occupied) : "";
+	const chooseId = (id: string) => {
+		participantIdEditedRef.current = true;
+		setParticipantId(id);
+		if (!displayNameEditedRef.current) setDisplayName(getDefaultParticipantName(id || "1"));
+	};
+	const errorMessage = !isParticipantIdValid ? "請輸入數字作為參與者編號。" : conflict ? `編號 ${participantId} 已有人使用。` : "";
 	return (
 		<main className="grid min-h-dvh content-center bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-3 [&_button:disabled]:opacity-100 [&_button:disabled]:bg-slate-100 [&_button:disabled]:text-slate-600 motion-reduce:[&_*]:transition-none">
 			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
@@ -204,12 +225,15 @@ export function HomePage() {
 					<p className="text-sm leading-6 text-slate-600">選擇任務並填寫參與者資料。每位參與者都需要專屬的編號與連結。</p>
 				</header>
 				{(presenceUnavailable || templatesUnavailable) && (
-					<div role="status" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-						<WifiOff className="mt-1 size-4 shrink-0" />
+					<div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
+						<WifiOff className="size-4 shrink-0" />
 						<p>
 							{templatesUnavailable && "無法載入任務清單，暫時使用內建範本。"}
-							{presenceUnavailable ? "目前無法查詢可用編號，系統會自動重試。" : "請確認連線後重新整理。"}
+							{presenceUnavailable && (canUseLink ? "無法確認編號，暫時無法進入會議。仍可複製未驗證的連結。" : "無法重新確認編號，暫時無法進入會議。")}
 						</p>
+						<Button className="ml-auto h-11 shrink-0" variant="outline" onClick={() => setRetry(n => n + 1)}>
+							重試
+						</Button>
 					</div>
 				)}
 				<form
@@ -248,7 +272,7 @@ export function HomePage() {
 						</div>
 					</fieldset>
 					<div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-6 [@media(max-height:480px)]:grid-cols-1 [@media(max-height:480px)]:gap-3">
-						<fieldset disabled={isCheckingParticipantId} className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4">
+						<fieldset disabled={isCheckingParticipantId} className="grid min-w-0 grid-cols-2 items-start gap-3 sm:gap-4">
 							<legend className="sr-only">會議與參與者資料</legend>
 							<label className="col-span-2 grid gap-1.5 min-w-0 text-sm font-medium">
 								會議名稱（Session）
@@ -258,34 +282,39 @@ export function HomePage() {
 									onChange={event => {
 										participantIdEditedRef.current = false;
 										displayNameEditedRef.current = false;
-										setParticipantIdError("");
 										setSessionName(event.target.value);
 									}}
 									placeholder={defaultGeneratedSessionName}
 								/>
 							</label>
 
-							<label className="grid gap-1.5 min-w-0 text-sm font-medium">
-								參與者編號<span className="sr-only">Participant ID</span>
-								<input
-									className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
-									value={participantId}
-									inputMode="numeric"
-									pattern="[0-9]*"
-									onChange={event => {
-										const nextParticipantId = event.target.value.replace(/\D/g, "");
-										participantIdEditedRef.current = true;
-										setParticipantIdError("");
-										setParticipantId(nextParticipantId);
-										if (!displayNameEditedRef.current) {
-											setDisplayName(getDefaultParticipantName(nextParticipantId.trim() || "1"));
-										}
-									}}
-									placeholder="輸入數字"
-									aria-invalid={!isParticipantIdValid || (!!participantIdError && !presenceUnavailable)}
-									aria-describedby={errorMessage ? "join-error" : undefined}
-								/>
-							</label>
+							<div className="grid gap-1.5 min-w-0">
+								<label className="grid gap-1.5 min-w-0 text-sm font-medium">
+									參與者編號<span className="sr-only">Participant ID</span>
+									<input
+										className="w-full min-w-0 h-11 rounded-md border border-slate-300 bg-background px-3 text-base font-normal outline-none placeholder:text-slate-600 aria-[invalid=true]:border-red-700 focus-visible:ring-2 focus-visible:ring-ring"
+										value={participantId}
+										inputMode="numeric"
+										pattern="[0-9]*"
+										onChange={event => {
+											chooseId(event.target.value.replace(/\D/g, ""));
+										}}
+										placeholder="輸入數字"
+										aria-invalid={!canUseLink}
+										aria-describedby={errorMessage ? "join-error" : undefined}
+									/>
+								</label>
+								{errorMessage && (
+									<p role="alert" id="join-error" className="text-sm leading-5 text-red-800">
+										{errorMessage}
+									</p>
+								)}
+								{conflict && (
+									<Button type="button" variant="outline" className="h-11 px-1" onClick={() => chooseId(suggestion)}>
+										改用 {suggestion} 號
+									</Button>
+								)}
+							</div>
 
 							<label className="grid gap-1.5 min-w-0 text-sm font-medium">
 								顯示名稱
@@ -307,27 +336,22 @@ export function HomePage() {
 							</h2>
 							<div
 								ref={linkRef}
-								tabIndex={0}
-								className="select-all break-all rounded-md border bg-background p-2.5 font-mono text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring"
+								tabIndex={canUseLink ? 0 : undefined}
+								className={cn("rounded-md p-2.5 text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring", canUseLink && "select-all break-all border bg-background font-mono")}
 							>
-								{isParticipantIdValid ? meetingUrl : "填寫編號後會自動產生連結。"}
+								{canUseLink ? meetingUrl : "請先填寫可用的參與者編號。"}
 							</div>
-							{errorMessage && (
-								<p role="alert" id="join-error" className="text-sm leading-5 text-red-800">
-									{errorMessage}
-								</p>
-							)}
-							{isParticipantIdValid && copyResult?.url === meetingUrl && !copied && (
+							{canUseLink && copyResult?.url === meetingUrl && !copied && (
 								<p role="alert" className="text-sm text-red-800">
 									無法存取剪貼簿，請長按上方連結或使用鍵盤手動複製。
 								</p>
 							)}
 							<div className="grid grid-cols-2 gap-2">
-								<Button type="button" variant="outline" className="h-11 gap-2 px-2" onClick={copyUrl} disabled={!isParticipantIdValid}>
+								<Button type="button" variant="outline" className="h-11 gap-2 px-2" onClick={copyUrl} disabled={!canUseLink}>
 									{copied ? <Check className="size-4" /> : <Copy className="size-4" />}
 									<span aria-live="polite">{copied ? "已複製" : "複製連結"}</span>
 								</Button>
-								<Button type="submit" className="h-11 gap-2 px-2" disabled={!isParticipantIdValid || isCheckingParticipantId}>
+								<Button type="submit" className="h-11 gap-2 px-2" disabled={!canUseLink || isCheckingParticipantId}>
 									<ExternalLink className="size-4" />
 									{isCheckingParticipantId ? "檢查中…" : "進入會議"}
 								</Button>

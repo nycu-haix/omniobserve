@@ -105,6 +105,10 @@
         background: #0f172a;
         border-color: #0f172a;
       }
+      input::placeholder {
+        color: #475569;
+        opacity: 1;
+      }
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
@@ -248,7 +252,8 @@
         display: block;
         border: none;
       }
-      #meetingNotice:empty {
+      #meetingNotice:empty,
+      #audioNotice:empty {
         display: none;
       }
       summary {
@@ -272,7 +277,7 @@
             <div class="status" role="status">
               <div>
                 模式
-                <span id="modeStatus" class="omni-pill public">public</span>
+                <span id="modeStatus" class="omni-pill public">公開</span>
               </div>
               <div>
                 Jitsi
@@ -288,17 +293,19 @@
               </div>
             </div>
             <p id="currentInfo"></p>
-            <div role="status" id="meetingNotice" class="notice error"></div>
+            <div role="status" id="meetingNotice" class="notice">正在載入音訊測試程式…</div>
+            <div role="status" id="audioNotice" class="notice error"></div>
+            <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
             <div class="actions">
-              <button id="joinBtn" class="primary">加入 Jitsi 會議</button>
+              <button id="joinBtn" disabled class="primary">加入 Jitsi 會議</button>
               <button id="leaveBtn" disabled>離開會議</button>
             </div>
             <div class="actions">
-              <button id="publicModeBtn">切換至 Public</button>
-              <button id="privateModeBtn">切換至 Private</button>
+              <button id="publicModeBtn" disabled>切換至 Public</button>
+              <button id="privateModeBtn" disabled>切換至 Private</button>
             </div>
             <div class="actions">
-              <button id="refreshMicBtn">更新麥克風狀態</button>
+              <button id="refreshMicBtn" disabled>更新麥克風狀態</button>
               <button id="stopAgentBtn" disabled>停止音訊傳送</button>
             </div>
             <p>Public 僅在 Jitsi 麥克風開啟時傳送公開音訊。Private 會將 Jitsi 設為靜音，並傳送個人音訊。</p>
@@ -348,7 +355,7 @@
                 </p>
               </div>
             </details>
-            <button id="applyConfigBtn">套用設定</button>
+            <button id="applyConfigBtn" disabled>套用設定</button>
           </section>
         </div>
         <div class="stack">
@@ -367,6 +374,31 @@
       </div>
     </main>
     <script>
+      function microphoneFailure(error) {
+        if (!window.isSecureContext) return "無法使用麥克風，請以 HTTPS 或 localhost 開啟。";
+        if (!navigator.mediaDevices?.getUserMedia) return "瀏覽器不支援麥克風存取，請更換瀏覽器。";
+        switch (error.name) {
+          case "NotFoundError":
+          case "DevicesNotFoundError":
+            return "找不到麥克風，請連接裝置後再試。";
+          case "NotAllowedError":
+          case "SecurityError":
+            return "麥克風權限遭拒，請在網站與系統設定中允許存取。";
+          case "NotReadableError":
+          case "TrackStartError":
+            return "無法讀取麥克風，請檢查裝置或關閉其他錄音程式。";
+          case "SyntaxError":
+            return "連線網址格式錯誤，請檢查音訊服務網址。";
+          default:
+            return "音訊初始化失敗，請檢查裝置與事件紀錄。";
+        }
+      }
+      function agentLoadError() {
+        const status = document.getElementById("meetingNotice");
+        status.className = "notice error";
+        status.textContent = "音訊測試程式載入失敗，請檢查網路。";
+        document.getElementById("reloadBtn").hidden = false;
+      }
       window.OMNI_DEFAULTS = {
         roomName: "lost-at-sea",
         jitsiBaseUrl: "https://meet.omni.observe.tw",
@@ -386,6 +418,6 @@
       };
     </script>
 
-    <script src="./omni_agent_gateway.js"></script>
+    <script src="./omni_agent_gateway.js" onerror="agentLoadError()"></script>
   </body>
 </html>

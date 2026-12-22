@@ -105,6 +105,10 @@
         background: #0f172a;
         border-color: #0f172a;
       }
+      input::placeholder {
+        color: #475569;
+        opacity: 1;
+      }
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
@@ -214,6 +218,7 @@
             <p id="meetingAddress"></p>
           </div>
           <div class="notice" role="status" id="connection">正在載入 Jitsi…</div>
+          <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
           <div class="actions">
             <button id="startBtn" class="primary" disabled>開始測試</button>
             <button id="stopBtn" disabled>停止測試</button>
@@ -230,9 +235,10 @@
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
         status.textContent = message;
+        document.getElementById("reloadBtn").hidden = state !== "error";
       }
-      function agentLoadError() {
-        showAgentStatus("無法載入測試工具，請確認連線與設定後重新整理。", "error");
+      function agentLoadError(message = "測試程式載入失敗，請檢查網路連線。") {
+        showAgentStatus(message, "error");
         document.getElementById("startBtn").disabled = true;
       }
     </script>
@@ -248,12 +254,12 @@
         window.pageLog = pageLog;
 
         window.addEventListener("error", (event) => {
-          showAgentStatus("測試工具發生錯誤，請確認設定後重新整理。", "error");
+          agentLoadError("測試程式執行失敗，請檢查事件紀錄。");
           pageLog("❌ JS error: " + event.message);
         });
 
         window.addEventListener("unhandledrejection", (event) => {
-          showAgentStatus("無法完成操作，請查看事件紀錄並重新測試。", "error");
+          agentLoadError("連線或音訊操作失敗，請檢查事件紀錄。");
           pageLog("❌ Promise error: " + (event.reason?.message || event.reason));
         });
 
@@ -269,7 +275,7 @@
         try {
           jitsiDomain = new URL(finalJitsiUrl).hostname;
         } catch {
-          agentLoadError();
+          agentLoadError("會議網址格式錯誤，請修正 jitsiUrl 參數。");
           return;
         }
         window.AGENT_API_WS_URL = finalApiWsUrl;
@@ -278,6 +284,7 @@
         jitsiScript.src = `https://${jitsiDomain}/libs/lib-jitsi-meet.min.js`;
 
         jitsiScript.onload = () => {
+          if (!window.JitsiMeetJS) return agentLoadError("Jitsi 程式未正確載入，請確認會議網址。");
           const configScript = document.createElement("script");
           configScript.src = `https://${jitsiDomain}/config.js`;
 
@@ -290,28 +297,28 @@
             agentScript.onload = () => {
               if (!document.getElementById("connection").classList.contains("error")) {
                 document.getElementById("startBtn").disabled = false;
-                showAgentStatus("等待啟動");
+                showAgentStatus("已就緒，可開始接收公開音訊。", "running");
               }
             };
             agentScript.onerror = () => {
               agentLoadError();
-              pageLog("Failed to load public_agent_gateway.js");
+              pageLog("無法載入 public_agent_gateway.js");
             };
 
             document.body.appendChild(agentScript);
           };
 
           configScript.onerror = () => {
-            agentLoadError();
-            pageLog("❌ Failed to load Jitsi config.js from " + configScript.src);
+            agentLoadError("Jitsi 設定檔載入失敗，請檢查會議網址與網路。");
+            pageLog("無法載入 Jitsi 設定檔：" + configScript.src);
           };
 
           document.head.appendChild(configScript);
         };
 
         jitsiScript.onerror = () => {
-          agentLoadError();
-          pageLog("Failed to load lib-jitsi-meet from " + jitsiScript.src);
+          agentLoadError("Jitsi 程式載入失敗，請檢查會議網址與網路。");
+          pageLog("無法載入 Jitsi 程式：" + jitsiScript.src);
         };
 
         document.head.appendChild(jitsiScript);
