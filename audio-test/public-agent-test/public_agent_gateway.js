@@ -295,6 +295,8 @@ function connectVadWebSocket() {
 
 		vadWs.onopen = () => {
 			log("已連上音訊服務");
+			// A slow connection may open after the timeout already reported a failure.
+			if (settled && hasStartedAgent && !isStoppingAgent) window.showAgentStatus?.("已連上音訊服務。", "running", false, "音訊服務");
 
 			vadWs.send(
 				JSON.stringify({

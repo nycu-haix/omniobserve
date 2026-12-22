@@ -12,7 +12,8 @@ export function useWebSocket(
 	participantId?: string,
 	displayName?: string
 ): {
-	sendMessage: (msg: object) => void;
+	/** Returns false when the socket is closed and the message was not sent. */
+	sendMessage: (msg: object) => boolean;
 	lastMessage: object | null;
 	isConnected: boolean;
 	hasGivenUp: boolean;
@@ -113,12 +114,13 @@ export function useWebSocket(
 		if (socketRef.current?.readyState === WebSocket.OPEN) {
 			console.info("[board-ws] send", msg);
 			socketRef.current.send(JSON.stringify(msg));
-			return;
+			return true;
 		}
 		console.warn("[board-ws] send skipped because socket is not open", {
 			readyState: socketRef.current?.readyState,
 			msg
 		});
+		return false;
 	}, []);
 
 	const reconnect = useCallback(() => {

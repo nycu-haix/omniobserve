@@ -1532,11 +1532,15 @@ export function AdminPage() {
 		setPendingSwitch(target);
 		confirmation.current?.showModal();
 	};
+	// Roles are changed over HTTP and need a live participant list; everything else needs the admin socket.
+	const canConfirmSwitch = pendingSwitch && "role" in pendingSwitch ? presenceConnected : adminConnected;
 	const confirmSwitch = () => {
 		confirmation.current?.close();
-		if (!pendingSwitch || !adminConnected) return;
+		if (!pendingSwitch || !canConfirmSwitch) return;
 		if ("role" in pendingSwitch) {
-			void setParticipantRole(pendingSwitch.participant, pendingSwitch.role);
+			const participant = participants.find(item => item.id === pendingSwitch.participant.id);
+			if (participant) void setParticipantRole(participant, pendingSwitch.role);
+			else setParticipantRoleError("這位參與者已離開，角色沒有變更。");
 			return;
 		}
 		if ("phase" in pendingSwitch) {
@@ -2119,7 +2123,7 @@ export function AdminPage() {
 					<Button variant="outline" onClick={() => confirmation.current?.close()}>
 						取消
 					</Button>
-					<Button disabled={!adminConnected} onClick={confirmSwitch}>
+					<Button disabled={!canConfirmSwitch} onClick={confirmSwitch}>
 						確認{pendingSwitch && "role" in pendingSwitch ? "變更" : timerChange === null ? "切換" : timerAction}
 					</Button>
 				</div>

@@ -216,7 +216,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const [items, setItems] = useState<PrivatePhaseTaskItem[]>([]);
 	const [form, setForm] = useState<PhaseTaskFormState>(() => createPhaseTaskForm());
 	const [editingItemId, setEditingItemId] = useState<number | null>(null);
-	const [isLoading, setIsLoading] = useState(false);
+	const [isLoading, setIsLoading] = useState(true);
 	const [isSaving, setIsSaving] = useState(false);
 	const [movingItemId, setMovingItemId] = useState<number | null>(null);
 	const [deletingItemId, setDeletingItemId] = useState<number | null>(null);
@@ -555,7 +555,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					)}
 				</div>
 			</div>
-			<div className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2">
+			<div className={cn("flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2", isLoading && "hidden")}>
 				{selectedComponent ? (
 					<div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-muted py-1 pl-3 pr-1 text-sm leading-6">
 						<span className="min-w-0 flex-1 break-words">{previewStatement || `${selectedComponent.label_zh}：再選改善動作`}</span>

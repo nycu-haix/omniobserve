@@ -16,18 +16,33 @@ interface SimilarityCueProps {
 	topContent?: ReactNode;
 	isCompactLayout?: boolean;
 	cueSlot?: HTMLElement | null;
+	isCueSlotVisible?: boolean;
 }
 
-export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent, isCompactLayout = false, cueSlot = null }: SimilarityCueProps) {
+export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent, isCompactLayout = false, cueSlot = null, isCueSlotVisible = true }: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
-	const [selectedCueId, setSelectedCueId] = useState<string | null>(null);
+	const [selection, setSelection] = useState<{ cueId: string; summaryId: string | null } | null>(null);
+
+	// Small screens show one cue at a time so the ranking stays usable. A new summary always goes first because it
+	// is the only cue that closes by itself; the others wait until the participant answers them.
+	const orderedCues = isCompactLayout ? [...cues].sort((first, second) => Number(second.kind === "phase-transition-summary") - Number(first.kind === "phase-transition-summary")) : cues;
+	const summaryId = orderedCues.find(cue => cue.kind === "phase-transition-summary")?.id ?? null;
+	const isSelectionCurrent = selection !== null && (summaryId === null || selection.summaryId === summaryId);
+	const selectedIndex = isSelectionCurrent
+		? Math.max(
+				0,
+				orderedCues.findIndex(cue => cue.id === selection.cueId)
+			)
+		: 0;
+	// On small screens the closing countdown runs only while the summary can actually be seen.
+	const isSummaryShown = !isCompactLayout || (isCueSlotVisible && cueSlot !== null && orderedCues[selectedIndex]?.id === summaryId);
 
 	useEffect(() => {
 		onDismissRef.current = onDismiss;
 	}, [onDismiss]);
 
 	useEffect(() => {
-		if (cues.length === 0) {
+		if (cues.length === 0 || !isSummaryShown) {
 			return;
 		}
 
@@ -38,19 +53,12 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 
 		const timers = autoDismissCues.map(cue => window.setTimeout(() => onDismissRef.current(cue, "ignored"), NOTIFICATION_AUTO_DISMISS_MS));
 		return () => timers.forEach(timer => window.clearTimeout(timer));
-	}, [cues]);
+	}, [cues, isSummaryShown]);
 
 	if (cues.length === 0 && !topContent) {
 		return null;
 	}
 
-	// Small screens show one cue at a time so the ranking stays usable. The summary goes first because it is
-	// the only cue that closes by itself; the others wait until the participant answers them.
-	const orderedCues = isCompactLayout ? [...cues].sort((first, second) => Number(second.kind === "phase-transition-summary") - Number(first.kind === "phase-transition-summary")) : cues;
-	const selectedIndex = Math.max(
-		0,
-		orderedCues.findIndex(cue => cue.id === selectedCueId)
-	);
 	const visibleCues = isCompactLayout ? orderedCues.slice(selectedIndex, selectedIndex + 1) : orderedCues;
 	const cuePager =
 		isCompactLayout && orderedCues.length > 1 ? (
@@ -60,7 +68,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 				size="sm"
 				className="mr-auto gap-1 px-2 tabular-nums"
 				aria-label={`第 ${selectedIndex + 1} 則提示，共 ${orderedCues.length} 則，看下一則`}
-				onClick={() => setSelectedCueId(orderedCues[(selectedIndex + 1) % orderedCues.length].id)}
+				onClick={() => setSelection({ cueId: orderedCues[(selectedIndex + 1) % orderedCues.length].id, summaryId })}
 			>
 				{selectedIndex + 1}/{orderedCues.length} 下一則
 				<ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

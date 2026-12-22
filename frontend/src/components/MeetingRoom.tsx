@@ -29,6 +29,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useAudioStream } from "../hooks/useAudioStream";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { isPressableTarget, useKeyboardNavigationRef } from "../hooks/useKeyboardNavigationRef";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useParticipantIdentity } from "../hooks/useParticipantIdentity";
 import { usePresenceWebSocket } from "../hooks/usePresenceWebSocket";
@@ -1958,6 +1959,7 @@ export default function MeetingRoom() {
 	const [activeView, setActiveView] = useState<MeetingView>("task");
 	const [taskLoadStatus, setTaskLoadStatus] = useState<TaskLoadStatus>("loading");
 	const [taskLoadAttempt, setTaskLoadAttempt] = useState(0);
+	const isKeyboardNavigationRef = useKeyboardNavigationRef();
 	const [rankAnnouncement, setRankAnnouncement] = useState("");
 	const [phaseNotice, setPhaseNotice] = useState<SessionPhase | null>(null);
 	const [rankingError, setRankingError] = useState<string | null>(null);
@@ -2173,8 +2175,12 @@ export default function MeetingRoom() {
 
 			if (participantTranscriptionEnabled !== true) {
 				// Leaving public speech must always work: this mutes the call even while the session is disconnected.
-				if (nextMode === "private") {
+				if (nextMode === "private" && micMode === "public") {
 					setMicMode("private");
+					// Close the public recording too, or later speech would still reach the shared captions.
+					// Private recording starts again once the role is confirmed.
+					void stopAudioStream();
+					autoStartedMicKeyRef.current = null;
 				}
 				await startAudioStream(nextMode);
 				return;
@@ -2183,7 +2189,7 @@ export default function MeetingRoom() {
 			setMicMode(nextMode);
 			await startAudioStream(nextMode);
 		},
-		[hasAudioConnectionError, micMode, participantTranscriptionEnabled, startAudioStream]
+		[hasAudioConnectionError, micMode, participantTranscriptionEnabled, startAudioStream, stopAudioStream]
 	);
 
 	const handleAudioReconnect = useCallback(() => {
@@ -2283,6 +2289,10 @@ export default function MeetingRoom() {
 
 	useEffect(() => {
 		const handleMicShortcutKeyDown = (event: KeyboardEvent) => {
+			// With Tab navigation, Space presses the focused control instead of opening the microphone to the room.
+			if (event.key === " " && isKeyboardNavigationRef.current && isPressableTarget(event.target)) {
+				return;
+			}
 			const shortcutTarget = getKeyboardShortcutTarget(event.target);
 			if (
 				shouldHandleExperimentSpaceShortcut({
@@ -2314,7 +2324,7 @@ export default function MeetingRoom() {
 
 		window.addEventListener("keydown", handleMicShortcutKeyDown, true);
 		return () => window.removeEventListener("keydown", handleMicShortcutKeyDown, true);
-	}, [handlePublicMicActivation, isJitsiFocused]);
+	}, [handlePublicMicActivation, isJitsiFocused, isKeyboardNavigationRef]);
 
 	useEffect(() => {
 		if (!isJitsiFocused) {
@@ -2373,31 +2383,33 @@ export default function MeetingRoom() {
 	};
 
 	const handleRankingDragEnd = (scope: RankingScope, event: DragEndEvent) => {
-		isDraggingRef.current[scope] = false;
-		pendingRankingRef.current[scope] = null;
-
 		const { active, over } = event;
-		if (!over || active.id === over.id) {
+		if (!over || active.id === over.id || !moveRankedItem(scope, active.id, over.id)) {
+			handleRankingDragCancel(scope);
 			return;
 		}
-		moveRankedItem(scope, active.id, over.id);
+		isDraggingRef.current[scope] = false;
+		pendingRankingRef.current[scope] = null;
 	};
 
 	const handleRankSelect = (scope: RankingScope, itemId: string, value: string) => {
 		if (value === RANK_OPTION_UNCHANGED) {
-			moveRankedItem(scope, itemId, getRankingCutoffDropId(scope));
-			setRankAnnouncement("項目改為不改動。");
+			if (moveRankedItem(scope, itemId, getRankingCutoffDropId(scope))) {
+				setRankAnnouncement("項目改為不改動。");
+			}
 			return;
 		}
 		const scopedItems = scope === "private" ? privateItems : publicItems;
+		const changeCount = scope === "private" ? privateChangeCount : publicChangeCount;
 		const target = scopedItems[Number(value) - 1];
-		if (target && target.id !== itemId) {
-			moveRankedItem(scope, itemId, target.id);
+		// The first unchanged item already sits at the next rank; choosing that rank still has to include it.
+		const joinsRanking = changeCount !== undefined && scopedItems.findIndex(item => item.id === itemId) >= changeCount;
+		if (target && (target.id !== itemId || joinsRanking) && moveRankedItem(scope, itemId, target.id)) {
 			setRankAnnouncement(`「${scopedItems.find(item => item.id === itemId)?.label ?? "項目"}」移到第 ${value} 名。`);
 		}
 	};
 
-	const moveRankedItem = (scope: RankingScope, activeId: UniqueIdentifier, overId: UniqueIdentifier) => {
+	const moveRankedItem = (scope: RankingScope, activeId: UniqueIdentifier, overId: UniqueIdentifier): boolean => {
 		setRankingError(null);
 
 		const currentItems = scope === "private" ? privateItems : publicItems;
@@ -2407,7 +2419,7 @@ export default function MeetingRoom() {
 		const isCutoffDrop = isRankingCutoffDropId(overId, scope);
 		const newIndex = isCutoffDrop ? currentChangeCount : currentItems.findIndex(item => item.id === overId);
 		if (oldIndex < 0 || newIndex === undefined || newIndex < 0) {
-			return;
+			return false;
 		}
 		const rankingLimit = getActiveRankingLimit(taskId, currentPhase, taskRankingLimit, currentItems.length);
 		const nextChangeCount = getNextRankingChangeCount({
@@ -2418,13 +2430,17 @@ export default function MeetingRoom() {
 			targetIndex: newIndex
 		});
 
-		sendMessage({
+		const isSent = sendMessage({
 			type: "ranking_move",
 			scope,
 			itemId: String(activeId),
 			toIndex: newIndex,
 			baseRevision: currentRevision
 		});
+		if (!isSent) {
+			setRankingError("連線中斷，這次移動沒有生效。恢復連線後請再試一次。");
+			return false;
+		}
 
 		const updateItems = (current: LostAtSeaItem[]) => {
 			return moveRankingItem(current, activeId, newIndex);
@@ -2437,6 +2453,7 @@ export default function MeetingRoom() {
 			setPublicItems(updateItems);
 			setPublicRankingChangeCount(nextChangeCount);
 		}
+		return true;
 	};
 
 	useEffect(() => {
@@ -3242,6 +3259,7 @@ export default function MeetingRoom() {
 						isCollapsed={isBoardHidden}
 						isCompactLayout={isCompactLayout}
 						cueSlot={cueSlot}
+						isCueSlotVisible={!isJitsiFocused}
 						isVoiceAvailable={!isMicDisabledForRole && micCapture === "ok"}
 						showCaptionStrip={isCompactLayout && activeView === "task"}
 						onActiveTabChange={setBoardTab}

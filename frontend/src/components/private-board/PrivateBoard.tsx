@@ -2,6 +2,7 @@ import { AlertTriangle, Captions, CheckCircle2, ChevronRight, Eye, Loader2, Rota
 import type { UIEvent } from "react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { isPressableTarget, useKeyboardNavigationRef } from "../../hooks/useKeyboardNavigationRef";
 import {
 	activeCompletionTargetKey,
 	completionTargetKeys,
@@ -60,6 +61,7 @@ interface PrivateBoardProps {
 	isCollapsed?: boolean;
 	isCompactLayout?: boolean;
 	cueSlot?: HTMLElement | null;
+	isCueSlotVisible?: boolean;
 	showCaptionStrip?: boolean;
 	isVoiceAvailable?: boolean;
 	onActiveTabChange?: (tab: BoardTab) => void;
@@ -1441,6 +1443,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		isCollapsed = false,
 		isCompactLayout = false,
 		cueSlot = null,
+		isCueSlotVisible = true,
 		showCaptionStrip = false,
 		isVoiceAvailable = true,
 		onActiveTabChange,
@@ -1464,6 +1467,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [highlightedTranscriptId, setHighlightedTranscriptId] = useState<string | null>(null);
 	const [manualIdeaText, setManualIdeaText] = useState("");
 	const [manualIdeaError, setManualIdeaError] = useState<string | null>(null);
+	const [unsavedIdeas, setUnsavedIdeas] = useState<string[]>([]);
 	const [ideaBlockNotice, setIdeaBlockNotice] = useState<IdeaBlockNotice | null>(null);
 	const [ideaBlockChatShareNotices, setIdeaBlockChatShareNotices] = useState<IdeaBlockChatShareNotice[]>([]);
 	const [publicChatText, setPublicChatText] = useState("");
@@ -1476,7 +1480,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const previousIdeaBlockTopsRef = useRef<Record<string, number>>({});
 	const transcriptRefs = useRef<Record<string, HTMLDivElement | null>>({});
 	const manualIdeaTextareaRef = useRef<HTMLTextAreaElement | null>(null);
-	const isKeyboardNavigationRef = useRef(false);
+	const isKeyboardNavigationRef = useKeyboardNavigationRef();
 	const publicChatTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 	const ideaBlocksRef = useRef<IdeaBlock[]>(ENABLE_PRIVATE_BOARD_MOCK_DATA ? MOCK_IDEA_BLOCKS : []);
 	const activeTranscriptDraftsRef = useRef<Map<string, { id: string; text: string; source?: TranscriptLineType["source"]; userId?: string; timestampMs?: number; isFinal?: boolean }>>(new Map());
@@ -2066,23 +2070,6 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	}, [isIdeaBlocksTabActive, visibleActiveTab]);
 
 	useEffect(() => {
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Tab") {
-				isKeyboardNavigationRef.current = true;
-			}
-		};
-		const handlePointerDown = () => {
-			isKeyboardNavigationRef.current = false;
-		};
-		window.addEventListener("keydown", handleKeyDown, true);
-		window.addEventListener("pointerdown", handlePointerDown, true);
-		return () => {
-			window.removeEventListener("keydown", handleKeyDown, true);
-			window.removeEventListener("pointerdown", handlePointerDown, true);
-		};
-	}, []);
-
-	useEffect(() => {
 		const handleComposerShortcutKeyDown = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || isEditableShortcutTarget(event.target)) {
 				return;
@@ -2108,7 +2095,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 			// Someone moving through controls with Tab expects Enter to press the focused one.
 			// After a pointer click the shortcut still jumps to the composer.
-			if (event.key === "Enter" && isKeyboardNavigationRef.current && event.target instanceof Element && event.target.closest("button, a, select, summary")) {
+			if (event.key === "Enter" && isKeyboardNavigationRef.current && isPressableTarget(event.target)) {
 				return;
 			}
 
@@ -2119,7 +2106,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 		window.addEventListener("keydown", handleComposerShortcutKeyDown);
 		return () => window.removeEventListener("keydown", handleComposerShortcutKeyDown);
-	}, [focusActiveComposer, selectBoardTab]);
+	}, [focusActiveComposer, isKeyboardNavigationRef, selectBoardTab]);
 
 	useEffect(() => {
 		if (ENABLE_PRIVATE_BOARD_MOCK_DATA) {
@@ -2338,13 +2325,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (lastProcessedBoardMessageRef.current === lastMessage) {
 			return;
 		}
-		lastProcessedBoardMessageRef.current = lastMessage;
 
 		if (lastMessage.type === "phase_changed" || lastMessage.type === "board_state" || lastMessage.type === "cue_condition_changed") {
 			return;
 		}
 
 		const timer = window.setTimeout(() => {
+			// Marked here, not when scheduled: a re-render may cancel and reschedule this timer.
+			lastProcessedBoardMessageRef.current = lastMessage;
 			if (lastMessage.type === "public_chat_error") {
 				const failedPendingMessage = lastMessage.clientMessageId
 					? publicChatMessagesRef.current.find(message => message.clientMessageId === lastMessage.clientMessageId && message.isPending)
@@ -2608,9 +2596,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (lastProcessedAudioBoundaryRef.current === lastAudioMessage) {
 			return;
 		}
-		lastProcessedAudioBoundaryRef.current = lastAudioMessage;
 
 		const timer = window.setTimeout(() => {
+			// Marked here, not when scheduled: a re-render may cancel and reschedule this timer.
+			lastProcessedAudioBoundaryRef.current = lastAudioMessage;
 			const transcriptLine = audioTranscriptMessageToLine(lastAudioMessage);
 			const draftKey = transcriptDraftTargetKey(lastAudioMessage, transcriptLine, participantId);
 			const matchingDraft = activeTranscriptDraftsRef.current.get(draftKey) ?? null;
@@ -2665,9 +2654,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (lastProcessedAudioMessageRef.current === lastAudioMessage) {
 			return;
 		}
-		lastProcessedAudioMessageRef.current = lastAudioMessage;
 
 		const timer = window.setTimeout(() => {
+			// Marked here, not when scheduled: a re-render may cancel and reschedule this timer.
+			lastProcessedAudioMessageRef.current = lastAudioMessage;
 			const transcriptLine = audioTranscriptMessageToLine(lastAudioMessage);
 			if (shouldAppendAudioTranscriptToTranscriptTab(lastAudioMessage, transcriptLine, participantId)) {
 				const isLiveTranscriptDraft =
@@ -3469,13 +3459,17 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		setIdeaBlockRefreshKey(current => current + 1);
 	};
 
-	const addManualIdeaBlock = async () => {
-		const normalizedContent = manualIdeaText.trim();
+	const addManualIdeaBlock = async (retryText?: string) => {
+		const normalizedContent = (retryText ?? manualIdeaText).trim();
 		if (!normalizedContent) {
 			return;
 		}
 
-		setManualIdeaText("");
+		if (retryText === undefined) {
+			setManualIdeaText("");
+		} else {
+			setUnsavedIdeas(current => current.filter(text => text !== retryText));
+		}
 		setManualIdeaError(null);
 		window.requestAnimationFrame(() => manualIdeaTextareaRef.current?.focus());
 		const generatingBlock = createGeneratingIdeaBlock(normalizedContent);
@@ -3543,8 +3537,13 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				return nextBlocks;
 			});
 			// Give the text back so nothing the participant wrote is lost.
-			setManualIdeaText(current => current || normalizedContent);
-			setManualIdeaError("沒有儲存成功，內容已放回輸入框，請再按一次「新增」。");
+			if (retryText === undefined && !manualIdeaTextareaRef.current?.value.trim()) {
+				setManualIdeaText(normalizedContent);
+				setManualIdeaError("沒有儲存成功，內容已放回輸入框，請再按一次「新增」。");
+			} else {
+				// The next idea is already being typed, so keep the failed one beside it.
+				setUnsavedIdeas(current => [...current.filter(text => text !== normalizedContent), normalizedContent]);
+			}
 			console.error("Failed to save idea block", error);
 		}
 	};
@@ -3929,6 +3928,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									新增
 								</Button>
 							</div>
+							{unsavedIdeas.map(text => (
+								<div key={text} className="flex items-center gap-2 text-xs leading-5 text-destructive" role="alert">
+									<span className="line-clamp-2 min-w-0 flex-1">沒有儲存成功：「{text}」</span>
+									<Button size="sm" variant="outline" className="shrink-0" onClick={() => void addManualIdeaBlock(text)}>
+										重試
+									</Button>
+								</div>
+							))}
 							{manualIdeaError && (
 								<p className="text-xs leading-5 text-destructive" role="alert">
 									{manualIdeaError}
@@ -3981,6 +3988,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				topContent={notificationCueContent}
 				isCompactLayout={isCompactLayout}
 				cueSlot={cueSlot}
+				isCueSlotVisible={isCueSlotVisible}
 			/>
 		</>
 	);
