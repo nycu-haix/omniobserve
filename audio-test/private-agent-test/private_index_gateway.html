@@ -105,6 +105,10 @@
         background: #0f172a;
         border-color: #0f172a;
       }
+      input::placeholder {
+        color: #475569;
+        opacity: 1;
+      }
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
@@ -223,7 +227,8 @@
               <input id="displayNameInput" value="User 001" />
             </label>
           </div>
-          <div class="notice" role="status" id="connection">等待啟動</div>
+          <div class="notice" role="status" id="connection">正在載入音訊測試程式…</div>
+          <button id="reloadBtn" hidden onclick="location.reload()">重新載入</button>
           <div class="actions">
             <button id="startBtn" class="primary" disabled>開始測試</button>
             <button id="stopBtn" disabled>停止測試</button>
@@ -236,13 +241,33 @@
       </div>
     </main>
     <script>
+      function microphoneFailure(error) {
+        if (!window.isSecureContext) return "無法使用麥克風，請以 HTTPS 或 localhost 開啟。";
+        if (!navigator.mediaDevices?.getUserMedia) return "瀏覽器不支援麥克風存取，請更換瀏覽器。";
+        switch (error.name) {
+          case "NotFoundError":
+          case "DevicesNotFoundError":
+            return "找不到麥克風，請連接裝置後再試。";
+          case "NotAllowedError":
+          case "SecurityError":
+            return "麥克風權限遭拒，請在網站與系統設定中允許存取。";
+          case "NotReadableError":
+          case "TrackStartError":
+            return "無法讀取麥克風，請檢查裝置或關閉其他錄音程式。";
+          case "SyntaxError":
+            return "連線網址格式錯誤，請檢查音訊服務網址。";
+          default:
+            return "音訊初始化失敗，請檢查裝置與事件紀錄。";
+        }
+      }
       function showAgentStatus(message, state = "") {
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
         status.textContent = message;
+        document.getElementById("reloadBtn").hidden = state !== "error";
       }
-      function agentLoadError() {
-        showAgentStatus("無法載入測試工具，請確認連線與設定後重新整理。", "error");
+      function agentLoadError(message = "測試程式載入失敗，請檢查網路連線。") {
+        showAgentStatus(message, "error");
         document.getElementById("startBtn").disabled = true;
       }
     </script>
@@ -270,12 +295,13 @@
         agentScript.src = "./private_agent_gateway.js?v=" + Date.now();
 
         agentScript.onload = () => {
+          showAgentStatus("已就緒，可開始測試麥克風。", "running");
           document.getElementById("startBtn").disabled = false;
         };
         agentScript.onerror = () => {
           agentLoadError();
           const logBox = document.getElementById("log");
-          logBox.textContent += "\nFailed to load private_agent_gateway.js";
+          logBox.textContent += "\n無法載入 private_agent_gateway.js";
         };
 
         document.body.appendChild(agentScript);
