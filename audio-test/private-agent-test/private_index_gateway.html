@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OmniObserve 音訊測試 · 個人音訊</title>
+    <title>OmniObserve 音訊測試 · 悄悄話</title>
     <style>
       * {
         box-sizing: border-box;
@@ -239,12 +239,12 @@
   <body>
     <main>
       <header>
-        <h1>OmniObserve 音訊測試 · 個人音訊</h1>
-        <p>測試個人麥克風與音訊傳送。開始後請允許瀏覽器使用麥克風。</p>
+        <h1>OmniObserve 音訊測試 · 悄悄話</h1>
+        <p>測試悄悄話模式的麥克風與音訊傳送。開始後請允許瀏覽器使用麥克風。</p>
       </header>
       <div class="layout">
         <section class="stack">
-          <h2>個人音訊設定</h2>
+          <h2>悄悄話設定</h2>
           <div class="fields">
             <label class="wide">
               會議名稱
@@ -265,6 +265,7 @@
               <input id="apiWsUrl" type="url" />
             </label>
           </details>
+          <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
           <div class="notice" role="status" id="connection">正在載入音訊測試程式…</div>
           <div id="recovery" class="actions" hidden>
             <button id="checkBtn" hidden>檢查音訊網址</button>
@@ -331,10 +332,22 @@
         reloadSettings();
       }, true);
       const failures = new Map();
+      const result = document.getElementById("testResult");
+      let recognized = false;
+      function showRecognition() {
+        recognized = true;
+        if (!failures.size) result.textContent = "測試結果 · 通過，已收到逐字稿";
+      }
       function showAgentStatus(message, state = "", reload = false, source = "麥克風") {
+        const failedBeforeStop = state === "stopped" && failures.size > 0;
         if (state === "error") failures.set(reload ? "測試程式" : source, message);
-        else if (!state) failures.clear();
+        else if (state === "connecting" || state === "stopped") failures.clear();
         if (failures.size) state = "error";
+        if (state === "error") result.textContent = "測試結果 · 未通過：" + [...failures.keys()].join("、");
+        else if (state === "connecting") {
+          recognized = false;
+          result.textContent = "測試結果 · 測試中，等待逐字稿";
+        } else if (state === "stopped" && !recognized && !failedBeforeStop) result.textContent = "測試結果 · 已停止，未收到逐字稿";
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
         document.getElementById("stopBtn").classList.toggle("primary", state !== "error");

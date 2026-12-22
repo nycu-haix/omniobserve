@@ -308,8 +308,8 @@
               <label>
                 音訊範圍
                 <select id="scopeInput">
-                  <option value="private">個人</option>
-                  <option value="public">公開</option>
+                  <option value="private">悄悄話</option>
+                  <option value="public">公開發言</option>
                 </select>
               </label>
               <label>
@@ -321,6 +321,7 @@
                 <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
               </label>
             </div>
+            <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
             <div id="statusPill" class="notice" role="status">等待啟動</div>
             <div id="recovery" class="actions" hidden>
               <button id="checkBtn" hidden>檢查音訊網址</button>
@@ -466,9 +467,21 @@
         lastEvent.textContent = message;
       }
 
+      const result = document.getElementById("testResult");
+      let recognized = false;
+      let volumeWarning = "";
+      function updateResult() {
+        if (statusPill.classList.contains("error")) return;
+        const verdict = recognized
+          ? volumeWarning ? "辨識成功，但輸入音量" + volumeWarning : "通過，已收到逐字稿"
+          : "測試中，等待逐字稿";
+        result.textContent = "測試結果 · " + verdict;
+      }
+
       function setStatus(text, state) {
+        if (statusPill.classList.contains("error") && state !== "error" && text !== "Connecting") return;
         const labels = {
-          Idle: "等待啟動",
+          Idle: "測試已停止",
           Connecting: "正在連線…",
           "Requesting mic": "請允許瀏覽器使用麥克風。",
           Running: "麥克風已開啟，正在傳送音訊。",
@@ -482,6 +495,13 @@
         document.getElementById("checkBtn").hidden = !text.includes("網址");
         statusPill.textContent = labels[text] || text;
         statusPill.className = `notice ${state || ""}`.trim();
+        if (state === "error") {
+          result.textContent = "測試結果 · 未通過：" + statusPill.textContent.split(/[，。]/)[0];
+        } else if (text === "Idle") {
+          if (!recognized) result.textContent = "測試結果 · 已停止，未收到逐字稿";
+        } else {
+          updateResult();
+        }
       }
 
       function updateWsState() {
@@ -627,6 +647,10 @@
 
         if (data.type === "transcript" || data.type === "transcript.final") {
           transcriptBox.textContent = data.text || "";
+          if (typeof data.text === "string" && data.text.trim()) {
+            recognized = true;
+            updateResult();
+          }
           log("收到逐字稿", {
             scope: data.scope,
             displayName: data.displayName,
@@ -714,6 +738,7 @@
           const volumeLabel = document.getElementById("volume");
           if (volumeLabel.textContent !== volume) {
             volumeLabel.textContent = volume;
+            volumeWarning = volume === "音量正常" ? "" : volume === "音量過低" ? "偏低" : "偏高";
             if (!statusPill.classList.contains("error")) {
               if (volume === "音量正常") setStatus("Running", "running");
               else setStatus(volume === "音量過低" ? "音量過低，請靠近麥克風或檢查輸入裝置。" : "音量過大，請降低輸入音量。", "warning");
@@ -738,6 +763,8 @@
 
         try {
           setControls(true);
+          recognized = false;
+          volumeWarning = "";
           setStatus("Connecting", "");
           sentChunks = 0;
           pendingPcm = new Float32Array(0);
@@ -825,7 +852,7 @@
           try {
             if (socketToClose.readyState === WebSocket.OPEN) {
               socketToClose.send(JSON.stringify({ type: "stop" }));
-              setStatus("Waiting ASR", "");
+              if (!statusPill.classList.contains("error")) setStatus("Waiting ASR", "");
               log("已送出停止指令，等待逐字稿");
               waitingForBackend = true;
             }

@@ -62,6 +62,10 @@
     ? params.get("autoJoin") !== "false"
     : APP_DEFAULTS.autoJoin !== false;
 
+  let selectedMode = DEFAULT_MODE;
+  let recognized = false;
+  let tested = false;
+  const failures = new Map();
   let ui = null;
   let jitsiController = null;
   let localMicAgent = null;
@@ -156,7 +160,7 @@
     log(`Jitsi URL: ${getConfig().jitsiUrl}`);
     log(`音訊 WebSocket：${getConfig().apiWsUrl}`);
     log(`逐字稿 WebSocket：${getConfig().transcriptWsUrl}`);
-    log(`初始模式：${state.mode === "public" ? "公開" : "個人"}`);
+    log(`初始模式：${state.mode === "public" ? "公開發言" : "悄悄話"}`);
 
     if (AUTO_JOIN) {
       setTimeout(() => {
@@ -269,17 +273,39 @@
     ui.joinBtn.addEventListener("click", joinMeeting);
     ui.leaveBtn.addEventListener("click", leaveMeeting);
 
-    ui.publicModeBtn.addEventListener("click", () => {
-      switchMode("public");
+    for (const [button, mode] of [[ui.publicModeBtn, "public"], [ui.privateModeBtn, "private"]]) {
+      button.addEventListener("click", () => {
+        selectedMode = mode;
+        updateUiState();
+      });
+    }
+
+    ui.startModeBtn.addEventListener("click", async () => {
+      await switchMode(ui.startModeBtn.dataset.mode);
+      revealFailedTest();
     });
 
-    ui.privateModeBtn.addEventListener("click", () => {
-      switchMode("private");
-    });
+    document.getElementById("retryBtn").onclick = async () => {
+      if (state.joining) return;
+      if (jitsiController.api) await leaveMeeting();
+      document.getElementById("jitsi-external-api-script")?.remove();
+      state.joinFailed = false;
+      await joinMeeting();
+    };
+    document.getElementById("retryMicBtn").onclick = async () => {
+      await localMicAgent.stop();
+      await applyAgentRouting("retry");
+      revealFailedTest();
+    };
+    for (const [id, field] of [["audioSettingsBtn", ui.apiWsUrlInput], ["transcriptSettingsBtn", ui.transcriptWsUrlInput]]) {
+      document.getElementById(id).onclick = () => {
+        field.closest("details").open = true;
+        field.focus();
+      };
+    }
 
     ui.stopAgentBtn.addEventListener("click", async () => {
       await localMicAgent.stop();
-      meetingNotice("");
       updateUiState();
     });
 
@@ -307,69 +333,66 @@
     });
   }
 
-  function updatePrimaryAction() {
-    const choices = [ui.stopAgentBtn, ui.joinBtn, ui.refreshMicBtn, ui.privateModeBtn, ui.publicModeBtn];
-    const action = document.getElementById("recovery").hidden
-      ? choices.find(button => !button.disabled && !button.hidden)
-      : null;
-    for (const button of choices) button.classList.toggle("primary", button === action);
+  function revealFailedTest() {
+    if (!failures.size || document.activeElement?.closest("details, input")) return;
+    const result = document.getElementById("testResult");
+    if (result.getBoundingClientRect().top < 0) result.scrollIntoView({ block: "start" });
   }
 
   function updateRecovery() {
-    const audio = document.getElementById("audioNotice").textContent;
-    const failure = state.joinFailed || Boolean(audio);
-    document.getElementById("recovery").hidden = !failure;
-    ui.joinBtn.hidden = failure && !state.jitsiJoined;
+    const recovery = document.getElementById("recovery");
+    const result = document.getElementById("testResult");
+    const agent = localMicAgent;
+    const failed = failures.size > 0;
+    recovery.hidden = !failed;
+    ui.joinBtn.hidden = state.joinFailed;
+    ui.applyConfigBtn.textContent = shouldRetryAudio() ? "套用設定並重試音訊" : "套用設定";
     document.getElementById("jitsiContainer").hidden = state.joinFailed;
     document.getElementById("jitsiFailure").hidden = !state.joinFailed;
-    updatePrimaryAction();
-    if (!failure) return;
 
-    const check = document.getElementById("checkBtn");
-    const retry = document.getElementById("retryBtn");
-    const meeting = state.joinFailed || audio.includes("會議連線");
-    const transcript = audio.includes("逐字稿") && !audio.includes("音訊網址");
-    check.hidden = !meeting && !transcript && !audio.includes("網址");
-    check.textContent = meeting ? "檢查會議網址" : transcript ? "檢查逐字稿網址" : "檢查音訊網址";
-    check.onclick = () => {
-      const field = meeting ? ui.jitsiUrlInput : transcript ? ui.transcriptWsUrlInput : ui.apiWsUrlInput;
-      const panel = field.closest("details");
-      if (panel) panel.open = true;
-      field.focus();
+    let verdict = tested ? "已停止，未收到逐字稿" : "尚未測試";
+    if (agent.running) verdict = "測試中，等待逐字稿";
+    if (recognized) verdict = "通過，已收到逐字稿";
+    if (failed) {
+      const summary = failures.size === 1 ? [...failures.keys()][0] : failures.size + " 項需檢查";
+      verdict = (recognized ? "辨識成功，但" : "") + "未通過：" + summary;
+    }
+    result.textContent = "測試結果 · " + verdict;
+
+    const connected = socket => socket?.readyState === WebSocket.OPEN ? "已連線" : socket?.readyState === WebSocket.CONNECTING ? "連線中" : "未連線";
+    const status = {
+      會議程式: state.jitsiJoined ? "已加入" : state.joining ? "加入中" : "未加入",
+      音訊服務: tested ? connected(agent.ws) : "尚未測試",
+      逐字稿: tested ? connected(agent.transcriptWs) : "尚未測試",
+      麥克風: agent.micStream ? "已開啟" : tested ? "未開啟" : "尚未測試"
     };
-    retry.textContent = state.joinFailed ? "重新載入 Jitsi 程式" : "再試一次";
-    retry.onclick = async () => {
-      retry.disabled = true;
-      try {
-        if (state.joinFailed) {
-          if (jitsiController.api) await leaveMeeting();
-          document.getElementById("jitsi-external-api-script")?.remove();
-          state.joinFailed = false;
-          await joinMeeting();
-        } else {
-          meetingNotice("");
-          await localMicAgent.stop();
-          await applyAgentRouting("retry");
-        }
-      } finally {
-        retry.disabled = false;
-      }
-    };
+    for (const row of recovery.querySelectorAll(".service")) {
+      const name = row.dataset.service;
+      const cause = failures.get(name);
+      const interrupted = name === "逐字稿" && !cause && failures.has("麥克風") && status[name] === "未連線";
+      const label = row.querySelector("strong");
+      label.textContent = cause ? "失敗" : status[name];
+      label.classList.toggle("failed", Boolean(cause));
+      row.querySelector("p").textContent = cause || (interrupted ? "麥克風啟動失敗，連線已停止。" : "");
+      row.querySelector("button").hidden = !cause && !interrupted;
+    }
+    const actions = [...recovery.querySelectorAll("button"), ui.stopAgentBtn, ui.joinBtn, ui.startModeBtn, ui.refreshMicBtn];
+    const primary = actions.find(button => !button.disabled && !button.hidden);
+    for (const button of actions) button.classList.toggle("primary", button === primary);
   }
 
   function showMeetingStatus(message) {
-    const notice = document.getElementById("meetingNotice");
-    notice.className = state.joinFailed ? "notice error" : "notice";
-    notice.textContent = state.joinFailed ? "會議程式 · " + message : message;
+    if (state.joinFailed) failures.set("會議程式", message);
+    else failures.delete("會議程式");
+    document.getElementById("meetingNotice").textContent = state.joinFailed ? "" : message;
     updateRecovery();
   }
 
-  const audioFailures = new Map();
   function meetingNotice(message, source = "音訊服務") {
-    if (message) audioFailures.set(source, message);
-    else audioFailures.clear();
-    document.getElementById("audioNotice").textContent = [...audioFailures]
-      .map(([name, advice]) => name + " · " + advice).join("\n");
+    if (message) failures.set(source, message);
+    else {
+      for (const service of ["音訊服務", "逐字稿", "麥克風"]) failures.delete(service);
+    }
     updateRecovery();
   }
 
@@ -406,6 +429,7 @@
 
   async function switchMode(nextMode) {
     nextMode = normalizeMode(nextMode);
+    selectedMode = nextMode;
 
     const oldMode = state.mode;
 
@@ -419,12 +443,12 @@
     state.autoUnmuteOnceOnPublic =
       oldMode === "private" && nextMode === "public";
 
-    log(`已切換為${nextMode === "public" ? "公開" : "個人"}模式`);
+    log(`已切換為${nextMode === "public" ? "公開發言" : "悄悄話"}模式`);
 
     if (nextMode === "private") {
-      log("個人模式會將 Jitsi 靜音，麥克風音訊用於個人逐字稿。");
+      log("悄悄話模式會將 Jitsi 靜音，麥克風音訊用於悄悄話逐字稿。");
     } else {
-      log("公開模式僅在 Jitsi 麥克風開啟時傳送音訊。");
+      log("公開發言模式僅在 Jitsi 麥克風開啟時傳送音訊。");
     }
 
     updateUiState();
@@ -441,6 +465,7 @@
     try {
       const muted = await jitsiController.isAudioMuted();
       state.jitsiMicMuted = muted;
+      if (!state.joinFailed) failures.delete("會議程式");
       updateUiState();
       return muted;
     } catch (err) {
@@ -495,7 +520,7 @@
 
           if (muted) {
             await localMicAgent.stop();
-            log("Jitsi 已靜音，暫停傳送公開音訊。");
+            log("Jitsi 已靜音，暫停傳送公開發言音訊。");
             updateUiState();
             continue;
           }
@@ -523,21 +548,22 @@
       scope: null
     };
 
-    ui.modeStatus.textContent = modeLabel(state.mode);
-    ui.modeStatus.className =
-      "omni-pill " + (state.mode === "public" ? "public" : "private");
+    const waiting = state.mode === "public" && !state.jitsiJoined;
+    ui.modeStatus.textContent = waiting && selectedMode === "private" ? "等待開始測試" : waiting ? "等待加入會議" : "目前：" + modeLabel(state.mode);
+    ui.modeStatus.className = "omni-pill " + (waiting ? "stopped" : state.mode);
 
     ui.jitsiStatus.textContent = state.joinFailed ? "加入失敗" : state.joining ? "加入中" : state.jitsiJoined ? "已加入" : "未加入";
     ui.jitsiStatus.className =
-      "omni-pill " + (state.jitsiJoined ? "running" : "stopped");
+      "omni-pill " + (state.joinFailed ? "error" : state.jitsiJoined ? "running" : "stopped");
 
     ui.jitsiMicStatus.textContent = state.jitsiMicMuted ? "靜音" : "開啟";
     ui.jitsiMicStatus.className =
       "omni-pill " + (state.jitsiMicMuted ? "stopped" : "running");
 
+    const transmission = localMicAgent.ws?.readyState !== WebSocket.OPEN ? "未連線" : localMicAgent.micStream ? "傳送中" : "等待麥克風";
     ui.agentStatus.textContent = agentStatus.running
-      ? `${localMicAgent.ws?.readyState === WebSocket.OPEN ? "執行中" : "未連線"} / ${agentStatus.scope === "public" ? "公開" : "個人"}`
-      : "已停止";
+      ? `${transmission} · ${modeLabel(agentStatus.scope)}`
+      : waiting ? "尚未傳送" : state.mode === "public" && state.jitsiMicMuted ? "會議麥克風已靜音" : "已停止";
 
     ui.agentStatus.className =
       "omni-pill " + (agentStatus.running && localMicAgent.ws?.readyState === WebSocket.OPEN ? agentStatus.scope : "stopped");
@@ -545,20 +571,23 @@
     document.getElementById("jitsiContainer").dataset.placeholder = state.joining
       ? "正在載入會議畫面…" : state.jitsiJoined ? "已加入會議，等待會議畫面…" : "加入會議後，這裡會顯示 Jitsi 畫面。";
     document.getElementById("micInfo").hidden = !state.jitsiJoined;
-    ui.joinBtn.textContent = agentStatus.running || state.joinFailed || state.joining || state.jitsiJoined
-      ? "加入 Jitsi 會議" : "開始測試（加入 Jitsi 會議）";
-    ui.privateModeBtn.textContent = state.jitsiJoined ? "切換至個人" : "開始測試（個人）";
-    ui.refreshMicBtn.textContent = !agentStatus.running && (state.mode === "private" || !state.jitsiMicMuted)
-      ? "開始測試" : "更新麥克風狀態";
+    ui.joinBtn.textContent = "加入 Jitsi 會議";
     ui.joinBtn.disabled = state.jitsiJoined || state.joining || state.joinFailed;
-    ui.refreshMicBtn.disabled = !state.jitsiJoined && (state.mode !== "private" || agentStatus.running);
     ui.leaveBtn.disabled = !state.jitsiJoined;
+    ui.refreshMicBtn.disabled = !state.jitsiJoined || (!agentStatus.running && (state.mode === "private" || !state.jitsiMicMuted));
+    ui.publicModeBtn.disabled = ui.privateModeBtn.disabled = false;
+    ui.publicModeBtn.setAttribute("aria-pressed", selectedMode === "public");
+    ui.privateModeBtn.setAttribute("aria-pressed", selectedMode === "private");
 
-    ui.publicModeBtn.disabled = state.mode === "public";
-    ui.privateModeBtn.disabled = state.mode === "private";
-
+    const next = waiting ? "private" : selectedMode;
+    const switching = next !== state.mode;
+    ui.startModeBtn.dataset.mode = next;
+    ui.startModeBtn.textContent = switching
+      ? next === "private" ? "切換至悄悄話並開始測試" : state.jitsiJoined ? "切換至公開發言並開啟麥克風" : "切換至公開發言並停止傳送"
+      : "開始測試（" + modeLabel(next) + "）";
+    ui.startModeBtn.disabled = state.applyingRoute || (!switching && (agentStatus.running || failures.has("麥克風") || (next === "public" && state.jitsiMicMuted)));
     ui.stopAgentBtn.disabled = !agentStatus.running;
-    updatePrimaryAction();
+    updateRecovery();
 
     ui.currentInfo.textContent =
       `${config.roomName} · ${config.displayName} (${config.userId})`;
@@ -567,7 +596,7 @@
   }
 
   function modeLabel(mode) {
-    return mode === "public" ? "公開" : "個人";
+    return mode === "public" ? "公開發言" : "悄悄話";
   }
 
   function log(message) {
@@ -634,6 +663,8 @@
         return;
       }
 
+			tested = true;
+			recognized = false;
 			this.running = true;
 			this.scope = scope;
 			this.stopping = false;
@@ -722,6 +753,7 @@
       // 不送 stop、不關 WebSocket，只送新的 start。
       this.ws.send(JSON.stringify(this.buildStartMessage(scope)));
 
+      recognized = false;
       this.log(`麥克風模式已切換：${modeLabel(oldScope)} → ${modeLabel(scope)}`);
       this.onStatusChange?.();
     }
@@ -811,6 +843,7 @@
 
 				this.transcriptWs.onopen = () => {
 					this.debug("Transcript WebSocket connected");
+					this.onStatusChange?.();
 				};
 
 				this.transcriptWs.onerror = err => {
@@ -922,6 +955,7 @@
 
 				this.ws.onopen = () => {
 					this.log(`${modeLabel(scope)} 已連上音訊服務`);
+					this.onStatusChange?.();
 					this.ws.send(JSON.stringify(this.buildStartMessage(scope)));
 					finish();
 				};
@@ -936,7 +970,10 @@
 				};
 
 				this.ws.onclose = event => {
-					if (this.running && this.ws === event.target) meetingNotice("連線中斷，請檢查音訊網址。");
+					if (this.running && this.ws === event.target) {
+						meetingNotice("連線中斷，請檢查音訊網址。");
+						this.onStatusChange?.();
+					}
 					this.debug(`${scope} WebSocket closed`);
 				};
 
@@ -1037,8 +1074,12 @@
 
 					if (data.type === "transcript" || data.type === "transcript.final") {
 						const speaker = data.displayName || data.userId || this.getConfig().displayName;
+						if (this.running && event.target === this.ws && typeof data.text === "string" && data.text.trim()) {
+							recognized = true;
+							updateRecovery();
+						}
 	
-						this.log(`${(data.scope || this.scope) === "public" ? "公開" : "個人"}逐字稿 / ${speaker}: ${data.text}`);
+						this.log(`${(data.scope || this.scope) === "public" ? "公開發言" : "悄悄話"}逐字稿 / ${speaker}: ${data.text}`);
 						this.sendTranscriptSegment(data);
 						return;
 					}
@@ -1582,6 +1623,7 @@
       "publicModeBtn",
       "privateModeBtn",
 
+      "startModeBtn",
       "refreshMicBtn",
       "stopAgentBtn",
       "clearLogBtn",
@@ -1619,6 +1661,7 @@
       publicModeBtn: document.getElementById("publicModeBtn"),
       privateModeBtn: document.getElementById("privateModeBtn"),
 
+      startModeBtn: document.getElementById("startModeBtn"),
       refreshMicBtn: document.getElementById("refreshMicBtn"),
       stopAgentBtn: document.getElementById("stopAgentBtn"),
       clearLogBtn: document.getElementById("clearLogBtn"),
@@ -1632,6 +1675,10 @@
 
       logBox: document.getElementById("log")
     };
+  }
+
+  function shouldRetryAudio() {
+    return localMicAgent.running && (failures.has("音訊服務") || failures.has("逐字稿")) && !failures.has("麥克風");
   }
 
   async function applyConfigFromUi() {
@@ -1665,6 +1712,11 @@
       log("若已變更會議名稱或 Jitsi 網址，請離開會議再重新加入。");
     }
 
+    if (shouldRetryAudio()) {
+      await localMicAgent.stop();
+      await applyAgentRouting("retry");
+      revealFailedTest();
+    }
     updateUiState();
   }
 })();

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>OmniObserve 音訊測試 · 公開音訊</title>
+    <title>OmniObserve 音訊測試 · 公開發言</title>
     <style>
       * {
         box-sizing: border-box;
@@ -236,12 +236,12 @@
   <body>
     <main>
       <header>
-        <h1>OmniObserve 音訊測試 · 公開音訊</h1>
+        <h1>OmniObserve 音訊測試 · 公開發言</h1>
         <p>接收 Jitsi 會議中的遠端音訊。請先確認會議網址，並允許瀏覽器播放音訊。</p>
       </header>
       <div class="layout">
         <section class="stack">
-          <h2>公開音訊設定</h2>
+          <h2>公開發言設定</h2>
           <label>Jitsi 會議網址
             <input id="jitsiUrl" type="url" />
           </label>
@@ -251,6 +251,7 @@
               <input id="apiWsUrl" type="url" />
             </label>
           </details>
+          <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
           <div class="notice" role="status" id="connection">正在載入 Jitsi…</div>
           <div id="recovery" class="actions" hidden>
             <button id="checkBtn" hidden>檢查音訊網址</button>
@@ -294,10 +295,22 @@
         reloadSettings();
       }, true);
       const failures = new Map();
+      const result = document.getElementById("testResult");
+      let recognized = false;
+      function showRecognition() {
+        recognized = true;
+        if (!failures.size) result.textContent = "測試結果 · 通過，已收到逐字稿";
+      }
       function showAgentStatus(message, state = "", reload = false, source = "會議程式") {
+        const failedBeforeStop = state === "stopped" && failures.size > 0;
         if (state === "error") failures.set(source, message);
-        else if (!state) failures.clear();
+        else if (state === "connecting" || state === "stopped") failures.clear();
         if (failures.size) state = "error";
+        if (state === "error") result.textContent = "測試結果 · 未通過：" + [...failures.keys()].join("、");
+        else if (state === "connecting") {
+          recognized = false;
+          result.textContent = "測試結果 · 測試中，等待逐字稿";
+        } else if (state === "stopped" && !recognized && !failedBeforeStop) result.textContent = "測試結果 · 已停止，未收到逐字稿";
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
         document.getElementById("stopBtn").classList.toggle("primary", state !== "error");
@@ -395,7 +408,7 @@
             agentScript.onload = () => {
               if (!document.getElementById("connection").classList.contains("error")) {
                 document.getElementById("startBtn").disabled = false;
-                showAgentStatus("已就緒，可開始接收公開音訊。", "running");
+                showAgentStatus("已就緒，可開始接收公開發言音訊。", "running");
               }
             };
             agentScript.onerror = () => {

@@ -124,7 +124,7 @@ async function startAgent() {
 		log(`會議名稱：${ROOM_NAME}`);
 		log(`音訊 WebSocket：${VAD_WS_URL}`);
 
-		window.showAgentStatus?.("正在連線…");
+		window.showAgentStatus?.("正在連線…", "connecting");
 		log("正在連接音訊服務…");
 		await connectVadWebSocket();
 
@@ -133,8 +133,8 @@ async function startAgent() {
 		// log("Starting Public Agent...");
 		startPublicAgent();
 	} catch (err) {
-		window.showAgentStatus?.(err.name === "SyntaxError" ? "音訊服務網址格式錯誤，請檢查音訊網址。" : "無法啟動公開音訊，請檢查會議網址。", "error", false, err.name === "SyntaxError" ? "音訊服務" : "會議程式");
-		log("公開音訊啟動失敗\n  技術細節：" + (err.message || err), true);
+		window.showAgentStatus?.(err.name === "SyntaxError" ? "音訊服務網址格式錯誤，請檢查音訊網址。" : "無法啟動公開發言音訊，請檢查會議網址。", "error", false, err.name === "SyntaxError" ? "音訊服務" : "會議程式");
+		log("公開發言音訊啟動失敗\n  技術細節：" + (err.message || err), true);
 		console.error(err);
 
 		hasStartedAgent = false;
@@ -147,7 +147,7 @@ async function startAgent() {
 async function stopAgent() {
 	if (!hasStartedAgent && isStoppingAgent) return;
 
-	log("正在停止公開音訊測試…", true);
+	log("正在停止公開發言音訊測試…", true);
 
 	isStoppingAgent = true;
 	hasStartedAgent = false;
@@ -267,8 +267,8 @@ async function stopAgent() {
 	lastLevelLogTime = 0;
 	hasReceivedAudioInput = false;
 
-	window.showAgentStatus?.("測試已停止");
-	log("公開音訊測試已停止", true);
+	window.showAgentStatus?.("測試已停止", "stopped");
+	log("公開發言音訊測試已停止", true);
 
 	allowPageOutput = false;
 }
@@ -321,7 +321,8 @@ function connectVadWebSocket() {
 		vadWs.onmessage = event => {
 			if (typeof event.data !== "string" || isStoppingAgent || !hasStartedAgent) return;
 			try {
-				const { type } = JSON.parse(event.data);
+				const { type, text } = JSON.parse(event.data);
+				if ((type === "transcript" || type === "transcript.final") && text?.trim()) window.showRecognition?.();
 				if (type === "asr_error" || type === "transcript_error" || type === "pipeline_error") {
 					window.showAgentStatus?.("音訊服務無法完成語音辨識，請稍後再試。", "error", false, "音訊服務");
 				}
@@ -443,7 +444,7 @@ function onConnectionSuccess() {
 	}
 
 	conference.on(JitsiMeetJS.events.conference.CONFERENCE_JOINED, () => {
-		if (vadWs?.readyState === WebSocket.OPEN) window.showAgentStatus?.("已加入會議，正在接收公開音訊。", "running");
+		if (vadWs?.readyState === WebSocket.OPEN) window.showAgentStatus?.("已加入會議，正在接收公開發言音訊。", "running");
 		else window.showAgentStatus?.("已加入會議，但無法傳送音訊。請檢查音訊服務後再試。", "error", false, "音訊服務");
 		// log(`✅ Joined conference: ${ROOM_NAME}`);
 
@@ -479,7 +480,7 @@ function onConnectionSuccess() {
 
 	conference.on(JitsiMeetJS.events.conference.CONFERENCE_LEFT, () => {
 		if (isStoppingAgent) return;
-		window.showAgentStatus?.("已離開 Jitsi 會議，停止接收公開音訊。", "error");
+		window.showAgentStatus?.("已離開 Jitsi 會議，停止接收公開發言音訊。", "error");
 		log("已離開會議");
 	});
 
@@ -871,7 +872,7 @@ function startAudioElementPipeline(jitsiTrack, participantId) {
 					log(`✅ createMediaElementSource connected to WebAudio mixer: ` + `participant=${participantId}`);
 				}
 			} catch (err) {
-				window.showAgentStatus?.("無法處理公開音訊，請檢查音訊設定。", "error");
+				window.showAgentStatus?.("無法處理公開發言音訊，請檢查音訊設定。", "error");
 				log("無法處理音訊\n  技術細節：" + err.message);
 				console.error(err);
 			}
