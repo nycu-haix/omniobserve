@@ -46,7 +46,8 @@
       header p {
         margin-top: 8px;
       }
-      section {
+      section,
+      .setup {
         min-width: 0;
         border: 1px solid #dbe3ed;
         border-radius: 8px;
@@ -240,20 +241,61 @@
         .metrics {
           order: 1;
         }
-        .events {
+        .layout.testing .setup {
           order: 2;
         }
+        .events {
+          order: 3;
+        }
+        .layout.testing #transcriptBox {
+          max-height: 18vh;
+          overflow-y: auto;
+        }
+      }
+      .stats {
+        margin-block: 8px;
+      }
+      .setup {
+        padding-block: 6px;
+      }
+      .setup[open] {
+        padding-bottom: 14px;
+      }
+      .setup summary,
+      .metrics summary {
+        font-weight: 600;
+      }
+      .zones {
+        display: grid;
+        grid-template-columns: 25% 50% 25%;
+        margin-top: 4px;
+        text-align: center;
+        font-size: 14px;
+        color: #475569;
       }
       .meter {
-        height: 8px;
-        background: #e2e8f0;
+        position: relative;
+        height: 12px;
+        background: linear-gradient(to right, #fef3c7 25%, #d1fae5 25% 75%, #fee2e2 75%);
         border-radius: 6px;
         overflow: hidden;
+      }
+      .meter::after {
+        content: "";
+        position: absolute;
+        inset: 0 25%;
+        border-inline: 2px solid white;
       }
       #meterFill {
         width: 0;
         height: 100%;
         background: #047857;
+      }
+      #meterFill[data-zone="low"] {
+        background: #a16207;
+      }
+      #meterFill[data-zone="high"] {
+        background: #b91c1c;
       }
       .stats {
         display: grid;
@@ -294,8 +336,8 @@
       </header>
       <div class="layout">
         <div class="stack">
-          <section class="stack">
-            <h2>音訊連線</h2>
+          <details class="setup" open>
+            <summary>音訊連線設定</summary>
             <div class="fields">
               <label class="wide">
                 音訊網址（WebSocket）
@@ -321,6 +363,8 @@
                 <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
               </label>
             </div>
+          </details>
+          <section class="stack">
             <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
             <div id="statusPill" class="notice" role="status">等待啟動</div>
             <div id="recovery" class="actions" hidden>
@@ -334,29 +378,35 @@
           </section>
           <section class="stack metrics">
             <div class="row">
-              <h2>音訊詳情</h2>
+              <h2>麥克風音量</h2>
               <strong id="volume">等待音訊</strong>
             </div>
-            <div class="meter" aria-hidden="true"><div id="meterFill"></div></div>
-            <div class="stats">
-              <div>
-                <span>WebSocket</span>
-                <strong id="wsState">已關閉</strong>
-              </div>
-              <div>
-                <span>PCM 區塊</span>
-                <strong id="chunkCount">0</strong>
-              </div>
-              <div>
-                <span>RMS</span>
-                <span id="rmsValue">0.000000</span>
-              </div>
-              <div>
-                <span>Peak</span>
-                <span id="peakValue">0.000000</span>
-              </div>
+            <div aria-hidden="true">
+              <div class="meter"><div id="meterFill"></div></div>
+              <div class="zones"><span>過低</span><span>正常</span><span>過大</span></div>
             </div>
-            <small><span id="inputRate">麥克風輸入待測</span><br />傳送格式 16 kHz・單聲道・Float32 PCM</small>
+            <details id="audioDetails" open>
+              <summary>音訊詳情</summary>
+              <div class="stats">
+                <div>
+                  <span>WebSocket</span>
+                  <strong id="wsState">已關閉</strong>
+                </div>
+                <div>
+                  <span>PCM 區塊</span>
+                  <strong id="chunkCount">0</strong>
+                </div>
+                <div>
+                  <span>RMS</span>
+                  <span id="rmsValue">0.000000</span>
+                </div>
+                <div>
+                  <span>Peak</span>
+                  <span id="peakValue">0.000000</span>
+                </div>
+              </div>
+              <small><span id="inputRate">麥克風輸入待測</span><br />傳送格式 16 kHz・單聲道・Float32 PCM</small>
+            </details>
           </section>
         </div>
         <div class="stack">
@@ -516,7 +566,21 @@
         }
       }
 
+      const compact = matchMedia("(max-width: 760px), (max-height: 480px)");
+      const setup = document.querySelector(".setup");
+      const audioDetails = document.getElementById("audioDetails");
+      const layout = document.querySelector(".layout");
+      function arrangeAudioPanels() {
+        setup.open = !compact.matches || !layout.classList.contains("testing");
+        audioDetails.open = !compact.matches;
+      }
+      compact.addEventListener("change", arrangeAudioPanels);
+      arrangeAudioPanels();
+
       function setControls(isRunning) {
+        layout.classList.toggle("testing", isRunning);
+        setup.open = !compact.matches || !isRunning;
+        if (isRunning && compact.matches && layout.getBoundingClientRect().top < 0) layout.scrollIntoView({ block: "start" });
         startBtn.disabled = isRunning;
         stopBtn.disabled = !isRunning;
         wsUrlInput.disabled = isRunning;
@@ -734,7 +798,13 @@
           const level = stats(downsampled);
 
           // Display only. The PCM stream and VAD thresholds are unchanged.
-          const volume = level.peak >= 0.98 ? "音量過大" : level.rms < 0.01 ? "音量過低" : "音量正常";
+          // The warning thresholds use different measures. Scale each into its labelled band.
+          const zone = level.peak >= 0.98 ? "high" : level.rms < 0.01 ? "low" : "normal";
+          const volume = zone === "high" ? "音量過大" : zone === "low" ? "音量過低" : "音量正常";
+          const percent = zone === "high" ? 80 + 20 * (level.peak - 0.98) / 0.02
+            : zone === "low" ? 25 * level.rms / 0.01
+            : 25 + 50 * level.peak / 0.98;
+          meterFill.dataset.zone = zone;
           const volumeLabel = document.getElementById("volume");
           if (volumeLabel.textContent !== volume) {
             volumeLabel.textContent = volume;
@@ -746,7 +816,7 @@
           }
           rmsValue.textContent = level.rms.toFixed(6);
           peakValue.textContent = level.peak.toFixed(6);
-          meterFill.style.width = `${Math.min(100, level.peak * 180)}%`;
+          meterFill.style.width = `${Math.min(100, percent)}%`;
 
           appendAndSendPcm(downsampled);
         };
@@ -888,7 +958,10 @@
       if (!redirectBindAddressOrigin()) {
         wsUrlInput.value = defaultWsUrl();
       }
-      document.getElementById("checkBtn").onclick = () => wsUrlInput.focus();
+      document.getElementById("checkBtn").onclick = () => {
+        setup.open = true;
+        wsUrlInput.focus();
+      };
       document.getElementById("retryBtn").onclick = async () => {
         document.getElementById("recovery").hidden = true;
         if (running) await stop();

@@ -280,6 +280,10 @@
       });
     }
 
+    ui.independentBtn.addEventListener("click", async () => {
+      await switchMode("private");
+      revealFailedTest();
+    });
     ui.startModeBtn.addEventListener("click", async () => {
       await switchMode(ui.startModeBtn.dataset.mode);
       revealFailedTest();
@@ -297,10 +301,18 @@
       await applyAgentRouting("retry");
       revealFailedTest();
     };
+    const settings = ui.apiWsUrlInput.closest("details");
+    settings.addEventListener("toggle", () => {
+      if (!settings.open) settings.after(ui.applyConfigBtn);
+      updateRecovery();
+    });
     for (const [id, field] of [["audioSettingsBtn", ui.apiWsUrlInput], ["transcriptSettingsBtn", ui.transcriptWsUrlInput]]) {
       document.getElementById(id).onclick = () => {
-        field.closest("details").open = true;
-        field.focus();
+        settings.open = true;
+        field.closest("label").after(ui.applyConfigBtn);
+        updateRecovery();
+        field.focus({ preventScroll: true });
+        field.scrollIntoView({ block: "center" });
       };
     }
 
@@ -357,6 +369,7 @@
       const summary = failures.size === 1 ? [...failures.keys()][0] : failures.size + " 項需檢查";
       verdict = (recognized ? "辨識成功，但" : "") + "未通過：" + summary;
     }
+    result.hidden = !tested && !failed;
     result.textContent = "測試結果 · " + verdict;
 
     const connected = socket => socket?.readyState === WebSocket.OPEN ? "已連線" : socket?.readyState === WebSocket.CONNECTING ? "連線中" : "未連線";
@@ -376,8 +389,8 @@
       row.querySelector("p").textContent = cause || (interrupted ? "麥克風啟動失敗，連線已停止。" : "");
       row.querySelector("button").hidden = !cause && !interrupted;
     }
-    const actions = [...recovery.querySelectorAll("button"), ui.stopAgentBtn, ui.joinBtn, ui.startModeBtn, ui.refreshMicBtn];
-    const primary = actions.find(button => !button.disabled && !button.hidden);
+    const actions = [...recovery.querySelectorAll("button"), ui.startModeBtn, ui.stopAgentBtn, ui.joinBtn, ui.refreshMicBtn];
+    const primary = actions.find(button => (!button.disabled || button.classList.contains("pending")) && !button.hidden);
     for (const button of actions) button.classList.toggle("primary", button === primary);
   }
 
@@ -549,9 +562,8 @@
     };
 
     const waiting = state.mode === "public" && !state.jitsiJoined;
-    ui.modeStatus.textContent = waiting && selectedMode === "private" ? "等待開始測試" : waiting ? "等待加入會議" : "目前：" + modeLabel(state.mode);
-    ui.modeStatus.className = "omni-pill " + (waiting ? "stopped" : state.mode);
-
+    ui.jitsiStatus.hidden = !state.jitsiJoined && !state.joinFailed;
+    ui.agentStatus.hidden = !tested && !state.jitsiJoined;
     ui.jitsiStatus.textContent = state.joinFailed ? "加入失敗" : state.joining ? "加入中" : state.jitsiJoined ? "已加入" : "未加入";
     ui.jitsiStatus.className =
       "omni-pill " + (state.joinFailed ? "error" : state.jitsiJoined ? "running" : "stopped");
@@ -579,13 +591,16 @@
     ui.publicModeBtn.setAttribute("aria-pressed", selectedMode === "public");
     ui.privateModeBtn.setAttribute("aria-pressed", selectedMode === "private");
 
-    const next = waiting ? "private" : selectedMode;
+    const next = selectedMode;
+    const pending = waiting && next === "public";
+    ui.independentBtn.disabled = !pending || state.applyingRoute;
+    ui.startModeBtn.classList.toggle("pending", pending && state.joining);
     const switching = next !== state.mode;
     ui.startModeBtn.dataset.mode = next;
-    ui.startModeBtn.textContent = switching
+    ui.startModeBtn.textContent = pending ? "等待加入會議" : switching
       ? next === "private" ? "切換至悄悄話並開始測試" : state.jitsiJoined ? "切換至公開發言並開啟麥克風" : "切換至公開發言並停止傳送"
       : "開始測試（" + modeLabel(next) + "）";
-    ui.startModeBtn.disabled = state.applyingRoute || (!switching && (agentStatus.running || failures.has("麥克風") || (next === "public" && state.jitsiMicMuted)));
+    ui.startModeBtn.disabled = pending || state.applyingRoute || (!switching && (agentStatus.running || failures.has("麥克風") || (next === "public" && state.jitsiMicMuted)));
     ui.stopAgentBtn.disabled = !agentStatus.running;
     updateRecovery();
 
@@ -1628,7 +1643,7 @@
       "stopAgentBtn",
       "clearLogBtn",
 
-      "modeStatus",
+      "independentBtn",
       "jitsiStatus",
       "jitsiMicStatus",
       "agentStatus",
@@ -1666,7 +1681,7 @@
       stopAgentBtn: document.getElementById("stopAgentBtn"),
       clearLogBtn: document.getElementById("clearLogBtn"),
 
-      modeStatus: document.getElementById("modeStatus"),
+      independentBtn: document.getElementById("independentBtn"),
       jitsiStatus: document.getElementById("jitsiStatus"),
       jitsiMicStatus: document.getElementById("jitsiMicStatus"),
       agentStatus: document.getElementById("agentStatus"),
@@ -1678,7 +1693,9 @@
   }
 
   function shouldRetryAudio() {
-    return localMicAgent.running && (failures.has("音訊服務") || failures.has("逐字稿")) && !failures.has("麥克風");
+    const failed = failures.has("音訊服務") || failures.has("逐字稿");
+    return (localMicAgent.running && failed && !failures.has("麥克風")) ||
+      (ui.applyConfigBtn.closest("details") !== null && (failed || failures.has("麥克風")));
   }
 
   async function applyConfigFromUi() {

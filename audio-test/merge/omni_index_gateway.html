@@ -113,9 +113,16 @@
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
-      button:disabled,
-      .actions:not(:has(button:enabled:not([hidden]))) {
+      button:disabled:not(.pending),
+      .actions:not(:has(button:enabled:not([hidden]), .pending)) {
         display: none;
+      }
+      .actions button.pending {
+        cursor: wait;
+        background: #e2e8f0;
+        border-color: #cbd5e1;
+        color: #334155;
+        flex-basis: 100%;
       }
       :focus-visible {
         outline: 3px solid #0369a1;
@@ -379,7 +386,6 @@
             </div>
             <div class="row step">
               <h2 id="modeTitle">選擇發言模式</h2>
-              <span id="modeStatus" class="omni-pill stopped">等待加入會議</span>
             </div>
             <div class="actions modes" role="group" aria-labelledby="modeTitle">
               <button id="publicModeBtn" disabled>公開發言</button>
@@ -392,7 +398,8 @@
             </div>
             <p id="micInfo" hidden>會議麥克風 <span id="jitsiMicStatus" class="omni-pill stopped">靜音</span></p>
             <div class="actions">
-              <button id="startModeBtn" disabled>切換至悄悄話並開始測試</button>
+              <button id="startModeBtn" disabled>等待加入會議</button>
+              <button id="independentBtn" disabled>單獨開始悄悄話測試</button>
               <button id="refreshMicBtn" disabled>更新麥克風狀態</button>
               <button id="stopAgentBtn" disabled>停止測試</button>
             </div>

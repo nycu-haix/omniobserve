@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, Check, ClipboardList, Clock, Copy, Download, FileText, Lightbulb, Link2, MessageSquare, Radio, RefreshCw, Search, Undo2, Users, X } from "lucide-react";
+import { AlertCircle, ArrowRight, Check, ClipboardList, Clock, Copy, Download, FileText, Lightbulb, Link2, MessageSquare, Mic, MicOff, Radio, RefreshCw, Search, Undo2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
 	getInitialLatestTranscriptIdeaBlockStatus,
@@ -813,9 +813,17 @@ function useAdminRealtimeSocket(source: SocketSource, sessionId: string, adminCl
 	return { status, connectedAt, disconnectedAt, rejected, sendMessage, retry };
 }
 
+function micActive(participant: ParticipantPresence) {
+	return participant.audio_connected && participant.mic_mode !== "off";
+}
+
+function recordingMissing(participant: ParticipantPresence) {
+	return isAudioTranscriptionRole(participant.participant_role) && (!participant.transcription_enabled || !micActive(participant));
+}
+
 function SyncNote({ updatedAt, live }: { updatedAt: number | null; live: boolean }) {
 	if (live || updatedAt === null) return null;
-	return <span className="text-[13px] font-medium text-amber-900">{`最後更新 ${new Date(updatedAt).toLocaleTimeString("zh-TW", { hour12: false })}`}</span>;
+	return <span className="text-sm font-medium text-amber-900">{`最後更新 ${new Date(updatedAt).toLocaleTimeString("zh-TW", { hour12: false })}`}</span>;
 }
 
 function ConnectionBadge({ connected }: { connected: boolean }) {
@@ -832,7 +840,7 @@ function ErrorNotice({ children, detail }: { children: React.ReactNode; detail?:
 		<div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm leading-5 text-red-900">
 			{children}
 			{detail && (
-				<details className="mt-1 text-[13px] text-red-800">
+				<details className="mt-1 text-sm text-red-800">
 					<summary className="cursor-pointer py-1 font-medium">技術資訊</summary>
 					<p className="whitespace-pre-wrap break-all">{detail}</p>
 				</details>
@@ -2019,6 +2027,7 @@ export function AdminPage() {
 			<span className="sr-only">有未讀聊天訊息</span>
 		</span>
 	);
+	const missingAudio = participants.filter(recordingMissing).length;
 	const connected = adminConnected && boardConnected && presenceConnected;
 	const ideas = historyStatus["idea-blocks"],
 		transcriptHistory = historyStatus.transcripts,
@@ -2078,12 +2087,15 @@ export function AdminPage() {
 
 	return (
 		<main
-			className="flex h-dvh min-h-0 flex-col bg-muted/40 text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-[13px] [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
+			className="flex h-dvh min-h-0 flex-col bg-muted/40 text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-sm [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
 			style={adminLayoutStyle}
 		>
 			<dialog
 				ref={confirmation}
-				onClose={() => setPendingSwitch(null)}
+				onClose={event => {
+					// A previous dialog's close event can arrive after a quick reopen.
+					if (!event.currentTarget.open) setPendingSwitch(null);
+				}}
 				aria-labelledby="switch-title"
 				aria-describedby="switch-effect"
 				className="m-auto w-[min(24rem,92vw)] rounded-lg border bg-card p-5 text-foreground shadow-xl backdrop:bg-slate-950/40"
@@ -2117,14 +2129,42 @@ export function AdminPage() {
 			<header className="flex max-md:px-2 max-md:py-1 max-md:gap-x-1 max-md:gap-y-0.5 md:max-xl:grid md:max-xl:grid-cols-[minmax(0,1fr)_20rem] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3 short:gap-x-2 short:gap-y-0 short:px-2 short:py-0">
 				<div className="flex w-full min-w-0 items-center gap-2 md:w-auto md:flex-1 max-md:justify-between">
 					<h1 className="flex min-w-0 items-baseline text-sm font-semibold md:text-base xl:text-lg short:!text-[13px]" title={roomName}>
-						<span className="mr-2 shrink-0 text-[13px] font-medium text-slate-600 max-md:hidden short:hidden">Admin</span>
-						<span className="truncate">{roomName}</span>
+						<span className="mr-2 shrink-0 text-sm font-medium text-slate-600 max-md:hidden short:hidden">Admin</span>
+						<button
+							type="button"
+							popoverTarget="admin-room"
+							className="truncate text-left underline decoration-dotted decoration-slate-400 underline-offset-4 !min-h-6"
+							aria-label={`顯示完整會議名稱 ${roomName}`}
+						>
+							{roomName}
+						</button>
 					</h1>
-					<span className="ml-auto shrink-0 text-[13px] font-medium md:hidden">{conditionName}</span>
+					<div id="admin-room" popover="auto" className="m-auto w-[min(90vw,32rem)] rounded-lg border bg-card p-4 shadow-lg backdrop:bg-black/20">
+						<div className="mb-2 flex items-center justify-between text-sm font-semibold">
+							會議名稱
+							<Button variant="ghost" size="icon" popoverTarget="admin-room" popoverTargetAction="hide" aria-label="關閉">
+								<X className="size-4" />
+							</Button>
+						</div>
+						<p className="select-all break-all rounded border bg-muted p-3" tabIndex={0}>
+							{roomName}
+						</p>
+					</div>
+					<span className="flex shrink-0 items-center gap-1 text-sm font-medium max-md:text-[13px]" role="status" aria-label="在場人員摘要">
+						<Users className="size-4 max-md:hidden" />
+						{presenceUpdatedAt ? `${presenceConnected ? "" : "上次 "}${participants.length} 人` : "— 人"}
+						{missingAudio > 0 && (
+							<span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1 text-amber-950">
+								<AlertCircle className="size-3.5" />
+								{missingAudio} 人未錄音
+							</span>
+						)}
+					</span>
+					<span className="ml-auto shrink-0 text-sm font-medium md:hidden">{conditionName}</span>
 					<span
 						role="status"
 						className={cn(
-							"inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium max-md:py-0.5 short:p-0",
+							"inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-sm font-medium max-md:py-0.5 short:p-0",
 							connected ? "bg-emerald-50 text-emerald-900" : "bg-amber-100 text-amber-950"
 						)}
 					>
@@ -2147,7 +2187,7 @@ export function AdminPage() {
 					variant="outline"
 					aria-label="跳至 Public NOW"
 					aria-describedby="now-summary"
-					className="min-w-0 max-md:flex-1 gap-2 px-2 max-md:gap-1 md:w-auto xl:max-w-[28rem] text-[13px]"
+					className="min-w-0 max-md:flex-1 gap-2 px-2 max-md:gap-1 md:w-auto xl:max-w-[28rem] text-sm"
 					onClick={() => {
 						setView("controls");
 						requestAnimationFrame(() => {
@@ -2188,7 +2228,7 @@ export function AdminPage() {
 							key={id}
 							data-admin-view={id}
 							aria-pressed={view === id}
-							className="gap-1 px-1 text-[13px] min-[900px]:text-sm max-[360px]:[&_svg]:hidden"
+							className="gap-1 px-1 text-sm max-[360px]:[&_svg]:hidden"
 							variant={view === id ? "default" : "ghost"}
 							onClick={() => setView(id)}
 						>
@@ -2202,16 +2242,26 @@ export function AdminPage() {
 			{outage && (
 				<div role="alert" className="mx-2 mt-1 flex shrink-0 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-sm text-destructive">
 					<AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-					<details className="min-w-0 flex-1">
-						<summary className="cursor-pointer font-medium text-balance !leading-6 !min-h-0 py-1">
-							{interrupted ? `連線中斷，${!adminConnected ? "控制已暫停" : "部分同步已暫停"}，${retrying ? "正在自動重新連線" : "請手動重試"}` : "部分資料載入失敗，請重試"}
-						</summary>
-						<p className="text-[13px] text-slate-700">
-							已暫停{paused}。{!adminConnected && <SyncNote updatedAt={phaseUpdatedAt} live={false} />}
-							{Object.entries(historyStatus).some(([k, v]) => k !== "chat-messages" && v.failed) && "紀錄每 5 秒重試。"}
+					<div className="min-w-0 flex-1">
+						<p className="font-medium leading-6 [word-break:keep-all]">
+							{interrupted ? (
+								<>
+									<span className="inline-block">連線中斷，{!adminConnected ? "控制已暫停" : "部分同步已暫停"}，</span>
+									<span className="inline-block">{retrying ? "正在自動重新連線" : "請手動重試"}</span>
+								</>
+							) : (
+								"部分資料載入失敗，請重試"
+							)}
 						</p>
-					</details>
-					<Button size="sm" variant="outline" className="shrink-0 text-[13px]" onClick={retry}>
+						<details>
+							<summary className="w-fit cursor-pointer list-none text-sm underline underline-offset-4 !leading-6 !min-h-6 [&::-webkit-details-marker]:hidden">技術細節</summary>
+							<p className="text-sm text-slate-700">
+								已暫停{paused}。{!adminConnected && <SyncNote updatedAt={phaseUpdatedAt} live={false} />}
+								{Object.entries(historyStatus).some(([k, v]) => k !== "chat-messages" && v.failed) && "紀錄每 5 秒重試。"}
+							</p>
+						</details>
+					</div>
+					<Button size="sm" variant="outline" className="shrink-0 text-sm" onClick={retry}>
 						重試
 					</Button>
 				</div>
@@ -2233,7 +2283,7 @@ export function AdminPage() {
 
 					<div className="scroll-fade grid h-full grid-cols-1 content-start items-start gap-2 overflow-y-auto md:max-xl:grid-cols-2 xl:scroll-pt-64">
 						<div className="contents md:max-xl:grid md:max-xl:gap-2">
-							<section className="grid gap-2 rounded-lg border bg-card p-2.5 max-md:order-first xl:sticky xl:top-0 xl:z-10 xl:shadow-sm short:!static">
+							<section className="grid gap-2 rounded-lg border bg-card p-2.5 xl:sticky xl:top-0 xl:z-10 xl:shadow-sm short:!static">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
 										<Radio className="size-4 text-slate-600" />
@@ -2256,7 +2306,7 @@ export function AdminPage() {
 										>
 											<span>
 												{PHASE_NAMES[phase.id]}
-												<span className="block text-[13px] font-normal">{phase.label}</span>
+												<span className="block text-sm font-normal">{phase.label}</span>
 											</span>
 										</Button>
 									))}
@@ -2282,7 +2332,7 @@ export function AdminPage() {
 											)}
 										</span>
 									</div>
-									{adminConnected && timerSeconds === 0 && <p className="text-[13px] text-slate-700">可依討論進度切換階段。</p>}
+									{adminConnected && timerSeconds === 0 && <p className="text-sm text-slate-700">可依討論進度切換階段。</p>}
 									<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-2">
 										<input
 											id="countdown-duration"
@@ -2306,17 +2356,100 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-lg border bg-card p-2.5 text-card-foreground short:py-1">
+							<section className="rounded-lg border bg-card px-2.5 py-2">
+								<header className="flex flex-wrap items-center gap-2">
+									<Users className="size-4 text-slate-600" />
+									<h2 className="text-sm font-semibold">
+										在場人員 <span className="text-sm font-normal text-slate-600">Presence</span>
+									</h2>
+									<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
+									{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
+								</header>
+								{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
+								{participants.length ? (
+									<div className="mt-1 grid divide-y">
+										{participants.map(participant => {
+											const participantRole = normalizeParticipantRole(participant.participant_role);
+											const name = getParticipantLabel(participant.id);
+											const active = micActive(participant);
+											const MicIcon = active ? Mic : MicOff;
+											const mode = !active ? "關閉" : participant.mic_mode === "public" ? "公開" : participant.mic_mode === "private" ? "悄悄話" : "開啟";
+											return (
+												<div key={participant.id} className="flex items-center gap-1.5 py-1 text-sm">
+													<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
+														<span className="truncate">{name}</span>
+														<span className="shrink-0 font-normal text-slate-600">#{participant.id}</span>
+													</p>
+													<span className={cn("flex shrink-0 items-center gap-1", recordingMissing(participant) ? "text-amber-900" : "text-slate-600")}>
+														<MicIcon className="size-4" />
+														<span className="sr-only">麥克風</span>
+														{mode} · 辨識{participant.transcription_enabled ? "開" : "關"}
+													</span>
+													<select
+														aria-label={`${name} 的角色`}
+														className={cn("h-9 rounded-md border border-input px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
+														value={participantRole}
+														onChange={e => {
+															const role = e.target.value as ParticipantRole;
+															// Only ask when the change cuts off someone who is being recorded.
+															if (isAudioTranscriptionRole(participantRole) && !isAudioTranscriptionRole(role)) requestSwitch({ participant, role });
+															else void setParticipantRole(participant, role);
+														}}
+														disabled={roleUpdatingParticipantId !== null || !presenceConnected}
+													>
+														{PARTICIPANT_ROLE_OPTIONS.map(role => (
+															<option key={role} value={role}>
+																{PARTICIPANT_ROLE_LABELS[role]}
+															</option>
+														))}
+													</select>
+												</div>
+											);
+										})}
+									</div>
+								) : (
+									<p className="mt-2 text-sm text-slate-600">{presenceUpdatedAt ? "目前沒有人在線上" : "連線後顯示"}</p>
+								)}
+								{participants.some(person => ["test", "facilitator"].includes(person.participant_role)) && <p className="text-sm text-amber-900">Test、Facilitator 為非實驗角色。</p>}
+								{participants.some(person => latestTranscripts[person.id]) && (
+									<details className="mt-1 text-sm">
+										<summary className="cursor-pointer font-medium">每人最新逐字稿</summary>
+										{participants.map(participant => {
+											const latestTranscript = latestTranscripts[participant.id];
+											return (
+												latestTranscript && (
+													<div key={participant.id} className="mt-1 rounded-md bg-muted px-2 py-1.5 text-sm leading-5">
+														<div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
+															<div className="flex min-w-0 items-center gap-1.5">
+																<strong className="truncate">{getParticipantLabel(participant.id)}</strong>
+																<span className="shrink-0">{latestTranscript.scope === "private" ? "悄悄話" : latestTranscript.scope === "public" ? "公開發言" : latestTranscript.scope}</span>
+																<Badge variant="outline" className={cn("px-1.5 py-0 text-sm", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
+																	{LATEST_TRANSCRIPT_STATUS_LABELS[latestTranscript.ideaBlockStatus]}
+																</Badge>
+															</div>
+															<span className="shrink-0">{latestTranscript.receivedAt}</span>
+														</div>
+														<p className="line-clamp-3 whitespace-pre-wrap break-words text-foreground">{latestTranscript.text}</p>
+													</div>
+												)
+											);
+										})}
+									</details>
+								)}
+							</section>
+						</div>
+						<div className="contents md:max-xl:grid md:max-xl:gap-2">
+							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="max-md:order-1 short:order-1 rounded-lg border bg-card p-2.5 text-card-foreground short:py-1">
 								<header className="mb-1.5 flex flex-wrap items-center gap-2 short:mb-0">
 									<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 									<h2 className="text-sm font-semibold">
-										目前討論 <span className="text-[13px] font-normal text-slate-600">Public NOW</span>
+										目前討論 <span className="text-sm font-normal text-slate-600">Public NOW</span>
 									</h2>
 									{publicNowDiagnostics.receivedAtMs !== null && <SyncNote updatedAt={publicNowDiagnostics.receivedAtMs} live={nowLive} />}
 									<Button
 										type="button"
 										size="sm"
-										className="ml-auto text-[13px]"
+										className="ml-auto text-sm"
 										variant="secondary"
 										onClick={clearPublicNowTargets}
 										disabled={isSettingPublicNow || !nowLive || publicNowTargetCount === 0}
@@ -2325,17 +2458,24 @@ export function AdminPage() {
 									</Button>
 								</header>
 								<div className="grid gap-2 short:gap-1">
-									<p className="text-[13px] leading-5 text-slate-600">選擇討論項目，在參與者的筆記中標示相關想法。</p>
+									<p className="text-sm leading-5 text-slate-600">
+										{publicNowDiagnostics.receivedAtMs !== null && publicNowTargetCount === 0 && (
+											<>
+												<strong>{publicNowLabel}</strong> ·{" "}
+											</>
+										)}
+										選擇項目，在參與者筆記標示相關想法。
+									</p>
 									{publicNowDiagnostics.receivedAtMs === null ? (
 										<p className="text-sm text-slate-600">連線後顯示</p>
-									) : (
+									) : publicNowTargetCount === 0 ? null : (
 										<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-1 text-sm short:py-0.5">
 											<div className="min-w-0">
 												<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
-												<div className="text-[13px] leading-5 text-muted-foreground">
+												<div className="text-sm leading-5 text-muted-foreground">
 													{publicNowSourceLabel} · {publicNowMatchCount} 則想法 · {publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 份筆記` : "尚未傳送"}
 												</div>
-												<div className={cn("text-[13px] leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
+												<div className={cn("text-sm leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
 													{publicNowLatencyParts.join(" · ")}
 													{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
 												</div>
@@ -2361,7 +2501,7 @@ export function AdminPage() {
 														type="button"
 														size="sm"
 														variant={isSelected ? "default" : "outline"}
-														className="h-auto min-h-8 max-w-full whitespace-normal break-words px-2 py-1 text-center text-[13px] leading-5"
+														className="h-auto min-h-8 max-w-full whitespace-normal break-words px-2 py-1 text-center text-sm leading-5"
 														aria-pressed={isSelected}
 														onClick={() => selectPublicNowTarget(target)}
 														disabled={isSettingPublicNow || !nowLive}
@@ -2373,33 +2513,31 @@ export function AdminPage() {
 											})}
 										</div>
 									) : (
-										<p className="rounded-md border border-dashed bg-background p-3 text-[13px] leading-5 text-muted-foreground">
+										<p className="rounded-md border border-dashed bg-background p-3 text-sm leading-5 text-muted-foreground">
 											{taskConfigStatus !== "ready" ? "連線後顯示" : "這項任務沒有可手動指定的討論項目。"}
 										</p>
 									)}
 									{publicNowTargets.length > 6 && (
-										<Button variant="outline" aria-expanded={showAllNow} onClick={() => setShowAllNow(value => !value)}>
+										<Button variant="outline" disabled={isSettingPublicNow || !nowLive} aria-expanded={showAllNow} onClick={() => setShowAllNow(value => !value)}>
 											{showAllNow ? "收合" : `顯示全部（${publicNowTargets.length}）`}
 										</Button>
 									)}
 									{isSettingPublicNow && (
-										<p role="status" className="text-[13px]">
+										<p role="status" className="text-sm">
 											正在更新…
 										</p>
 									)}
 									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
 								</div>
 							</section>
-						</div>
-						<div className="contents md:max-xl:grid md:max-xl:gap-2">
-							<section className={cn("grid gap-2 rounded-lg border bg-card p-2.5", !cueCondition && "max-md:order-[-1]")}>
+							<section className="max-md:order-2 grid gap-2 rounded-lg border bg-card p-2.5">
 								<div className="grid gap-1.5">
 									<div className="flex items-center justify-between gap-2">
 										<h2 className="flex items-center gap-2 text-sm font-semibold">
 											<Lightbulb className="size-4 text-slate-600" />
 											提示條件
 										</h2>
-										<span className="text-[13px] text-slate-600">
+										<span className="text-sm text-slate-600">
 											{!phaseUpdatedAt ? (
 												"連線後顯示"
 											) : !adminConnected ? (
@@ -2434,8 +2572,10 @@ export function AdminPage() {
 										{commandStatus.text}
 									</p>
 								)}
-								<div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-									<div className="grid gap-0.5 text-[13px] text-slate-600">
+							</section>
+							<section className="grid gap-2 rounded-lg border bg-card px-2.5 py-2">
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<div className="grid gap-0.5 text-sm text-slate-600">
 										<span className="font-medium text-foreground">任務資料包 · ZIP</span>
 										<span>{conditionName}</span>
 									</div>
@@ -2445,98 +2585,22 @@ export function AdminPage() {
 											"匯出中…"
 										) : (
 											<>
-												匯出 <span className="text-[13px] font-normal text-slate-600">Export</span>
+												匯出 <span className="text-sm font-normal text-slate-600">Export</span>
 											</>
 										)}
 									</Button>
 								</div>
 								{lastTaskPackageDownloadedAt && (
-									<p role="status" className="text-[13px] text-slate-600">
+									<p role="status" className="text-sm text-slate-600">
 										上次匯出 {lastTaskPackageDownloadedAt}
 									</p>
 								)}
 								{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗。</ErrorNotice>}
 							</section>
-							<section className="rounded-lg border bg-card px-2.5 py-2">
-								<header className="flex flex-wrap items-center gap-2">
-									<Users className="size-4 text-slate-600" />
-									<h2 className="text-sm font-semibold">
-										在場人員 <span className="text-[13px] font-normal text-slate-600">Presence</span>
-									</h2>
-									<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
-									{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
-								</header>
-								{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
-								{participants.length ? (
-									<div className="mt-1 grid divide-y">
-										{participants.map(participant => {
-											const latestTranscript = latestTranscripts[participant.id];
-											const participantRole = normalizeParticipantRole(participant.participant_role);
-											const name = getParticipantLabel(participant.id);
-											return (
-												<div key={participant.id} className="grid gap-1 py-1">
-													<div className="flex items-center justify-between gap-2 text-sm">
-														<div className="min-w-0">
-															<p className="font-semibold">
-																{name} <span className="text-[13px] font-normal text-slate-600">ID {participant.id}</span>
-															</p>
-															<p className="text-[13px] text-slate-600">
-																{participant.transcription_enabled ? "語音辨識開啟" : "語音辨識關閉"} ·{" "}
-																{!participant.audio_connected || participant.mic_mode === "off"
-																	? "麥克風關閉"
-																	: participant.mic_mode === "public"
-																		? "公開發言"
-																		: participant.mic_mode === "private"
-																			? "悄悄話"
-																			: "麥克風開啟"}
-															</p>
-															{(participantRole === "test" || participantRole === "facilitator") && <p className="text-[13px] text-amber-900">非實驗角色</p>}
-														</div>
-														<select
-															aria-label={`${name} 的角色`}
-															className={cn("h-9 rounded-md border border-input px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
-															value={participantRole}
-															onChange={e => {
-																const role = e.target.value as ParticipantRole;
-																// Only ask when the change cuts off someone who is being recorded.
-																if (isAudioTranscriptionRole(participantRole) && !isAudioTranscriptionRole(role)) requestSwitch({ participant, role });
-																else void setParticipantRole(participant, role);
-															}}
-															disabled={roleUpdatingParticipantId !== null || !presenceConnected}
-														>
-															{PARTICIPANT_ROLE_OPTIONS.map(role => (
-																<option key={role} value={role}>
-																	{PARTICIPANT_ROLE_LABELS[role]}
-																</option>
-															))}
-														</select>
-													</div>
-													{latestTranscript && (
-														<div className="mt-1 rounded-md bg-muted px-2 py-1.5 text-[13px] leading-5">
-															<div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
-																<div className="flex min-w-0 items-center gap-1.5">
-																	<span className="shrink-0">{latestTranscript.scope === "private" ? "悄悄話" : latestTranscript.scope === "public" ? "公開發言" : latestTranscript.scope}</span>
-																	<Badge variant="outline" className={cn("px-1.5 py-0 text-[13px]", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
-																		{LATEST_TRANSCRIPT_STATUS_LABELS[latestTranscript.ideaBlockStatus]}
-																	</Badge>
-																</div>
-																<span className="shrink-0">{latestTranscript.receivedAt}</span>
-															</div>
-															<p className="line-clamp-3 whitespace-pre-wrap break-words text-foreground">{latestTranscript.text}</p>
-														</div>
-													)}
-												</div>
-											);
-										})}
-									</div>
-								) : (
-									<p className="mt-2 text-sm text-slate-600">{presenceUpdatedAt ? "目前沒有人在線上" : "連線後顯示"}</p>
-								)}
-							</section>
-							<details className="rounded-lg border bg-card px-3 py-2 text-sm">
+							<details className="max-md:order-3 short:order-2 rounded-lg border bg-card px-3 py-2 text-sm">
 								<summary className="cursor-pointer font-semibold">連線與同步</summary>
 								<div className="mt-2 grid gap-2">
-									<p className="text-[13px] text-slate-600">
+									<p className="text-sm text-slate-600">
 										{roomName} · <span title={adminClientId}>{ADMIN_PARTICIPANT_ID}</span>
 									</p>
 									<div className="flex flex-wrap justify-between gap-2">
@@ -2547,7 +2611,7 @@ export function AdminPage() {
 												["Presence", presenceConnected]
 											] as const
 										).map(([name, online]) => (
-											<div className="grid justify-items-start gap-1 text-[13px]" key={name}>
+											<div className="grid justify-items-start gap-1 text-sm" key={name}>
 												{name}
 												<ConnectionBadge connected={online} />
 											</div>
@@ -2571,8 +2635,8 @@ export function AdminPage() {
 										))}
 									</dl>
 									<div className="flex flex-wrap items-center justify-between gap-2">
-										<span className="text-[13px] text-slate-600">上次同步 {ideas?.updatedAt ? new Date(ideas.updatedAt).toLocaleTimeString("zh-TW") : "—"}</span>
-										<Button variant="outline" size="sm" className="gap-2 text-[13px]" onClick={() => void loadAdminApiData()} disabled={isApiLoading}>
+										<span className="text-sm text-slate-600">上次同步 {ideas?.updatedAt ? new Date(ideas.updatedAt).toLocaleTimeString("zh-TW") : "—"}</span>
+										<Button variant="outline" size="sm" className="gap-2 text-sm" onClick={() => void loadAdminApiData()} disabled={isApiLoading}>
 											<RefreshCw className={cn("size-3.5", isApiLoading && "motion-safe:animate-spin")} />
 											重新同步
 										</Button>
@@ -2593,12 +2657,12 @@ export function AdminPage() {
 						<header className="flex items-center gap-2 max-md:px-2 max-md:pt-1">
 							<Lightbulb className="size-4 text-slate-600" />
 							<h2 className="text-base font-semibold">
-								想法 <span className="text-[13px] font-normal text-slate-600">Idea Blocks</span>
+								想法 <span className="text-sm font-normal text-slate-600">Idea Blocks</span>
 							</h2>
 							<Badge variant="secondary">{ideas?.updatedAt ? filteredIdeaBlocks.length : "—"}</Badge>
 							<SyncNote updatedAt={ideas?.updatedAt ?? null} live={!ideas?.failed && adminConnected} />
 							{filtered && (
-								<Button className="ml-auto text-[13px]" variant="ghost" size="sm" onClick={resetFilters}>
+								<Button className="ml-auto text-sm" variant="ghost" size="sm" onClick={resetFilters}>
 									清除篩選
 								</Button>
 							)}
@@ -2634,7 +2698,7 @@ export function AdminPage() {
 							<Button
 								type="button"
 								size="sm"
-								className="text-[13px]"
+								className="text-sm"
 								aria-pressed={selectedUserId === "all"}
 								variant={selectedUserId === "all" ? "default" : "outline"}
 								onClick={() => setSelectedUserId("all")}
@@ -2646,7 +2710,7 @@ export function AdminPage() {
 									key={userId}
 									type="button"
 									size="sm"
-									className="h-auto min-h-8 max-w-full whitespace-normal text-[13px]"
+									className="h-auto min-h-8 max-w-full whitespace-normal text-sm"
 									aria-pressed={selectedUserId === userId}
 									variant={selectedUserId === userId ? "default" : "outline"}
 									onClick={() => setSelectedUserId(userId)}
@@ -2663,20 +2727,30 @@ export function AdminPage() {
 										<h3 className="font-semibold">手動提示</h3>
 									</div>
 									{selectedCueBlocks.length > 0 && (
-										<Button size="sm" className="ml-auto gap-1 text-[13px]" variant="outline" onClick={() => setSelectedCueBlockIds([])} disabled={isCreatingManualCue}>
+										<Button size="sm" className="ml-auto gap-1 text-sm" variant="outline" onClick={() => setSelectedCueBlockIds([])} disabled={isCreatingManualCue}>
 											<X className="size-3.5" />
 											<span className="max-md:sr-only">清除選取</span>
 										</Button>
 									)}
 								</div>
 								<p className="mt-1 text-sm text-muted-foreground max-md:mt-0 max-md:flex-1 max-md:text-[13px] max-md:max-h-16 max-md:overflow-y-auto" aria-live="polite">
-									{!adminConnected || !cueCondition
-										? null
-										: !isExperimentalCondition
-											? "對照組已停用相似提示。"
-											: selectedCueBlocks.length > 0
-												? `${selectedCueSourceBlock ? `來源 #${selectedCueSourceBlock.id} ${getParticipantLabel(selectedCueSourceBlock.user_id)}` : ""}${selectedCueTargetBlocks.length > 0 ? ` → ${selectedCueTargetBlocks.map(block => `#${block.id} ${getParticipantLabel(block.user_id)}`).join(" + ")}` : " → 請選取相關想法"}`
-												: "先選來源，再選一則以上相關想法。"}
+									{!adminConnected || !cueCondition ? null : !isExperimentalCondition ? (
+										"對照組已停用相似提示。"
+									) : selectedCueBlocks.length > 0 ? (
+										<>
+											{selectedCueBlocks.map((block, i) => (
+												<span key={block.id} className="block">
+													<strong className="text-foreground">
+														{i ? "→ 對象" : "來源"} · {block.title || block.summary || "-"}
+													</strong>{" "}
+													{getParticipantLabel(block.user_id)} #{block.id}
+												</span>
+											))}
+											{!selectedCueTargetBlocks.length && "→ 請選取相關想法"}
+										</>
+									) : (
+										"先選來源，再選一則以上相關想法。"
+									)}
 								</p>
 							</div>
 							<div className={cn("flex min-w-0 flex-wrap items-center justify-between gap-2 max-md:gap-1", !selectedCueBlocks.length && "max-md:hidden")}>
@@ -2689,13 +2763,13 @@ export function AdminPage() {
 												type="button"
 												aria-pressed={isSelected}
 												className={cn(
-													"min-h-11 whitespace-nowrap rounded px-2 max-md:px-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+													"min-h-11 whitespace-nowrap rounded px-2 max-xl:px-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
 													isSelected ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
 												)}
 												onClick={() => setManualCueReasonType(reasonType)}
 												disabled={isCreatingManualCue || !adminConnected || !isExperimentalCondition}
 											>
-												{reasonType === "same" ? "相同理由" : "不同理由"} <span className="block text-[13px] font-normal">{MANUAL_CUE_REASON_LABELS[reasonType]}</span>
+												{reasonType === "same" ? "相同理由" : "不同理由"} <span className="block text-sm font-normal">{MANUAL_CUE_REASON_LABELS[reasonType]}</span>
 											</button>
 										);
 									})}
@@ -2703,7 +2777,7 @@ export function AdminPage() {
 								<Button
 									type="button"
 									size="sm"
-									className="flex-1 gap-1 px-2 text-[13px] max-[360px]:[&_svg]:hidden sm:flex-none"
+									className="flex-1 gap-1 px-2 text-sm max-[360px]:[&_svg]:hidden short:[&_svg]:hidden sm:flex-none"
 									onClick={() => void createManualCue()}
 									disabled={manualCuePairCount === 0 || isCreatingManualCue || !adminConnected || !isExperimentalCondition}
 								>
@@ -2724,13 +2798,13 @@ export function AdminPage() {
 								</div>
 								<div className="scroll-fade grid max-h-44 min-w-0 gap-1.5 overflow-y-auto">
 									{manualCueHistory.map(similarity => (
-										<div key={similarity.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-md bg-muted/70 px-2 py-1.5 text-[13px]">
+										<div key={similarity.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 overflow-hidden rounded-md bg-muted/70 px-2 py-1.5 text-sm">
 											<div className="min-w-0 overflow-hidden">
 												<div className="flex flex-wrap min-w-0 max-w-full items-center gap-2 font-medium">
 													<span className="min-w-0">
 														#{similarity.idea_block_id_1} ↔ #{similarity.idea_block_id_2}
 													</span>
-													<Badge variant="outline" className={cn("shrink-0 px-1.5 py-0 text-[13px]", SIMILARITY_REASON_TAG_CLASSES[similarity.is_same_reason ? "same" : "different"])}>
+													<Badge variant="outline" className={cn("shrink-0 px-1.5 py-0 text-sm", SIMILARITY_REASON_TAG_CLASSES[similarity.is_same_reason ? "same" : "different"])}>
 														{SIMILARITY_REASON_LABELS[similarity.is_same_reason ? "same" : "different"]}
 													</Badge>
 												</div>
@@ -2741,14 +2815,7 @@ export function AdminPage() {
 													{similarity.idea_block_1.summary || "Idea block"} / {similarity.idea_block_2.summary || "Idea block"}
 												</div>
 											</div>
-											<Button
-												type="button"
-												size="sm"
-												variant="ghost"
-												className="h-8 shrink-0 gap-1 px-2 text-[13px]"
-												onClick={() => void undoManualCue(similarity)}
-												disabled={undoingManualCueId !== null}
-											>
+											<Button type="button" size="sm" variant="ghost" className="h-8 shrink-0 gap-1 px-2 text-sm" onClick={() => void undoManualCue(similarity)} disabled={undoingManualCueId !== null}>
 												<Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
 												{undoingManualCueId === similarity.id ? "撤銷中…" : "撤銷"}
 											</Button>
@@ -2793,12 +2860,12 @@ export function AdminPage() {
 														size="sm"
 														variant={isCueSourceBlock ? "default" : isSelectedForCue ? "secondary" : "outline"}
 														aria-pressed={isSelectedForCue}
-														className="gap-1 text-[13px]"
+														className="gap-1 text-sm"
 														onClick={() => toggleCueBlockSelection(block.id)}
 														disabled={isCreatingManualCue || !adminConnected || !isExperimentalCondition}
 													>
 														{isSelectedForCue && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
-														{isCueSourceBlock ? "來源" : isSelectedForCue ? "已選取" : "選取"}
+														{isCueSourceBlock ? "來源" : isSelectedForCue ? "對象" : "選取"}
 													</Button>
 												</div>
 											</div>
@@ -2807,7 +2874,7 @@ export function AdminPage() {
 											{similarityLinks.length > 0 && (
 												<div className="mt-1 flex flex-wrap gap-x-1.5 gap-y-1" aria-label={`想法 #${block.id} 的相關想法`}>
 													{validRelatedBlockIds.length > 1 && (
-														<Button variant="link" size="sm" className="gap-1 px-1 text-[13px]" onClick={() => jumpToIdeaBlocks(validRelatedBlockIds)}>
+														<Button variant="link" size="sm" className="gap-1 px-1 text-sm" onClick={() => jumpToIdeaBlocks(validRelatedBlockIds)}>
 															<Link2 className="size-4" />
 															查看全部（{validRelatedBlockIds.length}）
 														</Button>
@@ -2826,7 +2893,7 @@ export function AdminPage() {
 																onClick={() => canJumpToRelatedBlock && jumpToIdeaBlocks([link.relatedBlockId])}
 																disabled={!canJumpToRelatedBlock}
 															>
-																<span className={cn("inline-flex h-7 max-w-full items-center gap-1 rounded-md border px-2 text-[13px] font-semibold", SIMILARITY_REASON_TAG_CLASSES[linkKind])}>
+																<span className={cn("inline-flex h-7 max-w-full items-center gap-1 rounded-md border px-2 text-sm font-semibold", SIMILARITY_REASON_TAG_CLASSES[linkKind])}>
 																	<span className="shrink-0">
 																		{link.isSameReason ? "相同理由" : "不同理由"} <span className="font-normal">{SIMILARITY_REASON_LABELS[linkKind]}</span>
 																	</span>
@@ -2839,7 +2906,7 @@ export function AdminPage() {
 													})}
 												</div>
 											)}
-											{block.transcript && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-[13px] leading-5 text-muted-foreground">{block.transcript}</p>}
+											{block.transcript && <p className="mt-3 whitespace-pre-wrap border-t pt-3 text-sm leading-5 text-muted-foreground">{block.transcript}</p>}
 										</article>
 									);
 								})}
@@ -2906,11 +2973,11 @@ export function AdminPage() {
 										</div>
 										{publicRankingSnapshot && (
 											<div className="flex shrink-0 items-center gap-1.5">
-												<Button type="button" size="sm" variant="outline" className="h-8 gap-1 px-2 text-[13px]" onClick={() => void copyRankings()} aria-label="複製排序到剪貼簿">
+												<Button type="button" size="sm" variant="outline" className="h-8 gap-1 px-2 text-sm" onClick={() => void copyRankings()} aria-label="複製排序到剪貼簿">
 													{rankingsCopied ? <Check className="h-3.5 w-3.5 text-emerald-800" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
 													<span role="status">{rankingsCopied ? "已複製" : "複製"}</span>
 												</Button>
-												<Button type="button" size="sm" variant="outline" className="h-8 gap-1 px-2 text-[13px]" onClick={downloadRankings} aria-label="下載排序 CSV 檔">
+												<Button type="button" size="sm" variant="outline" className="h-8 gap-1 px-2 text-sm" onClick={downloadRankings} aria-label="下載排序 CSV 檔">
 													<Download className="h-3.5 w-3.5" aria-hidden="true" />
 													下載
 												</Button>
@@ -2928,7 +2995,7 @@ export function AdminPage() {
 														<th className="sticky left-7 z-10 bg-muted px-2 py-2 font-semibold">
 															<div className="flex min-w-0 items-center justify-between gap-2">
 																<span className="truncate">Public</span>
-																<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-[13px] font-medium text-muted-foreground">r{publicRankingSnapshot.revision}</span>
+																<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-sm font-medium text-muted-foreground">r{publicRankingSnapshot.revision}</span>
 															</div>
 														</th>
 														{privateRankingColumns.map(column => (
@@ -2936,7 +3003,7 @@ export function AdminPage() {
 																<div className="grid justify-items-center gap-0.5">
 																	<span className="max-md:hidden">{column.label}</span>
 																	<span className="md:hidden">{column.abbreviation}</span>
-																	<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-[13px] font-medium text-muted-foreground">r{column.revision}</span>
+																	<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-sm font-medium text-muted-foreground">r{column.revision}</span>
 																</div>
 															</th>
 														))}
@@ -2974,7 +3041,7 @@ export function AdminPage() {
 																				{conflict && conflict.amount > 0 ? (
 																					<span
 																						className={cn(
-																							"inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold",
+																							"inline-flex shrink-0 items-center gap-0.5 text-sm font-semibold",
 																							conflict.isConflict && conflict.direction === "up" && "text-emerald-800",
 																							conflict.isConflict && conflict.direction === "down" && "text-rose-700",
 																							!conflict.isConflict && "text-muted-foreground"
@@ -3046,7 +3113,7 @@ export function AdminPage() {
 															</Badge>
 															<span className="font-medium">#{item.id}</span>
 														</div>
-														<span className="text-[13px] text-muted-foreground">{formatApiTime(item.time_stamp)}</span>
+														<span className="text-sm text-muted-foreground">{formatApiTime(item.time_stamp)}</span>
 													</div>
 													<p className="whitespace-pre-wrap break-words leading-5">{item.transcript}</p>
 												</article>
@@ -3062,7 +3129,7 @@ export function AdminPage() {
 							)}
 
 							{activeTab === "chat" && (
-								<div ref={chatPanel} className="grid min-w-0 grid-cols-1 gap-3 [&_.text-xs_span]:text-[13px]">
+								<div ref={chatPanel} className="grid min-w-0 grid-cols-1 gap-3 [&_.text-xs_span]:text-sm">
 									<header className="flex items-center justify-between gap-3">
 										<div className="flex items-center gap-2">
 											<MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden="true" />

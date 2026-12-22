@@ -53,6 +53,10 @@
         background: white;
         padding: 18px;
       }
+      details #retryBtn {
+        width: 100%;
+        margin-top: 8px;
+      }
       .layout,
       .stack,
       .fields {
@@ -306,6 +310,11 @@
       const primary = document.getElementById("startBtn");
       const retry = document.getElementById("retryBtn");
       const check = document.getElementById("checkBtn");
+      const recovery = document.getElementById("recovery");
+      const settings = document.querySelector("details");
+      settings.addEventListener("toggle", () => {
+        if (!settings.open) recovery.append(retry);
+      });
       const originalLabel = primary.textContent;
       const hasEdits = () => addressFields.some(field => field.value.trim() !== field.defaultValue);
 
@@ -352,7 +361,8 @@
         status.className = ("notice " + state).trim();
         document.getElementById("stopBtn").classList.toggle("primary", state !== "error");
         status.textContent = message;
-        document.getElementById("recovery").hidden = state !== "error";
+        recovery.hidden = state !== "error";
+        if (state !== "error") recovery.append(retry);
         primary.hidden = state === "error";
         if (state !== "error") return;
         status.replaceChildren();
@@ -374,8 +384,10 @@
         check.hidden = !message.includes("網址");
         check.onclick = () => {
           const field = document.getElementById("apiWsUrl");
-          field.closest("details").open = true;
-          field.focus();
+          settings.open = true;
+          settings.append(retry);
+          field.focus({ preventScroll: true });
+          field.scrollIntoView({ block: "center" });
         };
         retry.dataset.action = reload ? "重新載入音訊程式" : "再試一次";
         retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
@@ -416,7 +428,7 @@
         agentScript.src = "./private_agent_gateway.js?v=" + Date.now();
 
         agentScript.onload = () => {
-          showAgentStatus("已就緒，可開始測試麥克風。", "running");
+          showAgentStatus("已就緒，可開始測試麥克風。");
           document.getElementById("startBtn").disabled = false;
         };
         agentScript.onerror = () => {

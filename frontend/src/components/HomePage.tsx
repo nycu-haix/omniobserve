@@ -1,5 +1,5 @@
 import { Check, Copy, ExternalLink, Link2, WifiOff } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { formatLocalDate, getDefaultRoomName } from "../lib/defaultRoomName";
 import { getDefaultParticipantName, getNextAvailableParticipantId, isValidParticipantId, normalizeParticipantId } from "../lib/participantDefaults";
 import { cn } from "../lib/utils";
@@ -61,10 +61,9 @@ function buildMeetingUrl(sessionName: string, participantId: string, displayName
 	return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
 }
 
-function nextFreeId(ids: string[]) {
-	const preferred = getNextAvailableParticipantId(ids);
+function nextFreeId(ids: string[], after?: string) {
 	const taken = new Set(ids);
-	let candidate = Number(preferred);
+	let candidate = after ? BigInt(after) + 1n : BigInt(getNextAvailableParticipantId(ids));
 	while (taken.has(String(candidate))) candidate++;
 	return String(candidate);
 }
@@ -216,33 +215,17 @@ export function HomePage() {
 		setParticipantId(id);
 		if (!displayNameEditedRef.current) setDisplayName(getDefaultParticipantName(id || "1"));
 	};
-	const errorMessage = !isParticipantIdValid ? "請輸入數字作為參與者編號。" : conflict ? `編號 ${participantId} 已有人使用。` : "";
+	const errorMessage = !isParticipantIdValid ? "請輸入整數編號" : conflict ? `編號 ${participantId} 已有人使用。` : "";
 	return (
-		<main className="grid min-h-dvh content-center bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-3 motion-reduce:[&_*]:transition-none">
+		<main className="grid min-h-dvh content-start bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-1 motion-reduce:[&_*]:transition-none">
 			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-4 [@media(max-height:480px)]:space-y-1">
 				<header className="space-y-1.5 [@media(max-height:480px)]:sr-only">
 					<p className="text-sm font-medium text-slate-600">OmniObserve</p>
 					<h1 className="text-2xl font-semibold sm:text-3xl">建立會議連結</h1>
 					<p className="text-sm leading-6 text-slate-600">選擇任務並填寫參與者資料。每位參與者都需要專屬的編號與連結。</p>
 				</header>
-				{(presenceUnavailable || templatesUnavailable) && (
-					<div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-						<WifiOff className="size-4 shrink-0 self-start mt-1" />
-						<p>
-							{presenceUnavailable && (
-								<>
-									<strong className="block">目前無法進入會議</strong>無法確認參與者編號。{canUseLink && "仍可複製連結。"}
-								</>
-							)}
-							{templatesUnavailable && <span className="block">任務清單無法載入，改用內建範本。</span>}
-						</p>
-						<Button className="ml-auto h-11 shrink-0" variant="outline" onClick={() => setRetry(n => n + 1)}>
-							重試
-						</Button>
-					</div>
-				)}
 				<form
-					className="grid grid-cols-1 gap-4 rounded-lg border bg-card p-4 shadow-sm sm:p-6 [@media(min-width:768px)_and_(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:p-3"
+					className="grid grid-cols-1 gap-4 rounded-lg border bg-card p-4 shadow-sm sm:p-6 [@media(min-width:768px)_and_(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:p-2"
 					noValidate
 					onSubmit={e => {
 						e.preventDefault();
@@ -275,9 +258,10 @@ export function HomePage() {
 								);
 							})}
 						</div>
+						<p className="mt-2 hidden text-sm text-slate-600 [@media(max-height:480px)]:block">每人需使用專屬編號與連結。</p>
 					</fieldset>
 					<div className={cn(formGrid, "items-start")}>
-						<fieldset disabled={isCheckingParticipantId} className="grid min-w-0 grid-cols-2 items-start gap-3 sm:gap-4">
+						<fieldset disabled={isCheckingParticipantId} className="grid min-w-0 grid-cols-2 items-start gap-3 sm:gap-4 [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:[&_label]:gap-1">
 							<legend className="sr-only">會議與參與者資料</legend>
 							<label className="col-span-2 grid gap-1.5 min-w-0 text-sm font-medium">
 								會議名稱（Session）
@@ -304,16 +288,18 @@ export function HomePage() {
 										onChange={event => {
 											chooseId(event.target.value.replace(/\D/g, ""));
 										}}
-										placeholder="輸入數字"
+										placeholder="輸入整數"
 										aria-invalid={!canUseLink}
 										aria-describedby={errorMessage ? "join-error" : undefined}
 									/>
 								</label>
-								{errorMessage && (
-									<p role="alert" id="join-error" className="text-sm leading-5 text-red-800">
-										{errorMessage}
-									</p>
-								)}
+								<div className="min-h-5">
+									{errorMessage && (
+										<p role="alert" id="join-error" className="text-sm leading-5 text-red-800">
+											{errorMessage}
+										</p>
+									)}
+								</div>
 								{conflict && (
 									<Button type="button" variant="outline" className="h-11 px-1" onClick={() => chooseId(suggestion)}>
 										改用 {suggestion} 號
@@ -334,29 +320,76 @@ export function HomePage() {
 								/>
 							</label>
 						</fieldset>
-						<section className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-3 sm:p-4 [@media(max-height:480px)]:p-2" aria-labelledby="meeting-link">
-							<h2 id="meeting-link" className="flex items-center gap-2 text-sm font-semibold">
-								<Link2 className="size-4" />
-								會議連結
-								<span className="hidden text-[13px] font-normal text-slate-600 [@media(max-height:480px)]:inline">每人需使用專屬編號與連結。</span>
-								{canUseLink && (presenceUnavailable || presence?.session !== session) && <span className="rounded bg-amber-100 px-2 py-0.5 text-[13px] font-medium text-amber-950">未驗證</span>}
-							</h2>
+						<section
+							className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-3 sm:p-4 [@media(max-height:480px)]:p-1.5 [@media(max-height:480px)]:gap-1"
+							aria-labelledby="meeting-link"
+						>
+							<div className="flex items-center justify-between gap-1">
+								<h2 id="meeting-link" className="flex min-w-0 items-center gap-2 text-base font-semibold">
+									<Link2 className="size-4 shrink-0" />
+									{canUseLink ? (
+										<span id="link-recipient" className="break-all">
+											參與者 {participantId} · {displayName.trim() || "User"} 的連結
+										</span>
+									) : (
+										"會議連結"
+									)}
+								</h2>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className="shrink-0 px-2 text-sm"
+									disabled={!canUseLink || isCheckingParticipantId}
+									onClick={() => {
+										displayNameEditedRef.current = false;
+										chooseId(nextFreeId(occupied, participantId));
+									}}
+								>
+									下一位
+								</Button>
+							</div>
 
+							{(presenceUnavailable || templatesUnavailable) && (
+								<div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
+									<WifiOff className="size-4 shrink-0 self-start mt-1" />
+									<p>
+										{presenceUnavailable && (
+											<>
+												<strong className="block">目前無法進入會議</strong>無法確認參與者編號。{canUseLink && "仍可複製連結。"}
+											</>
+										)}
+										{templatesUnavailable && <span className="block">任務清單無法載入，改用內建範本。</span>}
+									</p>
+									<Button type="button" className="ml-auto h-11 shrink-0" variant="outline" onClick={() => setRetry(n => n + 1)}>
+										重試
+									</Button>
+								</div>
+							)}
+
+							{canUseLink && (presenceUnavailable || presence?.session !== session) && (
+								<span className="justify-self-start rounded bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-950">未驗證</span>
+							)}
 							<div
 								ref={linkRef}
 								tabIndex={canUseLink ? 0 : undefined}
-								className={cn("rounded-md text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring", canUseLink && "select-all break-all p-2.5 border bg-background font-mono")}
+								className={cn(
+									"rounded-md text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring",
+									canUseLink && "select-all overflow-x-auto p-2.5 [@media(max-height:480px)]:py-1 border bg-background font-mono"
+								)}
 							>
-								{canUseLink ? meetingUrl : "請先填寫可用的參與者編號。"}
+								{canUseLink
+									? meetingUrl.split(/(?=[?&])/).map((part, i) => (
+											<Fragment key={i}>
+												{i > 0 && <wbr />}
+												<span className="whitespace-nowrap">{part}</span>
+											</Fragment>
+										))
+									: "請先填寫可用的參與者編號。"}
 							</div>
 							{canUseLink && copyResult?.url === meetingUrl && !copied && (
 								<p role="alert" className="text-sm text-red-800">
 									無法存取剪貼簿，請長按上方連結或使用鍵盤手動複製。
-								</p>
-							)}
-							{canUseLink && (
-								<p id="link-recipient" className="break-all text-sm font-medium">
-									參與者 {participantId} · {displayName.trim() || "User"} 的連結
 								</p>
 							)}
 							<div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
