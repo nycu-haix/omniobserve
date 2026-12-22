@@ -185,7 +185,7 @@ function PrivatePhaseTaskItemRow({
 			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary">{item.priority || index + 1}</span>
 			<div className="min-w-0 break-words text-sm font-medium leading-6 ">{item.statement}</div>
 			{extraLabel && <div className="col-span-2 col-start-2 min-w-0 text-xs leading-5 text-muted-foreground">{extraLabel}</div>}
-			<div className="col-start-3 row-start-1 flex shrink-0 items-center md:gap-1 touch:[&>button]:min-w-9 touch:[&>button]:w-9">
+			<div className="col-start-3 row-start-1 flex shrink-0 items-center md:gap-1">
 				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={upLabel} aria-label={upLabel} disabled={isFirst || isMoving || isDeleting} onClick={() => onMove(item.id, -1)}>
 					<ArrowUp className="h-4 w-4" />
 				</Button>
@@ -195,7 +195,16 @@ function PrivatePhaseTaskItemRow({
 				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={editLabel} aria-label={editLabel} disabled={isMoving || isDeleting} onClick={() => onEdit(item)}>
 					<Pencil className="h-4 w-4" />
 				</Button>
-				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={deleteLabel} aria-label={deleteLabel} disabled={isMoving || isDeleting} onClick={() => onDelete(item.id)}>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					className="h-7 w-7 touch:hidden"
+					title={deleteLabel}
+					aria-label={deleteLabel}
+					disabled={isMoving || isDeleting}
+					onClick={() => onDelete(item.id)}
+				>
 					<Trash2 className="h-4 w-4" />
 				</Button>
 			</div>

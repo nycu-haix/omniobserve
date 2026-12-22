@@ -70,7 +70,7 @@ import { buildTaskReferenceImageSrc } from "../lib/taskReferenceImage";
 import { cn } from "../lib/utils";
 import { fetchTaskConfig, parseSpreadsheetTaskItems, type Phase1BuilderConfig, type TaskConfigItem, type TaskPaneLayoutConfig } from "../services/api";
 import type { BoardTab, MicMode } from "../types";
-import { JitsiRoom, type JitsiAudioSnapshot } from "./JitsiRoom";
+import { JitsiRoom, type JitsiAudioSnapshot, type JitsiConnectionStatus } from "./JitsiRoom";
 import { MeetingViewNav, type MeetingView } from "./meeting/MeetingViewNav";
 import { StatusBanner } from "./meeting/StatusBanner";
 import { PrivateBoard, type PrivateBoardHandle } from "./private-board/PrivateBoard";
@@ -357,10 +357,14 @@ function createLostAtSeaItem(item: TaskConfigItem, index: number): LostAtSeaItem
 	};
 }
 
-function MicStatusIndicator({ snapshot, ownStatus, ownTone }: { snapshot: JitsiAudioSnapshot; ownStatus: string; ownTone: "active" | "idle" | "error" }) {
+function isCallDownStatus(status: JitsiConnectionStatus) {
+	return status === "unavailable" || status === "closed";
+}
+
+function MicStatusIndicator({ snapshot, ownStatus, ownTone, isCallDown }: { snapshot: JitsiAudioSnapshot; ownStatus: string; isCallDown: boolean; ownTone: "active" | "idle" | "error" }) {
 	const activeSpeaker = snapshot.participants.find(participant => participant.isDominant && !participant.isMuted) ?? snapshot.participants.find(participant => participant.isDominant);
 	const openMics = snapshot.participants.filter(participant => !participant.isMuted);
-	const statusLabel = !snapshot.connected ? "視訊未連線" : activeSpeaker ? `發言中：${activeSpeaker.displayName}` : "目前無人發言";
+	const statusLabel = isCallDown ? "視訊未連線，其他人聽不到你" : !snapshot.connected ? "視訊連線中" : activeSpeaker ? `發言中：${activeSpeaker.displayName}` : "目前無人發言";
 
 	return (
 		<div
@@ -375,7 +379,7 @@ function MicStatusIndicator({ snapshot, ownStatus, ownTone }: { snapshot: JitsiA
 				<Volume2 className={cn("-mx-0.5 h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
 				<span className="min-w-0 truncate">
 					{statusLabel}
-					{snapshot.connected && ` · 全場開麥 ${openMics.length} 人`}
+					{snapshot.connected && !isCallDown && ` · 全場開麥 ${openMics.length} 人`}
 				</span>
 			</p>
 		</div>
@@ -1138,7 +1142,7 @@ function LostAtSeaRankingPanel({
 			)}
 			{items.length > 0 && !readOnly && (
 				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:text-xs short:leading-4")}>
-					<span className={cn(pausedReason ? "flex items-center gap-1.5 font-medium text-foreground" : "short:[&:not(:last-child)]:hidden")}>
+					<span className={cn(pausedReason ? "flex items-center gap-1.5 font-medium text-foreground" : "short:hidden")}>
 						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
 					</span>
@@ -1238,6 +1242,25 @@ function TaskReferencePanel({ id, builder, isEmbedded = false }: { id: string; b
 	);
 }
 
+function SpreadsheetExample({ title, rows }: { title: string; rows: string[][] }) {
+	return (
+		<table className="w-full border-collapse bg-background text-left text-xs">
+			<caption className="pb-1 text-left text-xs text-muted-foreground">{title}</caption>
+			<tbody>
+				{rows.map(row => (
+					<tr key={row[0]}>
+						{row.map(cell => (
+							<td key={cell} className={cn("border px-2 py-1", /^[a-z]/.test(cell) && "bg-muted font-mono")}>
+								{cell}
+							</td>
+						))}
+					</tr>
+				))}
+			</tbody>
+		</table>
+	);
+}
+
 function CapstoneUploadButton({ onUpload }: { onUpload: (file: File) => void }) {
 	return (
 		<label className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border bg-background px-2.5 text-sm font-medium shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-accent hover:text-accent-foreground touch:min-h-11">
@@ -1269,9 +1292,24 @@ function CapstoneTaskItemUploadPanel({ itemCount, uploadError, onUpload }: { ite
 				</div>
 				<CapstoneUploadButton onUpload={onUpload} />
 			</div>
-			<p className="text-xs leading-5 text-muted-foreground">
-				第一列是欄位名稱：<span className="font-mono">topic</span>（題目）與 <span className="font-mono">discription</span>（說明）。也支援題目與說明各佔一列的表格。
-			</p>
+			<p className="text-xs leading-5 text-muted-foreground">兩種格式都可以，說明可以留空：</p>
+			<div className="grid gap-2 sm:grid-cols-2">
+				<SpreadsheetExample
+					title="每個題目一列"
+					rows={[
+						["topic", "discription"],
+						["題目一", "說明一"],
+						["題目二", "說明二"]
+					]}
+				/>
+				<SpreadsheetExample
+					title="每個題目一欄"
+					rows={[
+						["topic", "題目一", "題目二"],
+						["discription", "說明一", "說明二"]
+					]}
+				/>
+			</div>
 			{uploadError && (
 				<div className="flex items-center gap-2 rounded-md border border-destructive/30 bg-background px-2.5 py-2 text-xs text-destructive" role="alert">
 					<AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1537,8 +1575,12 @@ function TaskWorkspace({
 									onClick={() => setNarrowPaneContent(content)}
 								>
 									{TASK_PANE_CONTENT_LABELS[content]}
-									{content === "public-ranking" && getRankingInteractionState("public", currentPhase, phase1BuilderEnabled) === "readonly" && (
-										<Lock className="ml-1 inline h-3.5 w-3.5 align-[-2px]" aria-label="僅供參考" />
+									{content === "public-ranking" && getRankingInteractionState("public", currentPhase, phase1BuilderEnabled) === "readonly" && "（參考）"}
+									{TASK_PANE_OWNERSHIP[content] && capstoneItemCount > 0 && (
+										<span className="hidden text-xs font-normal short:inline">
+											{" "}
+											· {TASK_PANE_OWNERSHIP[content]}，{capstoneItemCount} 項
+										</span>
 									)}
 									{content === "task-instructions" && isReferenceImageFailed && (
 										<span className="ml-1 inline-flex items-center gap-0.5 align-middle text-xs text-destructive">
@@ -1854,6 +1896,7 @@ export default function MeetingRoom() {
 	const [phaseLayoutConfigById, setPhaseLayoutConfigById] = useState<Partial<Record<SessionPhase, TaskPaneLayoutConfig>>>({});
 	const [timerEndTime, setTimerEndTime] = useState(0);
 	const [previewItem, setPreviewItem] = useState<LostAtSeaItem | null>(null);
+	const [jitsiStatus, setJitsiStatus] = useState<JitsiConnectionStatus>("loading");
 	const [jitsiAudioSnapshot, setJitsiAudioSnapshot] = useState<JitsiAudioSnapshot>(EMPTY_JITSI_AUDIO_SNAPSHOT);
 	const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
 	const [isPrivateBoardCollapsed, setIsPrivateBoardCollapsed] = useState(false);
@@ -1917,8 +1960,10 @@ export default function MeetingRoom() {
 		isStreaming: isAudioStreaming,
 		isConnected,
 		isDisabledForRole: isMicDisabledForRole,
-		isCallConnected: jitsiAudioSnapshot.connected
+		isCallConnected: !isCallDownStatus(jitsiStatus)
 	});
+	// Public speech stays usable without the call because it still produces captions, but nobody hears it.
+	const isCallDown = isCallDownStatus(jitsiStatus);
 	const canStartPublicSpeech = !isMicBlocked && participantTranscriptionEnabled === true;
 	const publicSpeechLockReason = isMicBlocked ? "麥克風無法使用" : isMicDisabledForRole ? "這個連線不使用麥克風" : "連線恢復後才能公開發言";
 	const isPublicSpeechLocked = micMode !== "public" && !canStartPublicSpeech;
@@ -2149,7 +2194,7 @@ export default function MeetingRoom() {
 						});
 					} catch {
 						console.error("Failed to parse capstone task items", error);
-						setCapstoneUploadError("檔案裡找不到題目。請確認第一列有 topic 與 discription 欄位，再重新上傳。");
+						setCapstoneUploadError(`「${file.name}」裡找不到題目。請對照上面的格式，確認 topic 旁邊或下方有題目，再重新上傳。`);
 					}
 				}
 			};
@@ -2859,6 +2904,7 @@ export default function MeetingRoom() {
 							micMode={micMode}
 							isLocalSpeaking={isLocalSpeaking}
 							allowInteraction={isJitsiFocused}
+							onStatusChange={setJitsiStatus}
 							onAudioParticipantsChange={handleJitsiAudioParticipantsChange}
 						/>
 					</div>
@@ -2959,6 +3005,7 @@ export default function MeetingRoom() {
 							)}
 							<MicStatusIndicator
 								snapshot={displayedJitsiAudioSnapshot}
+								isCallDown={isCallDown}
 								ownStatus={ownMicStatus}
 								ownTone={isMicDisabledForRole ? "idle" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
@@ -2969,7 +3016,9 @@ export default function MeetingRoom() {
 								variant={micMode === "public" ? "destructive" : "outline"}
 								className={cn(
 									"h-9 gap-2 px-4 text-sm",
-									isPublicSpeechLocked ? "disabled:opacity-70" : micMode !== "public" && "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive"
+									isPublicSpeechLocked
+										? "disabled:opacity-70"
+										: micMode !== "public" && (isCallDown ? "border-dashed text-muted-foreground" : "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive")
 								)}
 								aria-pressed={micMode === "public"}
 								aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : `公開發言，${isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}`}
@@ -2977,7 +3026,7 @@ export default function MeetingRoom() {
 								disabled={isPublicSpeechLocked}
 								onClick={handlePublicMicActivation}
 							>
-								{isPublicSpeechLocked ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+								{isPublicSpeechLocked || isCallDown ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
 								{micMode === "public" ? "結束公開發言" : "公開發言"}
 								<span className="touch:hidden">
 									<ShortcutKey label="Space" />
