@@ -113,11 +113,9 @@
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
-      button:disabled {
-        color: #596577;
-        background: #f1f5f9;
-        border-color: #e2e8f0;
-        cursor: not-allowed;
+      button:disabled,
+      .actions:not(:has(button:enabled:not([hidden]))) {
+        display: none;
       }
       :focus-visible {
         outline: 3px solid #0369a1;
@@ -141,6 +139,9 @@
         padding: 10px 12px;
         font-size: 14px;
         font-weight: 500;
+      }
+      .error > div + div {
+        margin-top: 6px;
       }
       .error {
         background: #fef2f2;
@@ -257,7 +258,7 @@
           </div>
           <div class="actions">
             <button id="startBtn" class="primary" disabled>開始測試</button>
-            <button id="stopBtn" disabled>停止測試</button>
+            <button id="stopBtn" class="primary" disabled>停止測試</button>
           </div>
         </section>
         <section>
@@ -292,14 +293,28 @@
         event.stopImmediatePropagation();
         reloadSettings();
       }, true);
-      function showAgentStatus(message, state = "", reload = false) {
+      const failures = new Map();
+      function showAgentStatus(message, state = "", reload = false, source = "會議程式") {
+        if (state === "error") failures.set(source, message);
+        else if (!state) failures.clear();
+        if (failures.size) state = "error";
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
+        document.getElementById("stopBtn").classList.toggle("primary", state !== "error");
         status.textContent = message;
         document.getElementById("recovery").hidden = state !== "error";
         primary.hidden = state === "error";
         if (state !== "error") return;
-        const meeting = /會議網址|會議設定|Jitsi 程式|Jitsi 設定/.test(message);
+        status.replaceChildren();
+        for (const [name, advice] of failures) {
+          const row = document.createElement("div");
+          const label = document.createElement("strong");
+          label.textContent = name + " · ";
+          row.append(label, advice);
+          status.append(row);
+        }
+        message = [...failures.values()].join(" ");
+        const meeting = failures.has("會議程式");
         check.hidden = !meeting && !/音訊網址|音訊服務網址|音訊設定/.test(message);
         check.textContent = meeting ? "檢查會議網址" : "檢查音訊網址";
         check.onclick = () => {
@@ -318,7 +333,7 @@
         };
       }
       function agentLoadError(message = "測試程式載入失敗，請檢查網路連線。") {
-        showAgentStatus(message, "error", true);
+        showAgentStatus(message, "error", true, /會議|Jitsi/.test(message) ? "會議程式" : "測試程式");
         document.getElementById("startBtn").disabled = true;
       }
     </script>
@@ -328,7 +343,7 @@
 
         function pageLog(message) {
           console.log(message);
-          pageLogBox.textContent += message + "\n";
+          pageLogBox.textContent += `[${new Date().toTimeString().slice(0, 8)}] ${message}\n`;
           pageLogBox.scrollTop = pageLogBox.scrollHeight;
         }
         window.pageLog = pageLog;

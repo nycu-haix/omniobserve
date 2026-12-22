@@ -113,11 +113,9 @@
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
-      button:disabled {
-        color: #596577;
-        background: #f1f5f9;
-        border-color: #e2e8f0;
-        cursor: not-allowed;
+      button:disabled,
+      .actions:not(:has(button:enabled:not([hidden]))) {
+        display: none;
       }
       :focus-visible {
         outline: 3px solid #0369a1;
@@ -141,6 +139,12 @@
         padding: 10px 12px;
         font-size: 14px;
         font-weight: 500;
+      }
+      .checkStatus {
+        color: #334155;
+      }
+      .error > div + div {
+        margin-top: 6px;
       }
       .error {
         background: #fef2f2;
@@ -268,7 +272,7 @@
           </div>
           <div class="actions">
             <button id="startBtn" class="primary" disabled>開始測試</button>
-            <button id="stopBtn" disabled>停止測試</button>
+            <button id="stopBtn" class="primary" disabled>停止測試</button>
           </div>
         </section>
         <section>
@@ -326,13 +330,34 @@
         event.stopImmediatePropagation();
         reloadSettings();
       }, true);
-      function showAgentStatus(message, state = "", reload = false) {
+      const failures = new Map();
+      function showAgentStatus(message, state = "", reload = false, source = "麥克風") {
+        if (state === "error") failures.set(reload ? "測試程式" : source, message);
+        else if (!state) failures.clear();
+        if (failures.size) state = "error";
         const status = document.getElementById("connection");
         status.className = ("notice " + state).trim();
+        document.getElementById("stopBtn").classList.toggle("primary", state !== "error");
         status.textContent = message;
         document.getElementById("recovery").hidden = state !== "error";
         primary.hidden = state === "error";
         if (state !== "error") return;
+        status.replaceChildren();
+        for (const [name, advice] of failures) {
+          const row = document.createElement("div");
+          const label = document.createElement("strong");
+          label.textContent = name + " · ";
+          row.append(label, advice);
+          status.append(row);
+        }
+        if (!reload) {
+          const ok = document.createElement("div");
+          ok.className = "checkStatus";
+          if (!failures.has("音訊服務")) ok.textContent = "音訊服務 · 已連線";
+          if (!failures.has("麥克風")) ok.textContent = "麥克風 · " + (micStream ? "已開啟" : primary.disabled && document.getElementById("stopBtn").disabled ? "尚未測試" : "等待授權");
+          if (ok.textContent) status.prepend(ok);
+        }
+        message = [...failures.values()].join(" ");
         check.hidden = !message.includes("網址");
         check.onclick = () => {
           const field = document.getElementById("apiWsUrl");
@@ -384,7 +409,7 @@
         agentScript.onerror = () => {
           agentLoadError();
           const logBox = document.getElementById("log");
-          logBox.textContent += "\n無法載入 private_agent_gateway.js";
+          logBox.textContent += `[${new Date().toTimeString().slice(0, 8)}] 無法載入 private_agent_gateway.js\n`;
         };
 
         document.body.appendChild(agentScript);

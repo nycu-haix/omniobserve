@@ -113,11 +113,9 @@
       button:hover:enabled {
         box-shadow: 0 0 0 1px #475569;
       }
-      button:disabled {
-        color: #596577;
-        background: #f1f5f9;
-        border-color: #e2e8f0;
-        cursor: not-allowed;
+      button:disabled,
+      .actions:not(:has(button:enabled:not([hidden]))) {
+        display: none;
       }
       :focus-visible {
         outline: 3px solid #0369a1;
@@ -243,16 +241,18 @@
         background: #f1f5f9;
         color: #475569;
       }
-      .status {
-        display: flex;
-        gap: 6px 12px;
-        flex-wrap: wrap;
+      .step {
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+      }
+      .omni-pill {
         font-size: 14px;
       }
-      .status div {
-        display: flex;
-        align-items: center;
-        gap: 6px;
+      #jitsiFailure button {
+        margin-top: 10px;
+      }
+      #audioNotice {
+        white-space: pre-line;
       }
       code {
         font-size: 13px;
@@ -268,7 +268,7 @@
         border-radius: 6px;
       }
       #jitsiContainer:empty::before {
-        content: "加入會議後，這裡會顯示 Jitsi 畫面。";
+        content: attr(data-placeholder);
       }
       iframe {
         width: 100%;
@@ -296,24 +296,9 @@
       <div class="layout">
         <div class="stack">
           <section class="stack">
-            <h2>會議控制</h2>
-            <div class="status" role="status">
-              <div>
-                模式
-                <span id="modeStatus" class="omni-pill public">公開</span>
-              </div>
-              <div>
-                Jitsi
-                <span id="jitsiStatus" class="omni-pill stopped">未加入</span>
-              </div>
-              <div>
-                會議麥克風
-                <span id="jitsiMicStatus" class="omni-pill stopped">靜音</span>
-              </div>
-              <div>
-                音訊傳送
-                <span id="agentStatus" class="omni-pill stopped">已停止</span>
-              </div>
+            <div class="row">
+              <h2>會議</h2>
+              <span id="jitsiStatus" class="omni-pill stopped">未加入</span>
             </div>
             <p id="currentInfo"></p>
             <div role="status" id="meetingNotice" class="notice">正在載入音訊測試程式…</div>
@@ -323,18 +308,27 @@
               <button id="retryBtn" class="primary">再試一次</button>
             </div>
             <div class="actions">
-              <button id="joinBtn" disabled class="primary">加入 Jitsi 會議</button>
+              <button id="joinBtn" disabled class="primary">開始測試（加入 Jitsi 會議）</button>
               <button id="leaveBtn" disabled>離開會議</button>
             </div>
-            <div class="actions">
-              <button id="publicModeBtn" disabled>切換至 Public</button>
-              <button id="privateModeBtn" disabled>切換至 Private</button>
+            <div class="row step">
+              <h2>發言模式</h2>
+              <span id="modeStatus" class="omni-pill public">公開</span>
             </div>
+            <p>公開模式只在會議麥克風開啟時傳送音訊。個人模式會將會議靜音，也可單獨測試。</p>
+            <div class="actions">
+              <button id="publicModeBtn" disabled>切換至公開</button>
+              <button id="privateModeBtn" disabled>切換至個人</button>
+            </div>
+            <div class="row step">
+              <h2>音訊傳送</h2>
+              <span id="agentStatus" class="omni-pill stopped">已停止</span>
+            </div>
+            <p id="micInfo" hidden>會議麥克風 <span id="jitsiMicStatus" class="omni-pill stopped">靜音</span></p>
             <div class="actions">
               <button id="refreshMicBtn" disabled>更新麥克風狀態</button>
-              <button id="stopAgentBtn" disabled>停止音訊傳送</button>
+              <button id="stopAgentBtn" disabled>停止測試</button>
             </div>
-            <p>Public 僅在 Jitsi 麥克風開啟時傳送公開音訊。Private 會將 Jitsi 設為靜音，並傳送個人音訊。</p>
           </section>
           <section class="stack">
             <h2>連線設定</h2>
@@ -387,7 +381,11 @@
         <div class="stack">
           <section class="stack">
             <h2>Jitsi 會議</h2>
-            <div id="jitsiContainer"></div>
+            <div id="jitsiContainer" data-placeholder="加入會議後，這裡會顯示 Jitsi 畫面。"></div>
+            <div id="jitsiFailure" class="notice error" hidden>
+              <p>會議畫面無法載入，請確認會議網址和網路連線。</p>
+              <button id="previewRetryBtn" onclick="document.getElementById('retryBtn').click()">重新載入會議畫面</button>
+            </div>
           </section>
           <section>
             <div class="row">
@@ -428,6 +426,8 @@
         retry.textContent = "重新載入音訊程式";
         retry.onclick = () => location.reload();
         document.getElementById("joinBtn").hidden = true;
+        document.getElementById("jitsiContainer").hidden = true;
+        document.getElementById("jitsiFailure").hidden = false;
       }
       window.OMNI_DEFAULTS = {
         roomName: "lost-at-sea",

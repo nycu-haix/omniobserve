@@ -34,7 +34,7 @@ export function RankingViewport({ count, children }: { count: number; children: 
 				<p>排序版本：r0 尚未調整，r1 以上表示已更新。</p>
 				{count ? (
 					<p>
-						▲ 個人排序較前，▼ 較後。
+						▲ 個人排序較前，▼ 較後，— 與 Public 相同，無資料表示無法比較。
 						{visible < count && (
 							<strong>
 								顯示 {visible}／{count} 位，左右捲動比較。

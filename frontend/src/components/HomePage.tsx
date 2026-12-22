@@ -219,7 +219,7 @@ export function HomePage() {
 	const errorMessage = !isParticipantIdValid ? "請輸入數字作為參與者編號。" : conflict ? `編號 ${participantId} 已有人使用。` : "";
 	return (
 		<main className="grid min-h-dvh content-center bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-3 [&_button:disabled]:opacity-100 [&_button:disabled]:bg-slate-100 [&_button:disabled]:text-slate-600 motion-reduce:[&_*]:transition-none">
-			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
+			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-4 [@media(max-height:480px)]:space-y-1">
 				<header className="space-y-1.5 [@media(max-height:480px)]:sr-only">
 					<p className="text-sm font-medium text-slate-600">OmniObserve</p>
 					<h1 className="text-2xl font-semibold sm:text-3xl">建立會議連結</h1>
@@ -227,10 +227,14 @@ export function HomePage() {
 				</header>
 				{(presenceUnavailable || templatesUnavailable) && (
 					<div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-						<WifiOff className="size-4 shrink-0" />
+						<WifiOff className="size-4 shrink-0 self-start mt-1" />
 						<p>
-							{templatesUnavailable && "無法載入任務清單，暫時使用內建範本。"}
-							{presenceUnavailable && (canUseLink ? "無法確認編號，暫時無法進入會議。仍可複製未驗證的連結。" : "無法重新確認編號，暫時無法進入會議。")}
+							{presenceUnavailable && (
+								<>
+									<strong className="block">目前無法進入會議</strong>無法確認參與者編號。{canUseLink && "仍可複製連結。"}
+								</>
+							)}
+							{templatesUnavailable && <span className="block">任務清單無法載入，改用內建範本。</span>}
 						</p>
 						<Button className="ml-auto h-11 shrink-0" variant="outline" onClick={() => setRetry(n => n + 1)}>
 							重試
@@ -330,16 +334,18 @@ export function HomePage() {
 								/>
 							</label>
 						</fieldset>
-						<section className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-3 sm:p-4" aria-labelledby="meeting-link">
+						<section className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-3 sm:p-4 [@media(max-height:480px)]:p-2" aria-labelledby="meeting-link">
 							<h2 id="meeting-link" className="flex items-center gap-2 text-sm font-semibold">
 								<Link2 className="size-4" />
 								會議連結
+								<span className="hidden text-[13px] font-normal text-slate-600 [@media(max-height:480px)]:inline">每人需使用專屬編號與連結。</span>
 								{canUseLink && (presenceUnavailable || presence?.session !== session) && <span className="rounded bg-amber-100 px-2 py-0.5 text-[13px] font-medium text-amber-950">未驗證</span>}
 							</h2>
+
 							<div
 								ref={linkRef}
 								tabIndex={canUseLink ? 0 : undefined}
-								className={cn("rounded-md p-2.5 text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring", canUseLink && "select-all break-all border bg-background font-mono")}
+								className={cn("rounded-md text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring", canUseLink && "select-all break-all p-2.5 border bg-background font-mono")}
 							>
 								{canUseLink ? meetingUrl : "請先填寫可用的參與者編號。"}
 							</div>
@@ -348,12 +354,12 @@ export function HomePage() {
 									無法存取剪貼簿，請長按上方連結或使用鍵盤手動複製。
 								</p>
 							)}
-							<div className="grid grid-cols-2 gap-2">
-								<Button type="button" variant="outline" className="h-11 gap-2 px-2" onClick={copyUrl} disabled={!canUseLink}>
+							<div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
+								<Button type="button" className="h-11 gap-1 px-1" onClick={copyUrl} disabled={!canUseLink}>
 									{copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-									<span aria-live="polite">{copied ? "已複製" : "複製連結"}</span>
+									<span aria-live="polite">{copied ? "已複製" : presenceUnavailable ? "複製未驗證連結" : "複製連結"}</span>
 								</Button>
-								<Button type="submit" className="h-11 gap-2 px-2" disabled={!canUseLink || isCheckingParticipantId || presenceUnavailable}>
+								<Button type="submit" variant="outline" className="h-11 gap-1 px-1" disabled={!canUseLink || isCheckingParticipantId || presenceUnavailable}>
 									<ExternalLink className="size-4" />
 									{isCheckingParticipantId ? "檢查中…" : "進入會議"}
 								</Button>
