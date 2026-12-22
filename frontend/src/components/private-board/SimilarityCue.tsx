@@ -37,6 +37,13 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 	// On small screens the closing countdown runs only while the summary can actually be seen.
 	const isSummaryShown = !isCompactLayout || (isCueSlotVisible && cueSlot !== null && orderedCues[selectedIndex]?.id === summaryId);
 
+	const stackRef = useRef<HTMLDivElement | null>(null);
+
+	useEffect(() => {
+		// Scroll anchoring may otherwise keep a new summary above the visible part of an already scrolled list.
+		stackRef.current?.scrollTo({ top: 0 });
+	}, [summaryId]);
+
 	useEffect(() => {
 		onDismissRef.current = onDismiss;
 	}, [onDismiss]);
@@ -77,6 +84,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 
 	const cueStack = (
 		<div
+			ref={stackRef}
 			className={cn(
 				"flex flex-col gap-2",
 				isCompactLayout ? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:touch:[&_button]:min-h-9" : "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"

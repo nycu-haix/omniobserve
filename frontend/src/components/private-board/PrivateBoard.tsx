@@ -1470,9 +1470,11 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [unsavedIdeas, setUnsavedIdeas] = useState<string[]>([]);
 	const manualIdeaTextRef = useRef("");
 
-	useEffect(() => {
-		manualIdeaTextRef.current = manualIdeaText;
-	}, [manualIdeaText]);
+	// The ref changes together with the state, so two saves failing at once cannot both see an empty draft.
+	const updateManualIdeaText = (text: string) => {
+		manualIdeaTextRef.current = text;
+		setManualIdeaText(text);
+	};
 
 	const [ideaBlockNotice, setIdeaBlockNotice] = useState<IdeaBlockNotice | null>(null);
 	const [ideaBlockChatShareNotices, setIdeaBlockChatShareNotices] = useState<IdeaBlockChatShareNotice[]>([]);
@@ -3459,7 +3461,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		}
 
 		if (retryText === undefined) {
-			setManualIdeaText("");
+			updateManualIdeaText("");
 		} else {
 			setUnsavedIdeas(current => current.filter(text => text !== retryText));
 		}
@@ -3531,7 +3533,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			});
 			// Give the text back so nothing the participant wrote is lost.
 			if (retryText === undefined && !manualIdeaTextRef.current.trim()) {
-				setManualIdeaText(normalizedContent);
+				updateManualIdeaText(normalizedContent);
 				setManualIdeaError("沒有儲存成功，內容已放回輸入框，請再按一次「新增」。");
 			} else {
 				// The next idea is already being typed, so keep the failed one beside it.
@@ -3901,7 +3903,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 										placeholder="手動輸入 idea block"
 										value={manualIdeaText}
 										onChange={event => {
-											setManualIdeaText(event.target.value);
+											updateManualIdeaText(event.target.value);
 											setManualIdeaError(null);
 										}}
 										onKeyDown={event => {
