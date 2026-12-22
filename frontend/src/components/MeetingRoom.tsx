@@ -2774,7 +2774,7 @@ export default function MeetingRoom() {
 							再試一次
 						</Button>
 						<Button type="button" variant="outline" className="flex-1" onClick={() => window.location.assign(window.location.pathname)}>
-							回到設定首頁
+							我是主持人
 						</Button>
 					</div>
 				</section>

@@ -813,12 +813,14 @@ function useAdminRealtimeSocket(source: SocketSource, sessionId: string, adminCl
 	return { status, connectedAt, disconnectedAt, rejected, sendMessage, retry };
 }
 
-function micActive(participant: ParticipantPresence) {
-	return participant.audio_connected && participant.mic_mode !== "off";
-}
+const ROOM_NAME_TAIL_LENGTH = 9;
 
-function recordingMissing(participant: ParticipantPresence) {
-	return isAudioTranscriptionRole(participant.participant_role) && (!participant.transcription_enabled || !micActive(participant));
+// The deployed speech gateway does not report microphone state to the backend, so "not connected" may only mean
+// "not reported". Say what is known and never present a missing report as a missing recording.
+function describeMicrophone(participant: ParticipantPresence) {
+	if (!participant.transcription_enabled) return { Icon: MicOff, text: "此角色不收音" };
+	if (!participant.audio_connected || participant.mic_mode === "off") return { Icon: Mic, text: "麥克風狀態未回報" };
+	return { Icon: Mic, text: participant.mic_mode === "public" ? "公開發言" : participant.mic_mode === "private" ? "悄悄話" : "麥克風開啟" };
 }
 
 function SyncNote({ updatedAt, live }: { updatedAt: number | null; live: boolean }) {
@@ -2031,7 +2033,6 @@ export function AdminPage() {
 			<span className="sr-only">有未讀聊天訊息</span>
 		</span>
 	);
-	const missingAudio = participants.filter(recordingMissing).length;
 	const connected = adminConnected && boardConnected && presenceConnected;
 	const ideas = historyStatus["idea-blocks"],
 		transcriptHistory = historyStatus.transcripts,
@@ -2137,10 +2138,12 @@ export function AdminPage() {
 						<button
 							type="button"
 							popoverTarget="admin-room"
-							className="truncate text-left underline decoration-dotted decoration-slate-400 underline-offset-4 !min-h-6"
+							className="relative flex min-w-0 text-left underline decoration-dotted decoration-slate-400 underline-offset-4 !min-h-6 before:absolute before:-inset-2.5"
 							aria-label={`顯示完整會議名稱 ${roomName}`}
 						>
-							{roomName}
+							{/* Sessions share their beginning, so the end must stay readable. */}
+							<span className="truncate">{roomName.slice(0, -ROOM_NAME_TAIL_LENGTH)}</span>
+							<span className="shrink-0">{roomName.slice(-ROOM_NAME_TAIL_LENGTH)}</span>
 						</button>
 					</h1>
 					<div id="admin-room" popover="auto" className="m-auto w-[min(90vw,32rem)] rounded-lg border bg-card p-4 shadow-lg backdrop:bg-black/20">
@@ -2157,12 +2160,6 @@ export function AdminPage() {
 					<span className="flex shrink-0 items-center gap-1 text-sm font-medium max-md:text-[13px]" role="status" aria-label="在場人員摘要">
 						<Users className="size-4 max-md:hidden" />
 						{presenceUpdatedAt ? `${presenceConnected ? "" : "上次 "}${participants.length} 人` : "— 人"}
-						{missingAudio > 0 && (
-							<span className="inline-flex items-center gap-1 rounded bg-amber-100 px-1 text-amber-950">
-								<AlertCircle className="size-3.5" />
-								{missingAudio} 人未錄音
-							</span>
-						)}
 					</span>
 					<span className="ml-auto shrink-0 text-sm font-medium md:hidden">{conditionName}</span>
 					<span
@@ -2375,19 +2372,16 @@ export function AdminPage() {
 										{participants.map(participant => {
 											const participantRole = normalizeParticipantRole(participant.participant_role);
 											const name = getParticipantLabel(participant.id);
-											const active = micActive(participant);
-											const MicIcon = active ? Mic : MicOff;
-											const mode = !active ? "關閉" : participant.mic_mode === "public" ? "公開" : participant.mic_mode === "private" ? "悄悄話" : "開啟";
+											const { Icon: MicIcon, text: microphone } = describeMicrophone(participant);
 											return (
 												<div key={participant.id} className="flex items-center gap-1.5 py-1 text-sm">
 													<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
 														<span className="truncate">{name}</span>
 														<span className="shrink-0 font-normal text-slate-600">#{participant.id}</span>
 													</p>
-													<span className={cn("flex shrink-0 items-center gap-1", recordingMissing(participant) ? "text-amber-900" : "text-slate-600")}>
-														<MicIcon className="size-4" />
-														<span className="sr-only">麥克風</span>
-														{mode} · 辨識{participant.transcription_enabled ? "開" : "關"}
+													<span className="flex shrink-0 items-center gap-1 text-slate-600">
+														<MicIcon className="size-4" aria-hidden="true" />
+														{microphone}
 													</span>
 													<select
 														aria-label={`${name} 的角色`}
