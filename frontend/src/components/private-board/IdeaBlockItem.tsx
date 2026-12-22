@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight, CircleDashed, FileText, Pencil, RotateCcw, Send, Trash2, UserRound, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, CircleDashed, FileText, MessageSquareShare, Pencil, RotateCcw, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { DEFAULT_SESSION_PHASE, isGroupPhase, type SessionPhase } from "../../lib/sessionPhase";
 import { isSimilarityCueDisplayPhase } from "../../lib/similarityCueLifecycle";
@@ -66,7 +66,7 @@ export function IdeaBlockItem({
 	const generatingLabel = rowLabel.trim() || "正在生成...";
 	const hasLinkedTranscript = canJumpToTranscript && (!!block.transcriptLineId || (block.sourceTranscriptIds?.length ?? 0) > 0);
 	const canShareCurrentBlock = !!onShareToChat && canShareToChat && isGroupPhase(currentPhase) && !isGenerating && !isDeleted && !!(block.aiSummary?.trim() || block.summary.trim());
-	const shareButtonTitle = isGroupPhase(currentPhase) ? "送到聊天室" : "Public Phase 才能送到聊天室";
+	const shareButtonTitle = isGroupPhase(currentPhase) ? "公開分享到聊天室" : "Public Phase 才能送到聊天室";
 	const shareSimilarityReasonTitle = "分享給相似想法對象";
 	const shouldShowCue = showSimilarityCue && block.hasCue && isSimilarityCueDisplayPhase(currentPhase);
 	const shouldShowPublicContext = !!block.publicContextRelevant && !isDeleted && !isGenerating;
@@ -424,7 +424,7 @@ export function IdeaBlockItem({
 									)}
 									{!isDeleted && canShareCurrentBlock && (
 										<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 w-7" title={shareButtonTitle} size="icon" variant="ghost" onClick={shareBlockToChat}>
-											<Send className="h-4 w-4" />
+											<MessageSquareShare className="h-4 w-4" />
 										</Button>
 									)}
 									{!isDeleted && !block.isDraft && (

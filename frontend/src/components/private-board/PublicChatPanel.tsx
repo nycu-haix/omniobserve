@@ -27,7 +27,7 @@ export function IdeaBlockChatCard({ parsedMessage, compact = false, className }:
 				<span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-primary/10 text-primary" aria-hidden="true">
 					<Lightbulb className="h-3.5 w-3.5" />
 				</span>
-				<div className="min-w-0 text-xs font-semibold leading-5">Idea block export</div>
+				<div className="min-w-0 text-xs font-semibold leading-5">分享的 Idea Block</div>
 			</div>
 			<div className={cn("grid gap-2 px-3 py-2.5", compact ? "text-xs" : "text-sm")}>
 				<div className="grid gap-1">

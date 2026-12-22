@@ -1,6 +1,7 @@
-import { AlertTriangle, CheckCircle2, ChevronRight, Eye, Loader2, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, Captions, CheckCircle2, ChevronRight, Eye, Loader2, RotateCcw, X } from "lucide-react";
 import type { UIEvent } from "react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
 	activeCompletionTargetKey,
 	completionTargetKeys,
@@ -13,7 +14,7 @@ import { buildIdeaBlockChatMessage, MAX_PUBLIC_CHAT_MESSAGE_LENGTH, parseIdeaBlo
 import { getDisplayedIdeaBlocks } from "../../lib/ideaBlockDisplay";
 import { hasIdeaBlockJumpTarget } from "../../lib/ideaBlockJumpTargets";
 import { NOTIFICATION_AUTO_DISMISS_MS } from "../../lib/notificationTiming";
-import { DEFAULT_SESSION_PHASE, getSessionPhaseLabel, isGroupPhase, normalizeSessionPhase, type SessionPhase } from "../../lib/sessionPhase";
+import { DEFAULT_SESSION_PHASE, isGroupPhase, normalizeSessionPhase, type SessionPhase } from "../../lib/sessionPhase";
 import { canShareSimilarityReasonInPhase, getUnrespondedSimilarityPairCues, isSimilarityCueDisplayPhase, removeSimilarityPairCues } from "../../lib/similarityCueLifecycle";
 import { getTranscriptIdeaBlockStatus, getTranscriptIdeaBlockTargetId, linkTranscriptLinesToReadyBlocks } from "../../lib/transcriptIdeaBlockDisplay";
 import {
@@ -38,6 +39,7 @@ import { formatUnreadCount, getIdeaBlockUnreadState, type IdeaBlockUnreadState }
 
 export interface PrivateBoardHandle {
 	openLatestUnreadIdeaBlock: () => void;
+	openIdeaBlocks: () => void;
 	openPublicChat: () => void;
 	markVisiblePublicChatRead: () => void;
 }
@@ -53,11 +55,12 @@ interface PrivateBoardProps {
 	onSendBoardMessage: (message: object) => void;
 	displayName: string;
 	currentPhase?: SessionPhase;
-	timerEndTime?: number;
 	onCollapse?: () => void;
 	isCollapsed?: boolean;
 	isCompactLayout?: boolean;
 	cueSlot?: HTMLElement | null;
+	showCaptionStrip?: boolean;
+	onActiveTabChange?: (tab: BoardTab) => void;
 	onRequestOpen?: () => void;
 	onIdeaBlockUnreadStateChange?: (state: IdeaBlockUnreadState) => void;
 	onPublicChatUnreadCountChange?: (count: number) => void;
@@ -1412,11 +1415,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		onSendBoardMessage,
 		displayName,
 		currentPhase: controlledPhase,
-		timerEndTime: controlledTimerEndTime,
 		onCollapse,
 		isCollapsed = false,
 		isCompactLayout = false,
 		cueSlot = null,
+		showCaptionStrip = false,
+		onActiveTabChange,
 		onRequestOpen,
 		onIdeaBlockUnreadStateChange,
 		onPublicChatUnreadCountChange
@@ -1426,9 +1430,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [activeTab, setActiveTab] = useState<BoardTab>("ideablock");
 	const [currentPhase, setCurrentPhase] = useState<SessionPhase>(DEFAULT_SESSION_PHASE);
 	const [cueCondition, setCueCondition] = useState<CueCondition>("experimental");
-	const [timerEndTime, setTimerEndTime] = useState<number>(0);
 	const visiblePhase = controlledPhase ?? currentPhase;
-	const visibleTimerEndTime = controlledTimerEndTime ?? timerEndTime;
 	const canShowSimilarityCues = cueCondition === "experimental";
 	const visibleActiveTab = activeTab;
 	const [ideaBlocks, setIdeaBlocks] = useState<IdeaBlock[]>(ENABLE_PRIVATE_BOARD_MOCK_DATA ? MOCK_IDEA_BLOCKS : []);
@@ -1680,12 +1682,16 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 	}, []);
 
-	const selectBoardTab = useCallback((tab: BoardTab) => {
-		if (tab === "public-chat") {
-			setUnreadPublicChatCount(0);
-		}
-		setActiveTab(tab);
-	}, []);
+	const selectBoardTab = useCallback(
+		(tab: BoardTab) => {
+			if (tab === "public-chat") {
+				setUnreadPublicChatCount(0);
+			}
+			setActiveTab(tab);
+			onActiveTabChange?.(tab);
+		},
+		[onActiveTabChange]
+	);
 
 	const canJumpToRenderedBlock = useCallback((blockId: string) => hasIdeaBlockJumpTarget(ideaBlocks, blockId), [ideaBlocks]);
 	const canJumpToBlock = useCallback((blockId: string) => hasIdeaBlockJumpTarget(ideaBlocksRef.current, blockId), []);
@@ -1727,7 +1733,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		}
 	}, [visibleActiveTab]);
 
-	useImperativeHandle(ref, () => ({ openLatestUnreadIdeaBlock, openPublicChat, markVisiblePublicChatRead }), [openLatestUnreadIdeaBlock, openPublicChat, markVisiblePublicChatRead]);
+	useImperativeHandle(ref, () => ({ openLatestUnreadIdeaBlock, openIdeaBlocks: () => selectBoardTab("ideablock"), openPublicChat, markVisiblePublicChatRead }), [
+		openLatestUnreadIdeaBlock,
+		openPublicChat,
+		markVisiblePublicChatRead,
+		selectBoardTab
+	]);
 
 	useEffect(() => {
 		onIdeaBlockUnreadStateChange?.(ideaBlockUnreadState);
@@ -2233,7 +2244,6 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			const timer = window.setTimeout(() => {
 				clearAllVoiceGeneratingBlocks();
 				if (nextPhase) setCurrentPhase(nextPhase);
-				setTimerEndTime(lastMessage.end_time_ms || 0);
 			}, 0);
 			return () => window.clearTimeout(timer);
 		}
@@ -2242,7 +2252,6 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			const timer = window.setTimeout(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 				if (nextPhase) setCurrentPhase(nextPhase);
-				setTimerEndTime(lastMessage.timer_end_time_ms ?? lastMessage.end_time_ms ?? 0);
 			}, 0);
 			return () => window.clearTimeout(timer);
 		}
@@ -2251,7 +2260,6 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			const timer = window.setTimeout(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 				if (nextPhase) setCurrentPhase(nextPhase);
-				if (typeof lastMessage.timer_end_time_ms === "number") setTimerEndTime(lastMessage.timer_end_time_ms);
 				if (lastMessage.cue_condition) setCueCondition(lastMessage.cue_condition);
 			}, 0);
 			return () => window.clearTimeout(timer);
@@ -3619,6 +3627,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	const publicTranscriptLines = transcriptLines.filter(line => line.source === "public");
 	const publicSubtitleLines = micMode === "private" ? publicTranscriptLines.filter(line => line.text.trim()).slice(-2) : [];
+	const latestCaption = publicSubtitleLines[publicSubtitleLines.length - 1];
 	const showPublicSubtitlePanel = isIdeaBlocksTabActive && publicSubtitleLines.length > 0;
 	const whisperStatusLabel = whisperTransient.status === "listening" ? "正在聽悄悄話" : whisperTransient.status === "generating" ? "正在生成" : null;
 	const whisperTransientText = whisperTransient.text.trim();
@@ -3662,14 +3671,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	return (
 		<>
 			<section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
-				<header className="private-board-header border-b p-3">
+				<header className={cn("private-board-header border-b p-3 max-xl:p-2", !onCollapse && visibleActiveTab === "public-chat" && "hidden")}>
 					<div className="private-board-toolbar">
 						{onCollapse && (
 							<Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="收合 Private Board" title="收合 Private Board" onClick={onCollapse}>
 								<ChevronRight className="h-4 w-4" />
 							</Button>
 						)}
-						<div className={cn("grid min-w-0 grid-cols-3 rounded-lg bg-muted p-1", !onCollapse && "col-span-full")}>
+						<div className={cn("grid min-w-0 rounded-lg bg-muted p-1", onCollapse ? "grid-cols-3" : "col-span-full grid-cols-2")}>
 							<Button
 								aria-pressed={visibleActiveTab === "transcript"}
 								size="sm"
@@ -3708,30 +3717,28 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									</span>
 								)}
 							</Button>
-							<Button
-								aria-pressed={visibleActiveTab === "public-chat"}
-								size="sm"
-								className={cn(
-									"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "public-chat" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
-								)}
-								variant={visibleActiveTab === "public-chat" ? "default" : "ghost"}
-								onClick={() => selectBoardTab("public-chat")}
-							>
-								聊天室
-								{unreadPublicChatCount > 0 && (
-									<span
-										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
-										aria-label={`${unreadPublicChatCount} 則未讀訊息`}
-									>
-										{unreadPublicChatCountLabel}
-									</span>
-								)}
-							</Button>
-						</div>
-						<div className="private-board-status hidden xl:flex shrink-0 items-center gap-2">
-							<PhaseBadge phase={visiblePhase} />
-							{visibleTimerEndTime > 0 && <PhaseTimer endTimeMs={visibleTimerEndTime} />}
+							{onCollapse && (
+								<Button
+									aria-pressed={visibleActiveTab === "public-chat"}
+									size="sm"
+									className={cn(
+										"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
+										visibleActiveTab === "public-chat" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
+									)}
+									variant={visibleActiveTab === "public-chat" ? "default" : "ghost"}
+									onClick={() => selectBoardTab("public-chat")}
+								>
+									聊天室
+									{unreadPublicChatCount > 0 && (
+										<span
+											className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
+											aria-label={`${unreadPublicChatCount} 則未讀訊息`}
+										>
+											{unreadPublicChatCountLabel}
+										</span>
+									)}
+								</Button>
+							)}
 						</div>
 					</div>
 				</header>
@@ -3825,12 +3832,16 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 
 				{isIdeaBlocksTabActive && (
-					<footer className="border-t bg-card p-3">
-						<div className="grid gap-2">
+					<footer className="border-t bg-card p-3 max-xl:p-2">
+						<div className="grid gap-1.5">
+							<label htmlFor="manual-idea-input" className="text-xs font-medium text-muted-foreground short:sr-only">
+								新增 Idea Block
+							</label>
 							<div className="flex items-end gap-2">
 								<div className="relative flex-1">
 									<textarea
 										ref={manualIdeaTextareaRef}
+										id="manual-idea-input"
 										aria-label="手動輸入 idea block"
 										className="block h-11 w-full resize-none overflow-hidden rounded-md border bg-background px-3 py-2.5 pr-24 text-sm leading-6 outline-none touch:pr-3 touch:text-base transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
 										placeholder="手動輸入 idea block"
@@ -3865,8 +3876,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					</footer>
 				)}
 				{visibleActiveTab === "public-chat" && (
-					<footer className="border-t bg-card p-3">
-						<div className="grid gap-2">
+					<footer className="border-t bg-card p-3 max-xl:p-2">
+						<div className="grid gap-1.5">
+							<p className="text-xs font-medium text-muted-foreground short:sr-only">公開訊息，所有人都看得到</p>
 							<PublicChatComposer
 								ref={publicChatTextareaRef}
 								messageText={publicChatText}
@@ -3884,6 +3896,27 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 			</section>
 
+			{cueSlot &&
+				showCaptionStrip &&
+				latestCaption &&
+				createPortal(
+					<button
+						type="button"
+						className="mb-2 flex w-full min-w-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8 short:[&:has(+*)]:hidden"
+						aria-label={`公開討論字幕，${latestCaption.displayName || "參與者"}：${latestCaption.text}。開啟逐字稿`}
+						onClick={() => {
+							onRequestOpen?.();
+							selectBoardTab("transcript");
+						}}
+					>
+						<Captions className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+						<span className="line-clamp-2 min-w-0 flex-1 short:line-clamp-1">
+							{latestCaption.displayName && <span className="font-semibold text-muted-foreground">{latestCaption.displayName}: </span>}
+							{latestCaption.text}
+						</span>
+					</button>,
+					cueSlot
+				)}
 			<SimilarityCue
 				cues={visibleSimilarityCues}
 				onJump={viewSimilarityCue}
@@ -3897,38 +3930,3 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		</>
 	);
 });
-
-function PhaseBadge({ phase }: { phase: SessionPhase }) {
-	const label = getSessionPhaseLabel(phase);
-	return (
-		<div
-			className={cn(
-				"shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold",
-				isGroupPhase(phase) ? "border-primary/25 bg-primary/10 text-primary" : "border-muted-foreground/20 bg-muted text-muted-foreground"
-			)}
-		>
-			{label}
-		</div>
-	);
-}
-
-function PhaseTimer({ endTimeMs }: { endTimeMs: number }) {
-	const [timeLeft, setTimeLeft] = useState(() => Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000)));
-
-	useEffect(() => {
-		const updateTimer = () => {
-			setTimeLeft(Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000)));
-		};
-		updateTimer();
-		const interval = setInterval(updateTimer, 1000);
-		return () => clearInterval(interval);
-	}, [endTimeMs]);
-
-	const m = Math.floor(timeLeft / 60);
-	const s = timeLeft % 60;
-	return (
-		<div className="shrink-0 whitespace-nowrap rounded-md bg-secondary px-2.5 py-1 font-mono text-sm font-medium tabular-nums text-secondary-foreground shadow-sm">
-			{m}:{s.toString().padStart(2, "0")}
-		</div>
-	);
-}

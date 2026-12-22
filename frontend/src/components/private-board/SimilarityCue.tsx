@@ -48,15 +48,15 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 			className={cn(
 				"flex flex-col gap-2",
 				isCompactLayout
-					? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:flex-row short:[&>*]:min-w-0 short:[&>*]:flex-1"
-					: "fixed bottom-20 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
+					? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:flex-row short:[&>*]:min-w-0 short:[&>*]:flex-1 short:touch:[&_button]:min-h-9"
+					: "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
 			)}
 		>
 			{topContent}
 			{cues.map(cue => {
 				if (cue.kind === "phase-transition-summary") {
 					return (
-						<div className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={cue.id} role="status">
+						<div className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm" key={cue.id} role="status">
 							<div className="flex min-w-0 flex-1 items-start gap-2 text-sm">
 								<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
 								<div className="grid gap-1.5">
@@ -78,8 +78,8 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 				const canJump = canJumpToBlock ? canJumpToBlock(cue.blockId) : true;
 				const message = isDifferentReason ? "有人和你有相似的想法但原因略有不同。" : "有人和你想法一樣，要不要試著發表？";
 				return (
-					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={cue.id} role="status">
-						<div className="mb-3 flex items-start gap-2 text-sm">
+					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm" key={cue.id} role="status">
+						<div className="mb-3 flex items-start gap-2 text-sm max-xl:mb-1.5">
 							<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />
 							<div className="grid gap-1">
 								<span>{message}</span>
