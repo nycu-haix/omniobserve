@@ -2065,6 +2065,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				return;
 			}
 
+			// Someone moving through controls with the keyboard expects Enter to press the focused one.
+			// After a mouse click focus is not "visible", so the shortcut still jumps to the composer.
+			if (event.key === "Enter" && event.target instanceof Element && event.target.matches("button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible")) {
+				return;
+			}
+
 			if (event.key === "Enter" && focusActiveComposer()) {
 				event.preventDefault();
 			}
