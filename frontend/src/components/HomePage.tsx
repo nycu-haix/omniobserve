@@ -423,7 +423,7 @@ export function HomePage() {
 								<div role="status" className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 pl-2 pr-1 py-1 short:py-0 text-sm leading-5 text-amber-950">
 									<WifiOff className="size-4 shrink-0 max-[360px]:hidden" />
 									<p>
-										連不上伺服器，<strong>目前無法進入會議</strong>。連結仍可複製，但編號可能和別人重複。
+										連不上伺服器，<strong>目前無法進入會議</strong>。{canUseLink && "連結仍可複製，但編號可能和別人重複。"}
 									</p>
 									{retryButton}
 								</div>

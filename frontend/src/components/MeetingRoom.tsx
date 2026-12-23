@@ -1202,8 +1202,8 @@ function LostAtSeaRankingPanel({
 		<div
 			ref={listRef}
 			className={cn(
-				showImages ? "scroll-fade" : "max-xl:scroll-fade",
-				"flex min-h-0 flex-1 flex-col gap-2 max-sm:gap-1 overflow-y-auto pb-1 pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1",
+				showImages ? "scroll-fade" : "max-xl:scroll-fade pb-1",
+				"flex min-h-0 flex-1 flex-col gap-2 max-sm:gap-1 overflow-y-auto pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1",
 				!showImages && "xl:gap-0.5"
 			)}
 		>
@@ -3092,7 +3092,7 @@ export default function MeetingRoom() {
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
-							shortDetail="想法仍可輸入並保留，其他暫停"
+							shortDetail="排序、聊天暫停，想法仍可輸入"
 							title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"}
 							detail={`排序、聊天${micMode === "public" ? "" : "與公開發言"}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
 						>
@@ -3113,7 +3113,7 @@ export default function MeetingRoom() {
 							tone={audioErrorDescription.tone}
 							title={audioErrorDescription.title}
 							detail={audioErrorDescription.detail}
-							shortDetail={micCapture === "unrecorded" ? "不會產生逐字稿" : undefined}
+							shortDetail={micCapture === "unrecorded" && audioErrorDescription.tone === "error" ? "不會產生逐字稿" : undefined}
 						>
 							{audioErrorDescription.canRetry && (
 								<>

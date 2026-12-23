@@ -479,7 +479,7 @@
           const text = result.textContent;
           const level = document.getElementById("levelLabel") || document.getElementById("volume");
           if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = "未啟動";
-          if (text.includes("測試中") && level.textContent === "未啟動") level.textContent = "等待音訊";
+          if (text.includes("測試中") && ["未啟動", "已停止"].includes(level.textContent)) level.textContent = "等待音訊";
           card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
         };
         new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
@@ -1002,7 +1002,7 @@
 
         meterFill.style.width = "0%";
         delete meterFill.dataset.zone;
-        document.getElementById("volume").textContent = "等待音訊";
+        document.getElementById("volume").textContent = document.querySelector(".test").dataset.state === "fail" ? "已停止" : "等待音訊";
         document.getElementById("inputRate").textContent = "麥克風輸入待測";
         if (wasRunning) log("麥克風已停止");
         if (waitingForBackend) {
