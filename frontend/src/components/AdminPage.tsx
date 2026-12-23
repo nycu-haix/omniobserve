@@ -2253,7 +2253,11 @@ export function AdminPage() {
 					))}
 				</nav>
 			</header>
-			<p role="status" className="shrink-0 bg-emerald-50 px-3 py-1 text-center text-sm font-medium text-emerald-900 empty:py-0">
+			{/* Floats over the header so that a result never moves the controls being used. */}
+			<p
+				role="status"
+				className="fixed left-1/2 top-2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 shadow-md empty:pointer-events-none empty:opacity-0"
+			>
 				{commandStatus}
 			</p>
 			{commandError && (
@@ -2338,7 +2342,7 @@ export function AdminPage() {
 									))}
 								</div>
 								<div className="grid gap-1.5 border-t pt-2 xl:gap-1 xl:pt-1">
-									<div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+									<div className="flex min-h-7 flex-wrap items-center justify-between gap-1 text-sm">
 										<label htmlFor="countdown-duration" className="font-semibold">
 											新的倒數（分鐘）
 										</label>
