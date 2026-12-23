@@ -103,6 +103,11 @@
         resize: vertical;
         overflow-wrap: anywhere;
       }
+      #pendingDestination:not(:empty) {
+        display: block;
+        margin-top: 4px;
+        color: #92400e;
+      }
       #meetingDestination {
         display: block;
         margin-top: 4px;
@@ -357,7 +362,7 @@
               <h2>會議</h2>
               <span id="jitsiStatus" class="omni-pill stopped">未加入</span>
             </div>
-            <p><span id="currentInfo"></span><span id="meetingDestination"></span></p>
+            <p><span id="currentInfo"></span><span id="meetingDestination"></span><span id="pendingDestination"></span></p>
             <div role="status" id="meetingNotice" class="notice">正在載入音訊測試程式…</div>
             <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
             <div id="recovery" role="region" aria-labelledby="checklistTitle" hidden>

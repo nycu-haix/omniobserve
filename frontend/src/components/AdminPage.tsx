@@ -2254,24 +2254,20 @@ export function AdminPage() {
 				</nav>
 			</header>
 			{/* Floats over the header so that a result never moves the controls being used. */}
-			<p
-				role="status"
-				className="pointer-events-none fixed left-1/2 top-2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 shadow-md empty:opacity-0"
-			>
-				{commandStatus}
-			</p>
-			{commandError && (
-				<div
-					role="alert"
-					className="fixed left-1/2 top-1 z-50 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-2 rounded-lg border border-red-300 bg-red-50 pl-3 text-sm font-medium text-red-900 shadow-md"
-				>
-					<AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-					{commandError}
-					<Button variant="ghost" size="icon" aria-label="關閉操作錯誤" onClick={() => setCommandError("")}>
-						<X className="size-4" />
-					</Button>
-				</div>
-			)}
+			<div className="pointer-events-none fixed left-1/2 top-1 z-50 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-col items-center gap-1">
+				{commandError && (
+					<div role="alert" className="pointer-events-auto flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 pl-3 text-sm font-medium text-red-900 shadow-md">
+						<AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+						{commandError}
+						<Button variant="ghost" size="icon" aria-label="關閉操作錯誤" onClick={() => setCommandError("")}>
+							<X className="size-4" />
+						</Button>
+					</div>
+				)}
+				<p role="status" className="whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 shadow-md empty:opacity-0">
+					{commandStatus}
+				</p>
+			</div>
 			{outage && (
 				<div role="alert" className="mx-2 mt-1 flex shrink-0 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-sm text-destructive">
 					<AlertCircle className="size-4 shrink-0" aria-hidden="true" />

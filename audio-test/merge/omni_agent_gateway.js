@@ -606,10 +606,18 @@
 
     ui.currentInfo.textContent =
       `已選${modeLabel(selectedMode)} · ${config.roomName} · ${config.displayName} (${config.userId})`;
-    document.getElementById("meetingDestination").textContent =
-      `${parseJitsiUrl(config.jitsiUrl, config.roomName).domain}/${config.roomName}`;
+    // Applying other settings does not move a meeting that is already open, so keep naming the open one.
+    const configured = meetingDestination(config);
+    const current = (!state.joinFailed && jitsiController?.destination) || configured;
+    document.getElementById("meetingDestination").textContent = current;
+    document.getElementById("pendingDestination").textContent =
+      current === configured ? "" : `設定已改為 ${configured}，離開並重新加入會議後才會生效。`;
 
     ui.computedWsUrl.textContent = config.apiWsUrl;
+  }
+
+  function meetingDestination(config) {
+    return `${parseJitsiUrl(config.jitsiUrl, config.roomName).domain}/${config.roomName}`;
   }
 
   function modeLabel(mode) {
@@ -1231,6 +1239,7 @@
 
       this.log(`正在加入 Jitsi 會議：domain=${parsed.domain}, room=${config.roomName}`);
 
+      this.destination = meetingDestination(config);
       this.api = new JitsiMeetExternalAPI(parsed.domain, {
         roomName: config.roomName,
         parentNode,
@@ -1275,12 +1284,14 @@
 
       this.api.addListener("videoConferenceLeft", async () => {
         this.joined = false;
+        this.destination = null;
         this.log("已離開 Jitsi 會議");
         await this.onLeft?.();
       });
 
       this.api.addListener("readyToClose", async () => {
         this.joined = false;
+        this.destination = null;
         this.log("準備關閉會議畫面");
         await this.onLeft?.();
       });
@@ -1303,6 +1314,7 @@
       } catch {}
 
       this.api = null;
+      this.destination = null;
       this.joined = false;
 
       const parentNode = document.getElementById("jitsiContainer");

@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
 import { getActionReferenceDescription, getComponentReferenceCategoryLabel, getComponentReferenceDescription, groupComponentReferenceOptions } from "../lib/taskItemReference";
 import { cn } from "../lib/utils";
@@ -180,8 +181,10 @@ function PrivatePhaseTaskItemRow({
 
 	return (
 		<div
+			data-item-row
+			tabIndex={-1}
 			className={cn(
-				"grid min-h-10 select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg border bg-background px-3 py-2 transition-colors",
+				"grid min-h-10 select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg border bg-background px-3 py-2 transition-colors",
 				(isMoving || isDeleting) && "opacity-60"
 			)}
 		>
@@ -435,12 +438,18 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		const previousItems = items;
 		const deletedEditingItem = editingItemId === itemId ? items.find(item => item.id === itemId) : undefined;
 		const deletedIndex = sortPrivatePhaseTaskItems(items).findIndex(item => item.id === itemId);
-		setDeletingItemId(itemId);
-		setItems(current => reindexPrivatePhaseTaskItems(current.filter(item => item.id !== itemId)));
-		if (editingItemId === itemId) {
-			resetForm();
-		}
-		setError(null);
+		flushSync(() => {
+			setDeletingItemId(itemId);
+			setItems(current => reindexPrivatePhaseTaskItems(current.filter(item => item.id !== itemId)));
+			if (editingItemId === itemId) {
+				resetForm();
+			}
+			setError(null);
+		});
+		// The focused button left with its row. Wait on the next row, whose buttons are disabled until the server answers.
+		const rows = listRef.current?.querySelectorAll<HTMLElement>("[data-item-row]") ?? [];
+		const nextRow = rows[Math.min(deletedIndex, rows.length - 1)] ?? builderRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
+		if (document.activeElement === document.body) nextRow?.focus();
 		try {
 			await deletePrivatePhaseTaskItem(sessionId, participantUserId, itemId);
 		} catch (deleteError) {
@@ -456,14 +465,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 			console.error(deleteError);
 			setError("改善項目刪除失敗，請稍後再試一次。");
 		} finally {
-			setDeletingItemId(current => (current === itemId ? null : current));
-			// The focused button is gone with its row; continue at the next one instead of at the top of the page.
-			window.requestAnimationFrame(() => {
-				if (document.activeElement && document.activeElement !== document.body) return;
-				const deleteButtons = listRef.current?.querySelectorAll<HTMLElement>("[data-delete-item]") ?? [];
-				const next = deleteButtons[Math.min(deletedIndex, deleteButtons.length - 1)] ?? builderRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
-				next?.focus();
-			});
+			flushSync(() => setDeletingItemId(current => (current === itemId ? null : current)));
+			if (document.activeElement === nextRow) nextRow?.querySelector<HTMLElement>("[data-delete-item]")?.focus();
 		}
 	};
 
