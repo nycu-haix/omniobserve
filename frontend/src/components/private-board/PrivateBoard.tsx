@@ -1627,6 +1627,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const isIdeaBlocksTabActive = visibleActiveTab === "ideablock";
 	const ideaBlockUnreadState = useMemo(() => getIdeaBlockUnreadState(ideaBlocks), [ideaBlocks]);
 	const displayedIdeaBlocks = useMemo(() => getDisplayedIdeaBlocks(ideaBlocks), [ideaBlocks]);
+	const noteCount = displayedIdeaBlocks.filter(block => !block.isDeleted).length;
 	const unreadIdeaBlockCount = ideaBlockUnreadState.count;
 	const latestUnreadIdeaBlockId = ideaBlockUnreadState.latestBlockId;
 
@@ -3850,10 +3851,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								}}
 							>
 								Idea Blocks
-								{/* Sideways phones have no room for a line that says how many notes follow. */}
-								{isCompactLayout && displayedIdeaBlocks.length > 1 && (
+								{/* Sideways phones have no room for a line that says how many notes follow. Deleted ones only wait to be restored. */}
+								{isCompactLayout && noteCount > 1 && (
 									<span className="hidden font-normal short:inline" aria-hidden="true">
-										&nbsp;· {displayedIdeaBlocks.length} 則
+										&nbsp;· {noteCount} 則
 									</span>
 								)}
 								{unreadIdeaBlockCount > 0 && (
