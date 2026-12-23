@@ -1266,7 +1266,7 @@ function LostAtSeaRankingPanel({
 					)}
 					{hasRankDeltas && (
 						<span className={cn("ml-auto shrink-0", pausedReason && "md:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
-							與 Public 比：▲ 較前 ▼ 較後
+							與 Public 比：▲ 較前 ▼ 較後<span className="md:hidden 2xl:inline">，差 4 名以上會上色</span>
 						</span>
 					)}
 				</p>
@@ -1314,7 +1314,7 @@ function LostAtSeaRankingPanel({
 				<SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
 					{itemList}
 				</SortableContext>
-				<ItemsBelowHint containerRef={listRef} itemCount={items.length} />
+				<ItemsBelowHint containerRef={listRef} itemCount={items.length} canReorder={!readOnly && !pausedReason} />
 				{/* Outside the scrolling part, so that this place to drop an item is always in view. */}
 				{!readOnly && rankingLimit !== undefined && changeCount !== undefined && changeCount >= items.length && (
 					<RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} itemCount={items.length} />
@@ -1337,7 +1337,7 @@ function TaskReferenceList({
 }) {
 	return (
 		<div className="grid content-start gap-2">
-			<h2 className="text-xs font-semibold text-muted-foreground">{title}</h2>
+			<h2 className="text-sm font-semibold">{title}</h2>
 			<div className="grid gap-1.5">
 				{items.map(item => {
 					const label = getTaskReferenceLabel(item);
@@ -1345,8 +1345,8 @@ function TaskReferenceList({
 					const meta = getMeta?.(item) ?? "";
 					return (
 						<div key={item.id} className="grid min-w-0 gap-0.5 rounded-md bg-background/70 px-2.5 py-2">
-							<div className="min-w-0 truncate text-xs font-semibold text-foreground">{label}</div>
-							<div className="text-xs leading-5 text-muted-foreground">{description}</div>
+							<div className="min-w-0 truncate text-sm font-semibold text-foreground">{label}</div>
+							<div className="text-sm leading-5 text-muted-foreground">{description}</div>
 							{meta && <div className="text-xs leading-4 text-muted-foreground">{meta}</div>}
 						</div>
 					);
@@ -1512,7 +1512,7 @@ function TaskWorkspace({
 	const closePosterZoom = useCallback(() => setIsPosterZoomed(false), []);
 	const posterZoomRef = useDialogFocus<HTMLDivElement>(isPosterZoomed, closePosterZoom);
 	const closeTaskReference = useCallback(() => setIsTaskReferenceOpen(false), []);
-	const referenceSheetRef = useDialogFocus<HTMLDivElement>(isTaskReferenceOpen && isNarrowLayout, closeTaskReference);
+	const referenceSheetRef = useDialogFocus<HTMLDivElement>(isTaskReferenceOpen && isNarrowLayout && !isPosterZoomed, closeTaskReference);
 	const [narrowPaneContent, setNarrowPaneContent] = useState<TaskPaneContent | null>(null);
 	const [referenceImageStatus, setReferenceImageStatus] = useState({ src: "", retryToken: 0, failed: false });
 	const normalizedReferenceImageSrc = referenceImageSrc || "";
@@ -1572,7 +1572,7 @@ function TaskWorkspace({
 							onClick={() => setIsPosterZoomed(true)}
 						>
 							<img
-								className={cn("w-full rounded-md border bg-white object-contain", isReferenceInInstructions ? "max-h-[54vh]" : "max-h-[80vh]")}
+								className={cn("w-full rounded-md border bg-white object-contain", isReferenceInInstructions ? "max-h-[32vh]" : "max-h-[80vh]")}
 								src={referenceImageDisplaySrc}
 								alt={referenceImageAlt || taskTitle}
 								onLoad={() => setReferenceImageStatus({ src: normalizedReferenceImageSrc, retryToken: referenceImageRetryToken, failed: false })}
@@ -1690,7 +1690,18 @@ function TaskWorkspace({
 						</div>
 						<div className="grid content-start gap-4 overflow-y-auto p-4">
 							{referenceImageDisplaySrc && !isReferenceImageFailed && (
-								<img className="w-full rounded-md border bg-white object-contain" src={referenceImageDisplaySrc} alt={referenceImageAlt || taskTitle} />
+								<button
+									type="button"
+									className="grid justify-items-center gap-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									aria-label="放大海報"
+									onClick={() => setIsPosterZoomed(true)}
+								>
+									<img className="max-h-[30dvh] w-full rounded-md border bg-white object-contain" src={referenceImageDisplaySrc} alt={referenceImageAlt || taskTitle} />
+									<span className="inline-flex items-center gap-1 text-[13px] font-medium leading-5 text-muted-foreground">
+										<Maximize className="h-3.5 w-3.5" aria-hidden="true" />
+										點圖放大
+									</span>
+								</button>
 							)}
 							<TaskReferenceList title="海報元件" items={phase1Builder.components} getDescription={getComponentReferenceDescription} getMeta={getComponentReferenceMeta} />
 							<TaskReferenceList title="改善動作" items={phase1Builder.actions} getDescription={getActionReferenceDescription} getMeta={getActionDetailHint} />

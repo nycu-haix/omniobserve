@@ -72,5 +72,5 @@ export function describeOwnMicStatus({ micMode, capture, isStreaming, isConnecte
 	if (capture === "stalled") {
 		return micMode === "public" ? "逐字稿未更新，公開發言中" : "逐字稿未更新，有收音";
 	}
-	return micMode === "public" ? "正在公開發言" : "正在記錄悄悄話";
+	return micMode === "public" ? "正在公開發言，結束後回到悄悄話" : "正在記錄悄悄話";
 }

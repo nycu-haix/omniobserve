@@ -6,11 +6,13 @@ export function ItemsBelowHint({
 	containerRef,
 	itemCount,
 	rowSelector = "[data-ranking-row]",
+	canReorder = false,
 	isCompact = false
 }: {
 	containerRef: RefObject<HTMLDivElement | null>;
 	itemCount: number;
 	rowSelector?: string;
+	canReorder?: boolean;
 	isCompact?: boolean;
 }) {
 	const [countBelow, setCountBelow] = useState(0);
@@ -58,7 +60,7 @@ export function ItemsBelowHint({
 		>
 			{!isCompact && (
 				<span className="hidden short:inline">
-					共 {itemCount} 項 · 第 1 名最優先{countBelow > 0 && " · "}
+					{canReorder ? "拖曳或點名次調整" : `共 ${itemCount} 項`} · 第 1 名最優先{countBelow > 0 && " · "}
 				</span>
 			)}
 			{countBelow > 0 && <span aria-hidden="true">↓ 還有 {countBelow} 項</span>}

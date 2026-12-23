@@ -866,10 +866,10 @@
           const volumeLabel = document.getElementById("volume");
           if (volumeLabel.textContent !== volume) {
             volumeLabel.textContent = volume;
-            volumeWarning = volume === "音量正常" ? "" : volume === "音量過低" ? "偏低" : "偏高";
+            volumeWarning = volume === "音量正常" ? "" : volume === "音量過低" ? "過低" : "過大";
             if (!statusPill.classList.contains("error")) {
               if (volume === "音量正常") setStatus("Running", "running");
-              else setStatus(volume === "音量過低" ? "音量過低，請靠近麥克風或檢查輸入裝置。" : "音量過大，請降低輸入音量。", "warning");
+              else setStatus(volume === "音量過低" ? "請靠近麥克風或檢查輸入裝置。" : "請降低輸入音量。", "warning");
             }
           }
           rmsValue.textContent = level.rms.toFixed(6);

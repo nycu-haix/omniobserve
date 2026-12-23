@@ -158,7 +158,7 @@
 
     log(`音訊程式已載入： ${VERSION}`);
     log(`會議名稱：${getConfig().roomName}`);
-    log(`Jitsi URL: ${getConfig().jitsiUrl}`);
+    log(`Jitsi 會議網址：${getConfig().jitsiUrl}`);
     log(`音訊 WebSocket：${getConfig().apiWsUrl}`);
     log(`逐字稿 WebSocket：${getConfig().transcriptWsUrl}`);
     log(`初始模式：${state.mode === "public" ? "公開發言" : "悄悄話"}`);
@@ -1750,7 +1750,7 @@
 
     log("已套用設定");
     log(`會議名稱：${config.roomName}`);
-    log(`Jitsi URL: ${config.jitsiUrl}`);
+    log(`Jitsi 會議網址：${config.jitsiUrl}`);
     log(`音訊 WebSocket：${config.apiWsUrl}`);
     log(`逐字稿 WebSocket：${config.transcriptWsUrl}`);
     log(`參與者編號：${config.userId}`);

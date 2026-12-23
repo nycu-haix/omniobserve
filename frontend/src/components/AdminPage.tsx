@@ -46,6 +46,7 @@ import { commandResult, countdownSeconds, type AdminCommand } from "./admin/comm
 import { rankingAbbreviation } from "./admin/rankingAbbreviation";
 import { RankingViewport } from "./admin/RankingViewport";
 import { splitRoomName } from "./admin/roomName";
+import { SectionsBelowHint } from "./admin/SectionsBelowHint";
 import { PublicChatComposer, PublicChatMessages } from "./private-board/PublicChatPanel";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
@@ -894,13 +895,15 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 	);
 }
 
-function Countdown({ seconds }: { seconds: number | null }) {
+/** `null` seconds: no countdown is running, or its state has not arrived yet. Every state has the same height, so starting one moves nothing. */
+function Countdown({ seconds, isKnown }: { seconds: number | null; isKnown: boolean }) {
+	if (seconds === null) return <span className="h-6 text-sm font-normal leading-6 text-slate-600 xl:h-8 xl:leading-8">{isKnown ? "未計時" : "—"}</span>;
 	return (
-		<span className="font-mono text-base font-semibold tabular-nums xl:text-2xl xl:leading-8 short:!text-base">
+		<span className="h-6 font-mono text-base font-semibold tabular-nums xl:h-8 xl:text-2xl xl:leading-8 short:!text-base">
 			<span role="status" className="font-sans text-amber-900">
 				{seconds === 0 ? "時間到" : ""}
 			</span>
-			{seconds === null ? "--:--" : seconds === 0 ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
+			{seconds === 0 ? null : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`}
 		</span>
 	);
 }
@@ -923,6 +926,7 @@ export function AdminPage() {
 	const nowTimer = useRef<number | undefined>(undefined);
 	const [rankingsCopyFailed, setRankingsCopyFailed] = useState(false);
 	const [historyStatus, setHistoryStatus] = useState<Partial<Record<HistorySource, HistoryStatus>>>({});
+	const controlsScrollRef = useRef<HTMLDivElement | null>(null);
 	const [phaseUpdatedAt, setPhaseUpdatedAt] = useState<number | null>(null);
 	const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<number | null>(null);
 	const [boardRankingAt, setBoardRankingAt] = useState<number | null>(null);
@@ -2231,7 +2235,7 @@ export function AdminPage() {
 					</span>
 					<span className="flex items-center gap-2 rounded-md bg-muted px-2 py-1 xl:px-3 xl:text-2xl xl:leading-8">
 						<Clock className="size-4" />
-						<Countdown seconds={timerSeconds} />
+						<Countdown seconds={timerSeconds} isKnown={phaseUpdatedAt !== null} />
 					</span>
 					<span className={cn("hidden md:inline shrink-0 text-sm font-medium rail:text-[13px]", shownView === "controls" && "rail:md:hidden")}>{conditionName}</span>
 				</div>
@@ -2345,7 +2349,7 @@ export function AdminPage() {
 				</div>
 			)}
 			<div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-6 p-2 md:p-4 short:!p-1 split:grid-cols-[22.5rem_minmax(0,1fr)] split:gap-3 split:p-3 xl:grid-cols-[var(--admin-left-sidebar-width)_minmax(0,1fr)_var(--admin-right-sidebar-width)]">
-				<aside aria-label="會議控制" className={cn("relative min-h-0 min-w-0", view !== "controls" && !isSplit && "max-xl:hidden")}>
+				<aside aria-label="會議控制" className={cn("relative flex min-h-0 min-w-0 flex-col", view !== "controls" && !isSplit && "max-xl:hidden")}>
 					<button
 						type="button"
 						className="absolute -right-6 top-1/2 z-10 hidden h-24 w-6 -translate-y-1/2 cursor-col-resize touch-none rounded-md after:mx-auto after:block after:h-16 after:w-1.5 after:rounded-full after:bg-slate-300 hover:after:bg-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
@@ -2359,7 +2363,10 @@ export function AdminPage() {
 						onKeyDown={handleLeftSidebarResizeKeyDown}
 					/>
 
-					<div className="relative scroll-fade grid h-full grid-cols-1 content-start items-start overflow-y-auto split:grid-cols-1 md:max-xl:grid-cols-2 md:max-xl:gap-x-2 rail:!block xl:scroll-pt-64">
+					<div
+						ref={controlsScrollRef}
+						className="relative scroll-fade grid min-h-0 flex-1 grid-cols-1 content-start items-start overflow-y-auto split:grid-cols-1 md:max-xl:grid-cols-2 md:max-xl:gap-x-2 rail:!block xl:scroll-pt-64"
+					>
 						{/* Phones held sideways: what the host does stands on the left, who is there on the right. */}
 						<div className="contents md:max-xl:grid split:contents rail:!contents">
 							<section className={cn(RAIL_LEFT, "grid gap-1.5 rounded-t-lg border-b bg-card px-3 py-2.5 xl:sticky xl:top-0 xl:z-10 short:!static")}>
@@ -2421,7 +2428,7 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section className={cn(RAIL_RIGHT, "border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg rail:!rounded-t-lg rail:!rounded-b-none")}>
+							<section data-section-label="在場人員" className={cn(RAIL_RIGHT, "border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg rail:!rounded-t-lg rail:!rounded-b-none")}>
 								<header className="flex flex-wrap items-center gap-2">
 									<Users className="size-4 text-slate-600" />
 									<h2 className="text-sm font-semibold">
@@ -2520,6 +2527,7 @@ export function AdminPage() {
 								ref={nowPanel}
 								tabIndex={-1}
 								aria-label="Public NOW"
+								data-section-label="目前討論"
 								className={cn(RAIL_LEFT, "rounded-b-lg md:max-xl:rounded-t-lg rail:!rounded-t-none bg-card px-3 py-2.5 text-card-foreground short:py-1")}
 							>
 								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
@@ -2627,7 +2635,7 @@ export function AdminPage() {
 									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
 								</div>
 							</section>
-							<section className={cn(RAIL_RIGHT, "rail:mt-0 mt-2 grid gap-2 rounded-t-lg rail:rounded-t-none bg-slate-50 px-3 py-2.5")}>
+							<section data-section-label="提示條件" className={cn(RAIL_RIGHT, "rail:mt-0 mt-2 grid gap-2 rounded-t-lg rail:rounded-t-none bg-slate-50 px-3 py-2.5")}>
 								<div className="grid gap-1.5">
 									<div className="flex flex-wrap items-center gap-x-2 gap-y-1 [&>*]:whitespace-nowrap">
 										<h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -2686,7 +2694,7 @@ export function AdminPage() {
 									)}
 								</div>
 							</section>
-							<section className={cn(RAIL_RIGHT, "grid gap-2 border-t bg-slate-50 px-3 py-2.5")}>
+							<section data-section-label="匯出" className={cn(RAIL_RIGHT, "grid gap-2 border-t bg-slate-50 px-3 py-2.5")}>
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<span className="text-sm text-slate-600">任務資料包 · ZIP</span>
 									<Button
@@ -2761,6 +2769,7 @@ export function AdminPage() {
 							</details>
 						</div>
 					</div>
+					<SectionsBelowHint containerRef={controlsScrollRef} />
 				</aside>
 
 				<section

@@ -509,15 +509,18 @@ export function IdeaBlockItem({
 						</div>
 					)}
 
-					<textarea
-						ref={aiSummaryTextareaRef}
-						aria-label="想法內容，可以直接修改"
-						title="點一下就能修改內容"
-						rows={1}
-						className="min-h-8 w-full resize-none cursor-text overflow-hidden rounded-md border border-input bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors hover:border-ring focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
-						value={draftAiSummary}
-						onChange={event => setDraftAiSummary(event.target.value)}
-					/>
+					<div className="relative grid">
+						<textarea
+							ref={aiSummaryTextareaRef}
+							aria-label="想法內容，可以直接修改"
+							title="點一下就能修改內容"
+							rows={1}
+							className="min-h-8 w-full resize-none cursor-text overflow-hidden rounded-md border border-input peer bg-background py-1 pl-2 pr-8 text-sm leading-5 outline-none transition-colors hover:border-ring focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
+							value={draftAiSummary}
+							onChange={event => setDraftAiSummary(event.target.value)}
+						/>
+						<Pencil className="pointer-events-none absolute right-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground peer-focus:hidden touch:top-4" aria-hidden="true" />
+					</div>
 
 					{(aiSummaryChanged || (saveError && !isEditingTitle)) && (
 						<div className="flex flex-wrap items-center justify-between gap-2">
