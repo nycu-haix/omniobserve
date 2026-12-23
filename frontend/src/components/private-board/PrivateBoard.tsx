@@ -4056,7 +4056,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					<CaptionStrip
 						captions={[latestCaption]}
 						// Beside a cue the caption gives up its box and height, so more of the task stays visible.
-						className="mb-2 short:[&:has(+*)]:hidden max-sm:[&:has(+*)]:mb-1 max-sm:[&:has(+*)]:min-h-7 max-sm:[&:has(+*)]:border-transparent max-sm:[&:has(+*)]:bg-transparent max-sm:[&:has(+*)]:py-0.5 max-sm:[&:has(+*)_.line-clamp-2]:line-clamp-1"
+						className="mb-2 short:[&:not(:only-child)]:hidden max-sm:[&:not(:only-child)]:mb-1 max-sm:[&:not(:only-child)]:min-h-7 max-sm:[&:not(:only-child)]:border-transparent max-sm:[&:not(:only-child)]:bg-transparent max-sm:[&:not(:only-child)]:py-0.5 max-sm:[&:not(:only-child)_.line-clamp-2]:line-clamp-1"
 						onOpen={() => {
 							onRequestOpen?.();
 							selectBoardTab("transcript");

@@ -485,7 +485,7 @@
           const text = result.textContent;
           const level = document.getElementById("levelLabel") || document.getElementById("volume");
           if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = heardAudio ? "已停止" : "未啟動";
-          if (text.includes("測試中")) heardAudio = false;
+          if (text.includes("測試中") && card.dataset.state !== "running") heardAudio = false;
           if (text.includes("測試中") && ["未啟動", "已停止"].includes(level.textContent)) level.textContent = "等待音訊";
           card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
         };

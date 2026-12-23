@@ -3098,9 +3098,9 @@ export default function MeetingRoom() {
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
-							shortDetail={`排序、聊天${micMode === "public" ? "" : "、公開發言"}暫停，想法仍可輸入`}
+							shortDetail={`排序、聊天${isPublicSpeechLocked ? "、公開發言" : ""}暫停，想法仍可輸入`}
 							title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"}
-							detail={`排序、聊天${micMode === "public" ? "" : "與公開發言"}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
+							detail={`排序、聊天${isPublicSpeechLocked ? "與公開發言" : ""}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
 						>
 							<Button type="button" variant="outline" size="sm" className="shrink-0" onClick={reconnect}>
 								{isConnectionStopped ? "重新連線" : "立即重試"}
