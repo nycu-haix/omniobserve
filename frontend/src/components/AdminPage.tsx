@@ -2419,7 +2419,7 @@ export function AdminPage() {
 												<div
 													key={participant.id}
 													className={cn(
-														"flex items-center gap-1.5 py-0.5 max-md:py-0 text-sm",
+														"flex items-center gap-1.5 py-0.5 text-sm",
 														!allMicsUnreported &&
 															"max-[410px]:grid max-[410px]:grid-cols-[minmax(0,1fr)_auto] max-[410px]:gap-y-0 max-[410px]:[&_select]:col-start-2 max-[410px]:[&_select]:row-start-1 max-[410px]:[&_select]:row-span-2"
 													)}
