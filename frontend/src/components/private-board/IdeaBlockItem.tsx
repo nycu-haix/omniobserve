@@ -151,6 +151,12 @@ export function IdeaBlockItem({
 		};
 	}, [showDeleteConfirm]);
 
+	const toggle = () => {
+		// A confirmation nobody can see must not still be waiting when the card opens again.
+		setShowDeleteConfirm(false);
+		onToggle(block.id);
+	};
+
 	const cancelAiSummaryEditing = () => {
 		setDraftAiSummary(savedAiSummary);
 		setSaveError(null);
@@ -302,7 +308,7 @@ export function IdeaBlockItem({
 			)}
 			onClick={() => {
 				if (canToggle) {
-					onToggle(block.id);
+					toggle();
 				}
 			}}
 		>
@@ -350,7 +356,7 @@ export function IdeaBlockItem({
 					disabled={!canToggle}
 					onClick={event => {
 						event.stopPropagation();
-						onToggle(block.id);
+						toggle();
 					}}
 				>
 					{icon}

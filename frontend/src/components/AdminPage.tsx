@@ -2182,7 +2182,7 @@ export function AdminPage() {
 						</p>
 					</div>
 					<span className="flex shrink-0 items-center gap-1 text-sm font-medium max-md:ml-auto max-md:text-[13px]" role="status" aria-label="在場人員摘要">
-						<Users className="size-4 max-md:hidden" />
+						<Users className="size-4 max-md:hidden rail:hidden" />
 						{presenceUpdatedAt ? `${presenceConnected ? "" : "上次 "}${participants.length} 人` : "— 人"}
 					</span>
 
@@ -2197,7 +2197,7 @@ export function AdminPage() {
 						<span>{connected ? "已連線" : !interrupted ? "同步中" : !adminConnected && !boardConnected && !presenceConnected ? "未連線" : "部分中斷"}</span>
 					</span>
 				</div>
-				<div className="flex items-center justify-between gap-2 text-sm max-md:gap-1 max-md:text-[13px] max-md:[&_svg]:hidden md:w-auto md:gap-4 xl:text-base short:!gap-1 short:!text-[13px]">
+				<div className="flex items-center justify-between gap-2 text-sm max-md:gap-1 max-md:text-[13px] max-md:[&_svg]:hidden md:w-auto md:gap-4 xl:text-base short:!gap-1 short:!text-[13px] rail:[&_svg]:hidden">
 					<span className="flex min-w-0 items-center gap-2 font-semibold">
 						<Radio className="size-4 shrink-0 text-slate-600" />
 						{currentPhase ? getSessionPhaseLabel(currentPhase, taskPhases) : <span className="text-slate-600 font-normal">會議階段 —</span>}
@@ -2206,7 +2206,7 @@ export function AdminPage() {
 						<Clock className="size-4" />
 						<Countdown seconds={timerSeconds} />
 					</span>
-					<span className="hidden md:inline rail:hidden shrink-0 text-sm font-medium">{conditionName}</span>
+					<span className="hidden md:inline shrink-0 text-sm font-medium rail:text-[13px]">{conditionName}</span>
 				</div>
 				<Button
 					variant="outline"
@@ -2889,7 +2889,7 @@ export function AdminPage() {
 							</div>
 						)}
 					</div>
-					<div className="min-w-0 shrink-0 p-3 max-md:p-2 max-md:[&_article]:p-2 md:scroll-fade md:pb-5 md:overflow-y-auto xl:min-h-48 xl:flex-1">
+					<div className="min-w-0 shrink-0 p-3 max-md:p-2 max-md:[&_article]:p-2 md:scroll-fade md:pb-5 md:overflow-y-auto split:min-h-48 split:flex-1 xl:min-h-48 xl:flex-1">
 						{filteredIdeaBlocks.length > 0 ? (
 							<div className="grid grid-cols-1 gap-3">
 								{filteredIdeaBlocks.map(block => {

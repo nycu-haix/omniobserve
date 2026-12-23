@@ -6,10 +6,12 @@ interface StatusBannerProps {
 	tone: "info" | "error";
 	title: string;
 	detail: string;
+	/** The title and the action are enough where space is short, so phones held sideways leave the detail out. */
+	isDetailOptional?: boolean;
 	children?: ReactNode;
 }
 
-export function StatusBanner({ tone, title, detail, children }: StatusBannerProps) {
+export function StatusBanner({ tone, title, detail, isDetailOptional = false, children }: StatusBannerProps) {
 	const Icon = tone === "error" ? AlertCircle : Info;
 	return (
 		<div
@@ -22,7 +24,7 @@ export function StatusBanner({ tone, title, detail, children }: StatusBannerProp
 			<Icon className={cn("h-4 w-4 shrink-0", tone === "error" ? "text-destructive" : "text-muted-foreground")} aria-hidden="true" />
 			<p className="min-w-[min(11.5rem,60%)] flex-1 rail:min-w-0 rail:basis-[75%]">
 				<span className={cn("font-medium", tone === "error" && "text-destructive")}>{title}</span>
-				<span className={cn("text-muted-foreground", children && "rail:sr-only")}> · {detail}</span>
+				<span className={cn("text-muted-foreground", isDetailOptional && "rail:sr-only")}> · {detail}</span>
 			</p>
 			{children && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2 rail:w-full rail:justify-end rail:gap-1 rail:[&_button]:px-1.5 rail:[&_button]:text-xs">{children}</div>}
 		</div>

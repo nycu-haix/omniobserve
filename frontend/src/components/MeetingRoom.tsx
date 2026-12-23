@@ -406,7 +406,7 @@ function MicStatusIndicator({
 				) : (
 					<span className={cn("mx-[3px] h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
 				)}
-				<span className={cn("min-w-0 truncate text-sm font-semibold rail:whitespace-normal", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
+				<span className={cn("min-w-0 truncate text-sm font-semibold rail:whitespace-normal rail:text-[13px]", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
 			</p>
 			<p className={cn("flex min-w-0 items-center gap-1.5", isSessionDown && "rail:hidden")}>
 				<Volume2 className={cn("mx-px h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
@@ -1592,7 +1592,7 @@ function TaskWorkspace({
 	};
 
 	// On phones the task name shares the line with the tabs, which leaves more of the list visible.
-	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !notice;
+	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !notice && !headerStatus;
 
 	return (
 		<section
@@ -1604,11 +1604,11 @@ function TaskWorkspace({
 			)}
 			aria-label="任務"
 		>
-			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !notice && "short:sr-only", isTitleInTabs && "sr-only")}>
+			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !notice && !headerStatus && "short:sr-only", isTitleInTabs && "sr-only")}>
 				<div className="grid min-w-[min(12rem,50%)] flex-1 gap-1">
 					<h1 className="text-base font-semibold leading-6 max-sm:leading-5">{taskTitle}</h1>
 				</div>
-				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !notice && "short:hidden")}>
+				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !notice && !headerStatus && "short:hidden")}>
 					{phase1BuilderEnabled && (
 						<Button
 							type="button"
@@ -1724,7 +1724,7 @@ function TaskWorkspace({
 									)}
 								</button>
 							))}
-							{phase1BuilderEnabled && !notice && (
+							{phase1BuilderEnabled && !notice && !headerStatus && (
 								<Button type="button" variant="outline" size="sm" className="hidden h-8 shrink-0 gap-1.5 self-center px-2 short:inline-flex" onClick={() => setIsTaskReferenceOpen(true)}>
 									<Info className="h-3.5 w-3.5" aria-hidden="true" />
 									看海報與元件
@@ -2909,9 +2909,11 @@ export default function MeetingRoom() {
 				className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:left-2 focus-within:top-2 focus-within:z-[80] focus-within:flex focus-within:gap-2 focus-within:rounded-md focus-within:border focus-within:bg-background focus-within:p-2 focus-within:shadow-md"
 				aria-label="快速跳轉"
 			>
-				<Button type="button" size="sm" variant="outline" onClick={() => document.getElementById("speech-controls")?.querySelector("button")?.focus()}>
-					跳到發言控制
-				</Button>
+				{!isMicDisabledForRole && (
+					<Button type="button" size="sm" variant="outline" onClick={() => document.getElementById("speech-controls")?.querySelector("button")?.focus()}>
+						跳到發言控制
+					</Button>
+				)}
 				<Button type="button" size="sm" variant="outline" onClick={openIdeaComposer}>
 					跳到想法輸入
 				</Button>
@@ -3122,6 +3124,7 @@ export default function MeetingRoom() {
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
+							isDetailOptional
 							title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"}
 							detail={`排序、聊天${micMode === "public" ? "" : "與公開發言"}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
 						>
@@ -3138,7 +3141,7 @@ export default function MeetingRoom() {
 						</StatusBanner>
 					)}
 					{audioErrorDescription && !isMicDisabledForRole && !isConnectionStopped && (
-						<StatusBanner tone={audioErrorDescription.tone} title={audioErrorDescription.title} detail={audioErrorDescription.detail}>
+						<StatusBanner tone={audioErrorDescription.tone} title={audioErrorDescription.title} detail={audioErrorDescription.detail} isDetailOptional={micCapture === "unrecorded"}>
 							{audioErrorDescription.canRetry && (
 								<>
 									<Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={openIdeaComposer}>

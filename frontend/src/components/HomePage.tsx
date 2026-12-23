@@ -229,11 +229,11 @@ export function HomePage() {
 			{errorMessage}
 		</span>
 	);
-	// The padding outside the text gives a full touch target without making the line higher.
+	// The area outside the text enlarges the touch target; it ends below the fields above.
 	const suggestButton = (
 		<button
 			type="button"
-			className="relative rounded-sm font-semibold text-foreground underline underline-offset-4 before:absolute before:-inset-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			className="relative rounded-sm font-semibold text-foreground underline underline-offset-4 before:absolute before:-inset-x-3 before:-bottom-3 before:-top-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 			onClick={() => chooseId(suggestion)}
 		>
 			改用 {suggestion} 號
