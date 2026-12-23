@@ -1,4 +1,26 @@
-import { AlertCircle, ArrowRight, Check, ClipboardList, Clock, Copy, Download, FileText, Lightbulb, Link2, MessageSquare, Mic, MicOff, Radio, RefreshCw, Search, Undo2, Users, X } from "lucide-react";
+import {
+	AlertCircle,
+	ArrowRight,
+	Check,
+	ClipboardList,
+	Clock,
+	Copy,
+	Crosshair,
+	Download,
+	FileText,
+	Lightbulb,
+	Link2,
+	MessageSquare,
+	Mic,
+	MicOff,
+	Milestone,
+	RefreshCw,
+	Search,
+	SlidersHorizontal,
+	Undo2,
+	Users,
+	X
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
@@ -2199,7 +2221,7 @@ export function AdminPage() {
 				</div>
 				<div className="flex items-center justify-between gap-2 text-sm max-md:gap-1 max-md:text-[13px] max-md:[&_svg]:hidden md:w-auto md:gap-4 xl:text-base short:!gap-1 short:!text-[13px] rail:[&_svg]:hidden">
 					<span className="flex min-w-0 items-center gap-2 font-semibold">
-						<Radio className="size-4 shrink-0 text-slate-600" />
+						<Milestone className="size-4 shrink-0 text-slate-600" />
 						{currentPhase ? getSessionPhaseLabel(currentPhase, taskPhases) : <span className="text-slate-600 font-normal">會議階段 —</span>}
 					</span>
 					<span className="flex items-center gap-2 rounded-md bg-muted px-2 py-1">
@@ -2261,7 +2283,7 @@ export function AdminPage() {
 							variant={shownView === id ? "current" : "ghost"}
 							onClick={() => setView(id)}
 						>
-							{id === "controls" ? <Radio className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4" />}
+							{id === "controls" ? <SlidersHorizontal className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4" />}
 							{label}
 
 							{id === "records" && unreadIndicator}
@@ -2306,7 +2328,7 @@ export function AdminPage() {
 							</p>
 						</details>
 					</div>
-					<Button size="sm" variant="outline" className="shrink-0 text-sm" onClick={retry}>
+					<Button size="sm" variant="outline" className="shrink-0 text-sm text-foreground" onClick={retry}>
 						重試
 					</Button>
 				</div>
@@ -2331,7 +2353,7 @@ export function AdminPage() {
 							<section className="grid gap-1.5 rounded-t-lg border-b bg-card px-3 py-2.5 xl:sticky xl:top-0 xl:z-10 short:!static">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
-										<Radio className="size-4 text-slate-600" />
+										<Milestone className="size-4 text-slate-600" />
 										會議階段
 									</h2>
 									<SyncNote updatedAt={phaseUpdatedAt} live={adminConnected} />
@@ -2396,7 +2418,7 @@ export function AdminPage() {
 										>
 											{running ? "重設為" : "開始"} {formatDurationLabel(countdownDurationMinutes)}
 										</Button>
-										<Button disabled={!adminConnected} variant="secondary" onClick={() => changeTimer("")}>
+										<Button disabled={!adminConnected || timerSeconds === null} variant="secondary" onClick={() => changeTimer("")}>
 											清除
 										</Button>
 									</div>
@@ -2499,7 +2521,7 @@ export function AdminPage() {
 						<div className="contents md:max-xl:grid split:contents">
 							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-b-lg md:max-xl:rounded-t-lg bg-card px-3 py-2.5 text-card-foreground short:py-1">
 								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
-									<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+									<Crosshair className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 									<h2 className="text-sm font-semibold">
 										目前討論 <span className="text-sm font-normal text-slate-600">Public NOW</span>
 									</h2>
@@ -2544,8 +2566,11 @@ export function AdminPage() {
 											</div>
 											{publicNowTargetCount > 0 && (
 												<Badge
-													variant="secondary"
-													className={cn("shrink-0", isPublicNowStateStale ? "border-amber-300 bg-amber-50 text-amber-900" : undefined)}
+													variant="outline"
+													className={cn(
+														"shrink-0 font-normal",
+														isPublicNowStateStale ? "border-amber-300 bg-amber-50 text-amber-900" : "border-transparent bg-transparent px-0 text-slate-600 shadow-none"
+													)}
 													title={`超過 ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)} 未更新即標示過期`}
 												>
 													{publicNowStatusLabel}

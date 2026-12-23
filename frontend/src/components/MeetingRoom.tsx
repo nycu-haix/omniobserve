@@ -79,6 +79,7 @@ import { cn } from "../lib/utils";
 import { fetchTaskConfig, parseSpreadsheetTaskItems, type Phase1BuilderConfig, type TaskConfigItem, type TaskPaneLayoutConfig } from "../services/api";
 import type { BoardTab, MicMode } from "../types";
 import { JitsiRoom, type JitsiAudioSnapshot, type JitsiConnectionStatus } from "./JitsiRoom";
+import { ItemsBelowHint } from "./meeting/ItemsBelowHint";
 import { MeetingViewNav, type MeetingView } from "./meeting/MeetingViewNav";
 import { StatusBanner } from "./meeting/StatusBanner";
 import { PrivateBoard, type PrivateBoardHandle } from "./private-board/PrivateBoard";
@@ -901,7 +902,7 @@ function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scop
 				ref={setNodeRef}
 				data-unchanged-place
 				className={cn(
-					"mr-1 mt-1 grid shrink-0 rounded-lg xl:mt-0 border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors short:py-0 short:text-xs short:leading-5 xl:py-0.5",
+					"mr-1 mt-2 grid shrink-0 rounded-lg border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors short:py-0 short:text-xs short:leading-5 xl:py-0",
 					isOver && "border-primary text-primary"
 				)}
 			>
@@ -1082,7 +1083,8 @@ function SortableLostAtSeaItem({
 						"inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-xs font-semibold",
 						isRankConflict && rankDeltaDirection === "up" && "text-emerald-700",
 						isRankConflict && rankDeltaDirection === "down" && "text-rose-700",
-						!isRankConflict && "text-muted-foreground"
+						!isRankConflict && "text-muted-foreground",
+						rankDeltaAmount === 1 && "font-normal"
 					)}
 					aria-label={`與 Public 排序差 ${rankDeltaAmount} 位，Private 排序${rankDeltaDirection === "up" ? "較前" : "較後"}`}
 				>
@@ -1118,41 +1120,6 @@ function SortableLostAtSeaItem({
 				</button>
 			)}
 		</div>
-	);
-}
-
-/** On phones: how many items are still below the visible part of a list. */
-function ItemsBelowHint({ containerRef, itemCount }: { containerRef: RefObject<HTMLDivElement | null>; itemCount: number }) {
-	const [countBelow, setCountBelow] = useState(0);
-	const hintRef = useRef<HTMLParagraphElement | null>(null);
-	useEffect(() => {
-		const container = containerRef.current;
-		if (!container) return;
-		const update = () => {
-			const bottom = container.getBoundingClientRect().bottom;
-			const rows = container.querySelectorAll("[data-ranking-row]");
-			const countFrom = (edge: number) => [...rows].filter(row => row.getBoundingClientRect().top > edge - 24).length;
-			// On desktop the hint takes room only while it is shown. If everything fits without it, it must go,
-			// or it would keep hiding the very item it counts.
-			const ownHeight = window.matchMedia("(min-width: 1280px)").matches ? (hintRef.current?.offsetHeight ?? 0) : 0;
-			setCountBelow(countFrom(bottom + ownHeight) === 0 ? 0 : countFrom(bottom));
-		};
-		update();
-		container.addEventListener("scroll", update, { passive: true });
-		const observer = new ResizeObserver(update);
-		observer.observe(container);
-		return () => {
-			container.removeEventListener("scroll", update);
-			observer.disconnect();
-		};
-	}, [containerRef, itemCount]);
-
-	// On phones the strip keeps its height, so the list does not jump when the last item comes into view.
-	return (
-		<p ref={hintRef} className={cn("h-6 shrink-0 border-t text-center text-xs leading-6 text-muted-foreground", countBelow === 0 && "border-transparent xl:hidden")}>
-			<span className="hidden short:inline">第 1 名最優先{countBelow > 0 && " · "}</span>
-			{countBelow > 0 && <span aria-hidden="true">↓ 還有 {countBelow} 項</span>}
-		</p>
 	);
 }
 
@@ -1232,7 +1199,14 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={listRef} className={cn("flex min-h-0 flex-1 flex-col gap-2 max-sm:gap-1 overflow-y-auto pb-1 pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1", !showImages && "xl:gap-0.5")}>
+		<div
+			ref={listRef}
+			className={cn(
+				showImages ? "scroll-fade" : "max-xl:scroll-fade",
+				"flex min-h-0 flex-1 flex-col gap-2 max-sm:gap-1 overflow-y-auto pb-1 pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1",
+				!showImages && "xl:gap-0.5"
+			)}
+		>
 			{readOnly && (
 				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1263,7 +1237,7 @@ function LostAtSeaRankingPanel({
 						)}
 					</span>
 					{!pausedReason && <span className={cn("short:hidden", hasRankDeltas && "md:hidden")}>第 1 名最優先</span>}
-					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">▲ 比 Public 前、▼ 後，差 4 名以上上色</span>}
+					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">▲ 你排得較前，▼ 較後</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1379,16 +1353,17 @@ function SpreadsheetExample({ title, rows }: { title: string; rows: string[][] }
 	);
 }
 
-function CapstoneUploadButton({ onUpload, isPrimary = false }: { onUpload: (file: File) => void; isPrimary?: boolean }) {
+function CapstoneUploadButton({ onUpload, isPrimary = false, isReplacing = false }: { onUpload: (file: File) => void; isPrimary?: boolean; isReplacing?: boolean }) {
 	return (
 		<label
+			title={isReplacing ? "會換掉所有人的題目，並重設排序" : undefined}
 			className={cn(
 				"inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-sm font-medium shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 touch:min-h-11",
 				isPrimary ? "h-9 border-primary bg-primary px-4 text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"
 			)}
 		>
 			<Upload className="h-3.5 w-3.5" aria-hidden="true" />
-			<span>上傳清單</span>
+			<span>{isReplacing ? "更換清單" : "上傳清單"}</span>
 			<input
 				type="file"
 				accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values"
@@ -1572,18 +1547,11 @@ function TaskWorkspace({
 					)}
 					{isReferenceInInstructions && phase1Builder && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} isEmbedded />}
 					{referenceImageSrc && isReferenceImageFailed && (
-						<div className="grid gap-3 rounded-md border border-destructive/30 bg-background p-3 text-destructive" role="alert">
-							<div className="flex items-start gap-2">
-								<AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-								<div className="grid gap-1">
-									<div className="font-medium">海報圖片沒有載入</div>
-									<p className="text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5">下方文字說明仍可閱讀。</p>
-								</div>
-							</div>
-							<Button type="button" variant="outline" size="sm" className="w-fit border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={retryReferenceImage}>
+						<StatusBanner tone="error" title="海報圖片沒有載入" detail="下方文字說明仍可閱讀。">
+							<Button type="button" variant="outline" size="sm" onClick={retryReferenceImage}>
 								重新載入
 							</Button>
-						</div>
+						</StatusBanner>
 					)}
 					{taskDetail ? <p className="whitespace-pre-wrap">{taskDetail}</p> : <p className="text-muted-foreground">尚無任務說明</p>}
 				</div>
@@ -1626,7 +1594,7 @@ function TaskWorkspace({
 							{isNarrowLayout ? null : isTaskReferenceOpen ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
 						</Button>
 					)}
-					{isCapstoneItemListLoaded && isCapstoneUploadAvailable && <CapstoneUploadButton onUpload={onCapstoneItemUpload} />}
+					{isCapstoneItemListLoaded && isCapstoneUploadAvailable && <CapstoneUploadButton onUpload={onCapstoneItemUpload} isReplacing />}
 					{completionVote}
 					{headerStatus}
 				</div>
@@ -3124,7 +3092,7 @@ export default function MeetingRoom() {
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
-							isDetailOptional
+							shortDetail="想法仍可輸入並保留，其他暫停"
 							title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"}
 							detail={`排序、聊天${micMode === "public" ? "" : "與公開發言"}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
 						>
@@ -3141,7 +3109,12 @@ export default function MeetingRoom() {
 						</StatusBanner>
 					)}
 					{audioErrorDescription && !isMicDisabledForRole && !isConnectionStopped && (
-						<StatusBanner tone={audioErrorDescription.tone} title={audioErrorDescription.title} detail={audioErrorDescription.detail} isDetailOptional={micCapture === "unrecorded"}>
+						<StatusBanner
+							tone={audioErrorDescription.tone}
+							title={audioErrorDescription.title}
+							detail={audioErrorDescription.detail}
+							shortDetail={micCapture === "unrecorded" ? "不會產生逐字稿" : undefined}
+						>
 							{audioErrorDescription.canRetry && (
 								<>
 									<Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={openIdeaComposer}>

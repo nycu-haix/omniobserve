@@ -414,13 +414,20 @@ export function IdeaBlockItem({
 								</Badge>
 							)}
 							{isDeleted && (
-								<Button aria-label={`復原想法：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" size="sm" variant="outline" onClick={restoreBlock} disabled={isRestoring}>
+								<Button aria-label={`復原想法：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs md:text-[13px]" size="sm" variant="outline" onClick={restoreBlock} disabled={isRestoring}>
 									<RotateCcw className={cn("h-3.5 w-3.5", isRestoring && "animate-spin")} aria-hidden="true" />
 									復原
 								</Button>
 							)}
 							{!isDeleted && canShareCurrentBlock && (
-								<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" title={shareButtonTitle} size="sm" variant="ghost" onClick={shareBlockToChat}>
+								<Button
+									aria-label={`${shareButtonTitle}：${rowLabel}`}
+									className="h-7 gap-1.5 px-2 text-xs md:text-[13px]"
+									title={shareButtonTitle}
+									size="sm"
+									variant="ghost"
+									onClick={shareBlockToChat}
+								>
 									<MessageSquareShare className="h-3.5 w-3.5" aria-hidden="true" />
 									傳到聊天
 								</Button>
@@ -504,9 +511,10 @@ export function IdeaBlockItem({
 
 					<textarea
 						ref={aiSummaryTextareaRef}
-						aria-label="想法內容"
+						aria-label="想法內容，可以直接修改"
+						title="點一下就能修改內容"
 						rows={1}
-						className="min-h-8 w-full resize-none overflow-hidden rounded-md border bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors hover:border-input focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
+						className="min-h-8 w-full resize-none cursor-text overflow-hidden rounded-md border border-input bg-background px-2 py-1 text-sm leading-5 outline-none transition-colors hover:border-ring focus:border-ring focus:ring-1 focus:ring-ring touch:min-h-11 touch:py-2.5 touch:text-base"
 						value={draftAiSummary}
 						onChange={event => setDraftAiSummary(event.target.value)}
 					/>
@@ -529,7 +537,7 @@ export function IdeaBlockItem({
 						<div key="confirm" className="flex flex-wrap items-center justify-end gap-1">
 							<p className="mr-auto px-2 text-xs text-muted-foreground">刪除後仍可復原</p>
 							<Button
-								className="h-8 px-3 text-xs"
+								className="h-8 px-3 text-xs md:text-[13px]"
 								size="sm"
 								variant="ghost"
 								onClick={() => {
@@ -539,20 +547,27 @@ export function IdeaBlockItem({
 							>
 								取消
 							</Button>
-							<Button className="h-8 px-3 text-xs" size="sm" variant="destructive" autoFocus onClick={() => void confirmDelete()} disabled={isDeleting}>
+							<Button className="h-8 px-3 text-xs md:text-[13px]" size="sm" variant="destructive" autoFocus onClick={() => void confirmDelete()} disabled={isDeleting}>
 								確認刪除
 							</Button>
 						</div>
 					) : (
 						<div key="actions" className="flex flex-wrap gap-x-1 gap-y-0.5">
 							{!block.isDraft && (
-								<Button aria-label={`編輯標題：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={startTitleEditing} disabled={isSaving || isEditingTitle}>
+								<Button
+									aria-label={`編輯標題：${rowLabel}`}
+									className="h-8 gap-1.5 px-2 text-xs md:text-[13px]"
+									size="sm"
+									variant="ghost"
+									onClick={startTitleEditing}
+									disabled={isSaving || isEditingTitle}
+								>
 									<Pencil className="h-3.5 w-3.5" aria-hidden="true" />
 									編輯標題
 								</Button>
 							)}
 							{hasLinkedTranscript && (
-								<Button aria-label={`查看逐字稿：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={() => onJumpToTranscript?.(block)}>
+								<Button aria-label={`查看逐字稿：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs md:text-[13px]" size="sm" variant="ghost" onClick={() => onJumpToTranscript?.(block)}>
 									<FileText className="h-3.5 w-3.5" aria-hidden="true" />
 									查看逐字稿
 								</Button>
@@ -565,7 +580,7 @@ export function IdeaBlockItem({
 									node.focus();
 								}}
 								aria-label={`刪除想法：${rowLabel}`}
-								className="ml-auto h-8 gap-1.5 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+								className="ml-auto h-8 gap-1.5 px-2 text-xs md:text-[13px] text-destructive hover:bg-destructive/10 hover:text-destructive"
 								size="sm"
 								variant="ghost"
 								onClick={deleteBlock}

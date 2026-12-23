@@ -3829,7 +3829,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 							<Button
 								aria-pressed={visibleActiveTab === "transcript"}
 								size="sm"
-								className={cn("min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]")}
+								className={cn("min-w-0 px-2 text-xs md:text-sm transition-all active:translate-y-px active:scale-[0.98]")}
 								variant={visibleActiveTab === "transcript" ? "current" : "ghost"}
 								onClick={() => selectBoardTab("transcript")}
 							>
@@ -3838,7 +3838,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 							<Button
 								aria-pressed={visibleActiveTab === "ideablock"}
 								size="sm"
-								className={cn("relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]")}
+								className={cn("relative min-w-0 px-2 text-xs md:text-sm transition-all active:translate-y-px active:scale-[0.98]")}
 								variant={visibleActiveTab === "ideablock" ? "current" : "ghost"}
 								onClick={() => {
 									if (unreadIdeaBlockCount > 0) {
@@ -3862,7 +3862,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								<Button
 									aria-pressed={visibleActiveTab === "public-chat"}
 									size="sm"
-									className={cn("relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]")}
+									className={cn("relative min-w-0 px-2 text-xs md:text-sm transition-all active:translate-y-px active:scale-[0.98]")}
 									variant={visibleActiveTab === "public-chat" ? "current" : "ghost"}
 									onClick={() => selectBoardTab("public-chat")}
 								>
@@ -3882,7 +3882,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				</header>
 
 				{visibleActiveTab === "transcript" && (
-					<section className="m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background">
+					<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
 						<h2 className="sr-only">逐字稿</h2>
 						<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={transcriptScrollViewportRef} viewportProps={{ onScroll: handleTranscriptScroll }}>
 							<TranscriptLines
@@ -3964,7 +3964,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				{isIdeaBlocksTabActive && (
 					<footer className="border-t bg-card p-3 max-xl:p-2 rail:p-1">
 						<div className="grid gap-1.5">
-							<label htmlFor="manual-idea-input" className="text-xs font-medium text-muted-foreground short:sr-only">
+							<label htmlFor="manual-idea-input" className="text-xs font-medium text-muted-foreground md:text-[13px] short:sr-only">
 								新增 Idea Block
 							</label>
 							<div className="flex items-end gap-2">
@@ -4016,7 +4016,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				{visibleActiveTab === "public-chat" && (
 					<footer className="border-t bg-card p-3 max-xl:p-2">
 						<div className="grid gap-1.5">
-							<p className="text-xs font-medium text-muted-foreground short:sr-only">公開訊息，所有人都看得到</p>
+							<p className="text-xs font-medium text-muted-foreground md:text-[13px] short:sr-only">公開訊息，所有人都看得到</p>
 							<PublicChatComposer
 								ref={publicChatTextareaRef}
 								messageText={publicChatText}

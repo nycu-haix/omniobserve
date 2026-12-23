@@ -197,7 +197,7 @@ export function SimilarityCue({
 									<Eye className="h-3.5 w-3.5" />
 									查看想法
 								</Button>
-								<Button aria-label="關閉相似想法提示" className="max-sm:absolute max-sm:right-0.5 max-sm:top-0.5" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
+								<Button aria-label="關閉相似想法提示" className="max-sm:absolute max-sm:-top-0.5 max-sm:right-0.5" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
 									<X className="h-4 w-4" />
 								</Button>
 							</div>

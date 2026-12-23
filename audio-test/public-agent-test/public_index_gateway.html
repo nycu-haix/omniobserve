@@ -328,7 +328,10 @@
           </details>
         </section>
         <section class="events">
-          <h2>事件紀錄</h2>
+          <div class="row">
+            <h2>事件紀錄</h2>
+            <button id="clearLogBtn">清除紀錄</button>
+          </div>
           <pre id="log" role="region" tabindex="0" aria-label="技術紀錄"></pre>
         </section>
       </div>
@@ -340,10 +343,16 @@
         const card = result.closest(".test");
         const update = () => {
           const text = result.textContent;
+          const level = document.getElementById("levelLabel") || document.getElementById("volume");
+          if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = "未啟動";
+          if (text.includes("測試中") && level.textContent === "未啟動") level.textContent = "等待音訊";
           card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
         };
         new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
         update();
+        document.getElementById("clearLogBtn").addEventListener("click", () => {
+          document.getElementById("log").textContent = "";
+        });
       })();
     </script>
     <script>

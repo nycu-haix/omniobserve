@@ -391,7 +391,7 @@ export function HomePage() {
 									<>
 										<p>
 											{isShort && <span className="block text-red-800">{joinError}</span>}
-											{conflict ? "這個編號不能重複使用。" : "填好編號後，連結會出現在這裡。"}
+											{conflict ? "請改用其他編號，連結才會出現。" : "填好編號後，連結會出現在這裡。"}
 										</p>
 										{conflict && isShort && suggestButton}
 									</>
@@ -423,7 +423,7 @@ export function HomePage() {
 								<div role="status" className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 pl-2 pr-1 py-1 short:py-0 text-sm leading-5 text-amber-950">
 									<WifiOff className="size-4 shrink-0 max-[360px]:hidden" />
 									<p>
-										無法確認編號，<strong>目前無法進入會議</strong>。
+										連不上伺服器，<strong>目前無法進入會議</strong>。連結仍可複製，但編號可能和別人重複。
 									</p>
 									{retryButton}
 								</div>

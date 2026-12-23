@@ -18,6 +18,7 @@ import {
 	type Phase1BuilderOption,
 	type PrivatePhaseTaskItem
 } from "../services/api";
+import { ItemsBelowHint } from "./meeting/ItemsBelowHint";
 import { Button } from "./ui/Button";
 
 interface PrivatePhaseTaskItemsPanelProps {
@@ -184,6 +185,7 @@ function PrivatePhaseTaskItemRow({
 		<div
 			ref={setNodeRef}
 			data-item-row={item.id}
+			data-ranking-row
 			data-local-space-shortcut="true"
 			tabIndex={-1}
 			style={{ transform: CSS.Transform.toString(transform ? { ...transform, x: 0 } : transform), transition }}
@@ -312,6 +314,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const [isBuilderRequested, setIsBuilderRequested] = useState(false);
 	const builderRef = useRef<HTMLDivElement | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);
+	const scrollRef = useRef<HTMLDivElement | null>(null);
 	const participantUserId = getParticipantUserId(participantId);
 	const changeKey = `${sessionId}:${participantUserId}`;
 	const selectedComponent = builder.components.find(item => item.id === form.componentId);
@@ -556,7 +559,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 
 	return (
 		<section className="flex h-full min-h-0 flex-col" aria-label="第一階段改善項目">
-			<div className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto">
+			<div ref={scrollRef} className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto">
 				<div ref={listRef} className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
 						<h3 className="sr-only">優先改善項目</h3>
@@ -680,6 +683,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					</>
 				</div>
 			</div>
+			<ItemsBelowHint containerRef={scrollRef} itemCount={items.length} isCompact />
 			<div className={cn("flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2", isLoading && "hidden")}>
 				{/* Outside the builder, which is closed while items are only moved or deleted. */}
 				{error && (

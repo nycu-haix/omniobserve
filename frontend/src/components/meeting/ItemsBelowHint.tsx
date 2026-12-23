@@ -1,0 +1,44 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { cn } from "../../lib/utils";
+
+/** On phones: how many items are still below the visible part of a list. */
+export function ItemsBelowHint({ containerRef, itemCount, isCompact = false }: { containerRef: RefObject<HTMLDivElement | null>; itemCount: number; isCompact?: boolean }) {
+	const [countBelow, setCountBelow] = useState(0);
+	const hintRef = useRef<HTMLParagraphElement | null>(null);
+	useEffect(() => {
+		const container = containerRef.current;
+		if (!container) return;
+		const update = () => {
+			const bottom = container.getBoundingClientRect().bottom;
+			const rows = container.querySelectorAll("[data-ranking-row]");
+			const countFrom = (edge: number) => [...rows].filter(row => row.getBoundingClientRect().top > edge - 24).length;
+			// On desktop the hint takes room only while it is shown. If everything fits without it, it must go,
+			// or it would keep hiding the very item it counts.
+			const ownHeight = isCompact || window.matchMedia("(min-width: 1280px)").matches ? (hintRef.current?.offsetHeight ?? 0) : 0;
+			setCountBelow(countFrom(bottom + ownHeight) === 0 ? 0 : countFrom(bottom));
+		};
+		update();
+		container.addEventListener("scroll", update, { passive: true });
+		const observer = new ResizeObserver(update);
+		observer.observe(container);
+		return () => {
+			container.removeEventListener("scroll", update);
+			observer.disconnect();
+		};
+	}, [containerRef, isCompact, itemCount]);
+
+	// On phones the strip keeps its height, so the list does not jump when the last item comes into view.
+	return (
+		<p
+			ref={hintRef}
+			className={cn(
+				"h-6 shrink-0 border-t text-center text-xs leading-6 text-muted-foreground",
+				countBelow === 0 && "border-transparent xl:hidden",
+				isCompact && (countBelow === 0 ? "hidden" : "h-5 border-0 leading-5")
+			)}
+		>
+			{!isCompact && <span className="hidden short:inline">第 1 名最優先{countBelow > 0 && " · "}</span>}
+			{countBelow > 0 && <span aria-hidden="true">↓ 還有 {countBelow} 項</span>}
+		</p>
+	);
+}
