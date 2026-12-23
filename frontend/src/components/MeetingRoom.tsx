@@ -990,6 +990,7 @@ function SortableLostAtSeaItem({
 				transform: CSS.Transform.toString(verticalTransform),
 				transition
 			}}
+			data-ranking-row
 			data-local-space-shortcut="true"
 			title={itemTitle}
 			{...(isLocked ? {} : listeners)}
@@ -1097,6 +1098,35 @@ function SortableLostAtSeaItem({
 	);
 }
 
+/** On phones: how many items are still below the visible part of a list. */
+function ItemsBelowHint({ containerRef, itemCount }: { containerRef: RefObject<HTMLDivElement | null>; itemCount: number }) {
+	const [countBelow, setCountBelow] = useState(0);
+	useEffect(() => {
+		const container = containerRef.current;
+		if (!container) return;
+		const update = () => {
+			const bottom = container.getBoundingClientRect().bottom;
+			const rows = container.querySelectorAll("[data-ranking-row]");
+			setCountBelow([...rows].filter(row => row.getBoundingClientRect().top > bottom - 24).length);
+		};
+		update();
+		container.addEventListener("scroll", update, { passive: true });
+		const observer = new ResizeObserver(update);
+		observer.observe(container);
+		return () => {
+			container.removeEventListener("scroll", update);
+			observer.disconnect();
+		};
+	}, [containerRef, itemCount]);
+
+	// The line keeps its height, so the list does not jump when the last item comes into view.
+	return (
+		<p className="-mt-1 h-4 shrink-0 text-center text-xs leading-4 text-muted-foreground xl:hidden" aria-hidden="true">
+			{countBelow > 0 && `↓ 還有 ${countBelow} 項`}
+		</p>
+	);
+}
+
 function LostAtSeaRankingPanel({
 	scope,
 	title,
@@ -1140,6 +1170,8 @@ function LostAtSeaRankingPanel({
 	onSelectRank: (itemId: string, value: string) => void;
 	readOnly?: boolean;
 }) {
+	const ownContainerRef = useRef<HTMLDivElement | null>(null);
+	const listRef = scrollContainerRef ?? ownContainerRef;
 	const ownerLabel = getRankingOwnerLabel(participantDisplayName, participantId);
 	const hasRankDeltas = items.some(item => (getRankDelta?.(item) ?? 0) !== 0);
 	const componentGroups = getRankingComponentGroups(
@@ -1150,7 +1182,7 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={scrollContainerRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1">
+		<div ref={listRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1">
 			{readOnly && (
 				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1227,6 +1259,7 @@ function LostAtSeaRankingPanel({
 					{itemList}
 				</SortableContext>
 			</DndContext>
+			<ItemsBelowHint containerRef={listRef} itemCount={items.length} />
 		</section>
 	);
 }
@@ -3021,7 +3054,7 @@ export default function MeetingRoom() {
 					)}
 				</div>
 
-				<div className="col-start-1 row-start-4 grid gap-1.5 rail:col-start-3 rail:row-span-2 rail:row-start-1 rail:content-between rail:overflow-y-auto xl:row-start-4 xl:pt-1.5">
+				<div className="col-start-1 row-start-4 grid gap-1.5 rail:col-start-3 rail:row-span-2 rail:row-start-1 rail:content-between rail:overflow-y-auto rail:pl-1 xl:row-start-4 xl:pt-1.5">
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
@@ -3085,7 +3118,7 @@ export default function MeetingRoom() {
 							/>
 						</div>
 						<div
-							className="order-last col-span-2 grid grid-cols-2 gap-2 sm:order-none sm:col-span-1 sm:flex sm:justify-center rail:grid rail:grid-cols-1 rail:touch:[&_button]:min-h-11"
+							className="order-last col-span-2 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:order-none sm:col-span-1 sm:flex sm:justify-center rail:grid rail:grid-cols-1 rail:touch:[&_button]:min-h-11"
 							id="speech-controls"
 							role="group"
 							aria-label="發言方式"
@@ -3123,6 +3156,11 @@ export default function MeetingRoom() {
 							>
 								{isWhisperLost || (micMode === "private" && !isWhisperRecording) ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
 								悄悄話
+								{isWhisperRecording && (
+									<span className="rounded bg-primary-foreground/20 px-1.5 text-[11px] font-medium leading-4" aria-hidden="true">
+										目前
+									</span>
+								)}
 							</Button>
 						</div>
 						<div className="flex min-w-0 items-center justify-end gap-1">
