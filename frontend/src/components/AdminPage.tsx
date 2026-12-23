@@ -332,7 +332,7 @@ const PARTICIPANT_ROLE_SEGMENT_CLASSES: Record<ParticipantRole, string> = {
 	facilitator: "bg-violet-50 text-violet-900 shadow-sm ring-1 ring-violet-700/25",
 	test: "bg-neutral-100 text-neutral-900 shadow-sm ring-1 ring-neutral-700/20"
 };
-/** Phones held sideways: two columns that each stack on their own, so a tall card never pushes the other side down. */
+/** Phones held sideways: two columns of cards. A card never starts above one that comes before it in the page, so a short column can leave a gap. */
 const RAIL_LEFT = "rail:float-left rail:clear-left rail:w-[calc(50%-4px)]";
 const RAIL_RIGHT = "rail:float-right rail:clear-right rail:w-[calc(50%-4px)]";
 const PARTICIPANT_ROLE_OPTIONS: ParticipantRole[] = ["participant", "confederate", "observer", "facilitator", "test"];
@@ -2439,7 +2439,7 @@ export function AdminPage() {
 								</header>
 								{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
 								{participants.length ? (
-									<div className="mt-1 grid divide-y">
+									<div className="mt-1 grid grid-cols-1 divide-y">
 										{participants.map(participant => {
 											const participantRole = normalizeParticipantRole(participant.participant_role);
 											const name = getParticipantLabel(participant.id);

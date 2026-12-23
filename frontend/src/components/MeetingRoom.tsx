@@ -1252,11 +1252,12 @@ function LostAtSeaRankingPanel({
 					)}
 				>
 					{pausedReason ? (
-						<span className="font-medium text-foreground">
+						<span className="font-medium text-foreground md:min-w-0 md:truncate" title={pausedReason}>
 							<Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />共 {items.length} 項，{pausedReason}
 						</span>
 					) : (
-						<span className="flex min-w-0 flex-[1_0_100%] flex-wrap gap-x-3 short:hidden [@media(min-width:768px)_and_(min-height:501px)]:h-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-1 [@media(min-width:768px)_and_(min-height:501px)]:overflow-hidden [&>*]:whitespace-nowrap">
+						<span className="flex min-w-0 flex-[1_0_100%] flex-wrap gap-x-3 short:hidden [@media(min-width:768px)_and_(min-height:501px)]:h-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-1 [@media(min-width:768px)_and_(min-height:501px)]:overflow-hidden [@media(min-width:768px)_and_(min-height:501px)]:before:-mr-3 [@media(min-width:768px)_and_(min-height:501px)]:before:h-5 [@media(min-width:768px)_and_(min-height:501px)]:before:w-0 [@media(min-width:768px)_and_(min-height:501px)]:before:content-[''] [&>*]:whitespace-nowrap">
+							{/* The empty first box lets even the first phrase wrap out of sight as a whole. */}
 							{scope === "public" && <span className="md:hidden">全組共用</span>}
 							<span>拖曳或點名次調整</span>
 							<span>第 1 名最優先</span>
