@@ -7,6 +7,9 @@ import { cn } from "../../lib/utils";
 import type { SimilarityCueData, SimilarityPairCueData } from "../../types";
 import { Button } from "../ui/Button";
 
+/** Cues keep the text size they were studied with, while other small buttons grow on larger screens. */
+const CUE_BUTTON_TEXT = "[@media(min-width:768px)_and_(min-height:501px)]:text-xs";
+
 interface SimilarityCueProps {
 	cues: SimilarityCueData[];
 	onJump: (cue: SimilarityPairCueData) => void;
@@ -182,13 +185,13 @@ export function SimilarityCue({
 							</div>
 							<div className="flex flex-wrap items-center justify-end gap-2 max-sm:gap-1">
 								{cuePager}
-								<Button className="gap-1.5" size="sm" title="分享給相似想法對象" onClick={() => onShareReason(cue)}>
+								<Button className={cn("gap-1.5", CUE_BUTTON_TEXT)} size="sm" title="分享給相似想法對象" onClick={() => onShareReason(cue)}>
 									<UserRound className="h-3.5 w-3.5" />
 									分享我的理由
 								</Button>
 								<Button
 									// Cues keep the look they were studied with, also when unavailable.
-									className={cn("gap-1.5", !isDifferentReason && "disabled:bg-primary disabled:text-primary-foreground disabled:shadow")}
+									className={cn("gap-1.5", CUE_BUTTON_TEXT, !isDifferentReason && "disabled:bg-primary disabled:text-primary-foreground disabled:shadow")}
 									size="sm"
 									variant={isDifferentReason ? "outline" : "default"}
 									onClick={() => canJump && onJump(cue)}

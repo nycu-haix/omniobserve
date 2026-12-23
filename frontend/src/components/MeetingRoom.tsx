@@ -399,7 +399,7 @@ function MicStatusIndicator({
 	return (
 		<div
 			className="grid min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5"
-			title={openMics.length > 0 ? `${statusLabel}。已開麥：${openMics.map(participant => participant.displayName).join("、")}` : statusLabel}
+			title={openMics.length > 0 ? `你：${ownStatus}。${statusLabel}。已開麥：${openMics.map(participant => participant.displayName).join("、")}` : `你：${ownStatus}。${statusLabel}`}
 		>
 			<p className="flex min-w-0 items-center gap-1.5" role="status">
 				{ownTone === "active" ? (
@@ -1245,7 +1245,7 @@ function LostAtSeaRankingPanel({
 				<p
 					className={cn(
 						showImages && "xl:mb-1",
-						"flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 md:h-5 md:overflow-hidden text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5",
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
@@ -1255,12 +1255,8 @@ function LostAtSeaRankingPanel({
 						<span className={cn(hasRankDeltas && "md:max-2xl:hidden")}>共 {items.length} 項，</span>
 						{pausedReason ?? "拖曳或點名次調整"}
 					</span>
-					{!pausedReason && <span className={cn("short:hidden", hasRankDeltas && "md:max-[1439px]:hidden")}>第 1 名最優先</span>}
-					{hasRankDeltas && (
-						<span className={cn(pausedReason && "md:max-[1439px]:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
-							與 Public 相比：▲ 較前 ▼ 較後
-						</span>
-					)}
+					{!pausedReason && <span className="order-last short:hidden max-md:order-none">第 1 名最優先</span>}
+					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">與 Public 相比：▲ 較前 ▼ 較後</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1594,6 +1590,7 @@ function TaskWorkspace({
 	// beside the task name where there is room, and as one line under the tabs on phones.
 	const isNoticeUnderTabs = isNarrowLayout && paneContents.length > 1 && !!activeNarrowPane && loadStatus === "ready";
 	const headerNotice = isNoticeUnderTabs ? null : notice;
+	const isNoticeBesideTitle = !!headerNotice && !!headerStatus;
 
 	// On phones the task name shares the line with the tabs, which leaves more of the list visible.
 	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !headerNotice && !headerStatus;
@@ -1601,7 +1598,7 @@ function TaskWorkspace({
 	return (
 		<section
 			className={cn(
-				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 max-sm:border-0 max-sm:p-[3px] xl:border-0 xl:!p-[3px] [@media(max-height:759px)]:gap-2 sm:[@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
+				"grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-hidden rounded-lg border p-3 max-sm:border-0 max-sm:p-[3px] xl:border-0 xl:!p-[3px] [@media(max-height:759px)]:gap-2 sm:[@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
 				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
 					? "grid-rows-[auto_auto_minmax(0,1fr)]"
 					: "grid-rows-[auto_minmax(0,1fr)]"
@@ -1609,10 +1606,12 @@ function TaskWorkspace({
 			aria-label="任務"
 		>
 			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:sr-only", isTitleInTabs && "sr-only")}>
-				<div className="grid min-w-[min(12rem,50%)] flex-1 gap-1">
-					<h1 className="text-base font-semibold leading-6 max-sm:leading-5">{taskTitle}</h1>
+				<div className={cn("min-w-[min(12rem,50%)] flex-1", isNoticeBesideTitle && "flex items-center gap-3")}>
+					<h1 className={cn("text-base font-semibold leading-6 max-sm:leading-5", isNoticeBesideTitle && "min-w-0 flex-1 truncate")}>{taskTitle}</h1>
+					{/* Takes room only from the task name, never from the lists below or the controls beside it. */}
+					{isNoticeBesideTitle && <div className="-my-1 min-w-0">{headerNotice}</div>}
 				</div>
-				{headerNotice && <div className={cn("min-w-0", headerStatus ? "-my-1" : "order-last basis-full")}>{headerNotice}</div>}
+				{headerNotice && !isNoticeBesideTitle && <div className="order-last basis-full">{headerNotice}</div>}
 				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:hidden")}>
 					{phase1BuilderEnabled && (
 						<Button
@@ -2097,7 +2096,7 @@ export default function MeetingRoom() {
 		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
 	);
 	const hasAudioConnectionError = !!audioError;
-	const audioErrorDescription = audioError ? describeAudioError(audioError) : null;
+	const audioErrorDescription = audioError ? describeAudioError(audioError, isAudioStreaming) : null;
 	const micCapture = audioErrorDescription?.capture ?? "ok";
 	const isMicDisabledForRole = audioError === AUDIO_TRANSCRIPTION_DISABLED_MESSAGE;
 	const isMicBlocked = micCapture === "blocked";
@@ -2943,7 +2942,7 @@ export default function MeetingRoom() {
 						phaseLayoutConfig={phaseLayoutConfigById[currentPhase]}
 						capstoneItemCount={taskItems.length}
 						capstoneUploadError={capstoneUploadError}
-						notice={phaseNotice && <StatusBanner tone="info" title={`已進入 ${getSessionPhaseLabel(phaseNotice)}`} detail={getSessionPhaseHint(phaseNotice)} />}
+						notice={phaseNotice && <StatusBanner tone="info" isSingleLine title={`已進入 ${getSessionPhaseLabel(phaseNotice)}`} detail={getSessionPhaseHint(phaseNotice)} />}
 						loadStatus={taskLoadStatus}
 						headerStatus={isCompactLayout ? null : <CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} isInline />}
 						completionVote={
@@ -3185,7 +3184,7 @@ export default function MeetingRoom() {
 								isSessionDown={isConnectionLost || isConnectionStopped}
 								isPublic={micMode === "public"}
 								ownStatus={ownMicStatus}
-								ownTone={isMicDisabledForRole ? "idle" : micCapture === "stalled" && isAudioStreaming ? "warning" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
+								ownTone={isMicDisabledForRole ? "idle" : micCapture === "stalled" ? "warning" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
 						</div>
 						{isMicDisabledForRole ? (

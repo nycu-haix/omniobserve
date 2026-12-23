@@ -42,8 +42,13 @@ test("public speech without a call says that nobody can hear it", () => {
 test("the status does not claim to record while transcripts have stalled", () => {
 	const { capture } = describeAudioError(AUDIO_TRANSCRIPT_STALL_MESSAGE);
 	const base = { capture, isStreaming: true, isConnected: true, isDisabledForRole: false, isCallConnected: true } as const;
-	assert.equal(describeOwnMicStatus({ ...base, micMode: "private" }), "有收音，逐字稿未更新");
-	assert.equal(describeOwnMicStatus({ ...base, micMode: "public" }), "公開發言中，逐字稿未更新");
+	assert.equal(describeOwnMicStatus({ ...base, micMode: "private" }), "逐字稿未更新，有收音");
+	assert.equal(describeOwnMicStatus({ ...base, micMode: "public" }), "逐字稿未更新，公開發言中");
 	assert.equal(describeOwnMicStatus({ ...base, micMode: "public", isCallConnected: false }), "視訊未連線，其他人聽不到你");
-	assert.equal(describeOwnMicStatus({ ...base, micMode: "private", isStreaming: false }), "麥克風準備中");
+});
+
+test("a stream that closes after a stall counts as an interruption", () => {
+	const { capture, title } = describeAudioError(AUDIO_TRANSCRIPT_STALL_MESSAGE, false);
+	assert.equal(title, "語音紀錄中斷");
+	assert.equal(describeOwnMicStatus({ capture, micMode: "private", isStreaming: false, isConnected: true, isDisabledForRole: false, isCallConnected: true }), "悄悄話沒有被記錄");
 });

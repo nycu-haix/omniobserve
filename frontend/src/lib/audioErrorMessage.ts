@@ -20,14 +20,15 @@ export interface AudioErrorDescription {
 }
 
 /** Turns a raw browser or gateway error into a cause and a next step the person in the meeting can act on. */
-export function describeAudioError(message: string): AudioErrorDescription {
+export function describeAudioError(message: string, isStreaming = true): AudioErrorDescription {
 	if (message === AUDIO_TRANSCRIPTION_DISABLED_MESSAGE) {
 		return { tone: "info", title: "這個連線不使用麥克風", detail: "不會收音，也不會產生逐字稿。", canRetry: false, capture: "blocked" };
 	}
 	if (message === AUDIO_TRANSCRIPTION_PENDING_MESSAGE) {
 		return { tone: "info", title: "正在準備麥克風", detail: "連線完成後會自動開始。", canRetry: true, capture: "unrecorded" };
 	}
-	if (message === AUDIO_TRANSCRIPT_STALL_MESSAGE) {
+	// Once the stream has closed after a stall, no sound arrives either, so it is a plain interruption.
+	if (message === AUDIO_TRANSCRIPT_STALL_MESSAGE && isStreaming) {
 		return { tone: "error", title: "逐字稿暫時沒有更新", detail: "麥克風有收到聲音，請重新連線音訊。", canRetry: true, capture: "stalled" };
 	}
 	if (/permission|notallowed|denied/i.test(message)) {
@@ -69,7 +70,7 @@ export function describeOwnMicStatus({ micMode, capture, isStreaming, isConnecte
 		return isConnected ? "麥克風準備中" : "尚未收音，等待連線";
 	}
 	if (capture === "stalled") {
-		return micMode === "public" ? "公開發言中，逐字稿未更新" : "有收音，逐字稿未更新";
+		return micMode === "public" ? "逐字稿未更新，公開發言中" : "逐字稿未更新，有收音";
 	}
 	return micMode === "public" ? "正在公開發言" : "正在記錄悄悄話";
 }

@@ -9,7 +9,7 @@ const buttonVariants = cva(
 	{
 		variants: {
 			variant: {
-				// Every unavailable button is a faded white one, so none looks like a button that works.
+				// Fades to the same white as an unavailable `outline` button, so it does not look like one that works.
 				default: "bg-primary text-primary-foreground shadow hover:bg-primary/90 disabled:bg-background disabled:text-foreground disabled:shadow-[inset_0_0_0_1px_hsl(var(--border))]",
 				// Marks what is selected or active now, so that solid navy always means an action.
 				current: "border border-primary bg-primary/10 font-semibold text-primary hover:bg-primary/15",
