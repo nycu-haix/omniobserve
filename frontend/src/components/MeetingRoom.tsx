@@ -3288,7 +3288,7 @@ export default function MeetingRoom() {
 						isCollapsed={isBoardHidden}
 						isCompactLayout={isCompactLayout}
 						cueSlot={cueSlot}
-						captionSlot={captionSlot}
+						captionSlot={isJitsiFocused ? null : captionSlot}
 						isCueSlotVisible={!isJitsiFocused}
 						isVoiceAvailable={!isMicDisabledForRole && micCapture === "ok"}
 						showCaptionStrip={isCompactLayout && activeView === "task"}

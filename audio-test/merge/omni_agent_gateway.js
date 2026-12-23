@@ -606,7 +606,8 @@
 
     ui.currentInfo.textContent =
       `已選${modeLabel(selectedMode)} · ${config.roomName} · ${config.displayName} (${config.userId})`;
-    document.getElementById("meetingDestination").textContent = config.jitsiUrl;
+    document.getElementById("meetingDestination").textContent =
+      `${parseJitsiUrl(config.jitsiUrl, config.roomName).domain}/${config.roomName}`;
 
     ui.computedWsUrl.textContent = config.apiWsUrl;
   }

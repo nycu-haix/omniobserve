@@ -2256,12 +2256,15 @@ export function AdminPage() {
 			{/* Floats over the header so that a result never moves the controls being used. */}
 			<p
 				role="status"
-				className="fixed left-1/2 top-2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 shadow-md empty:pointer-events-none empty:opacity-0"
+				className="pointer-events-none fixed left-1/2 top-2 z-50 -translate-x-1/2 whitespace-nowrap rounded-full border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-900 shadow-md empty:opacity-0"
 			>
 				{commandStatus}
 			</p>
 			{commandError && (
-				<div role="alert" className="flex shrink-0 items-center justify-center gap-2 bg-red-50 px-2 text-sm text-red-900">
+				<div
+					role="alert"
+					className="fixed left-1/2 top-1 z-50 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-2 rounded-lg border border-red-300 bg-red-50 pl-3 text-sm font-medium text-red-900 shadow-md"
+				>
 					<AlertCircle className="size-4 shrink-0" aria-hidden="true" />
 					{commandError}
 					<Button variant="ghost" size="icon" aria-label="關閉操作錯誤" onClick={() => setCommandError("")}>

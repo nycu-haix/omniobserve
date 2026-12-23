@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
 import { getActionReferenceDescription, getComponentReferenceCategoryLabel, getComponentReferenceDescription, groupComponentReferenceOptions } from "../lib/taskItemReference";
 import { cn } from "../lib/utils";
@@ -174,6 +174,7 @@ function PrivatePhaseTaskItemRow({
 	const editLabel = getPrivatePhaseTaskItemActionLabel("編輯", item, index);
 	const deleteLabel = getPrivatePhaseTaskItemActionLabel("刪除", item, index);
 	const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+	const [wasDeleteCancelled, setWasDeleteCancelled] = useState(false);
 	// The statement usually names both already, e.g. 放大「主標題」.
 	const extraLabel = [item.component_label, item.action_label].filter(label => ![...label].every(character => item.statement.includes(character))).join(" / ");
 
@@ -188,17 +189,28 @@ function PrivatePhaseTaskItemRow({
 			<div className="min-w-0 break-words text-sm font-medium leading-6 ">{item.statement}</div>
 			{extraLabel && <div className="col-span-2 col-start-2 min-w-0 text-xs leading-5 text-muted-foreground">{extraLabel}</div>}
 			<div className="col-start-3 row-start-1 flex shrink-0 items-center md:gap-1">
+				{/* The keys keep React from reusing buttons between the two sets, which would leave focus on the wrong one. */}
 				{isConfirmingDelete ? (
-					<>
-						<Button type="button" variant="ghost" size="sm" className="px-2.5" onClick={() => setIsConfirmingDelete(false)}>
+					<Fragment key="confirm">
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="px-2.5"
+							autoFocus
+							onClick={() => {
+								setIsConfirmingDelete(false);
+								setWasDeleteCancelled(true);
+							}}
+						>
 							取消
 						</Button>
-						<Button type="button" variant="destructive" size="sm" className="px-2.5" aria-label={`確認${deleteLabel}`} autoFocus disabled={isMoving || isDeleting} onClick={() => onDelete(item.id)}>
+						<Button type="button" variant="destructive" size="sm" className="px-2.5" aria-label={`確認${deleteLabel}`} disabled={isMoving || isDeleting} onClick={() => onDelete(item.id)}>
 							確認刪除
 						</Button>
-					</>
+					</Fragment>
 				) : (
-					<>
+					<Fragment key="actions">
 						<Button
 							type="button"
 							variant="ghost"
@@ -243,11 +255,13 @@ function PrivatePhaseTaskItemRow({
 							title={deleteLabel}
 							aria-label={deleteLabel}
 							disabled={isMoving || isDeleting}
+							data-delete-item
+							autoFocus={wasDeleteCancelled}
 							onClick={() => setIsConfirmingDelete(true)}
 						>
 							<Trash2 className="h-4 w-4" />
 						</Button>
-					</>
+					</Fragment>
 				)}
 			</div>
 		</div>
@@ -266,6 +280,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const [isComponentListOpen, setIsComponentListOpen] = useState(false);
 	const [isBuilderRequested, setIsBuilderRequested] = useState(false);
 	const builderRef = useRef<HTMLDivElement | null>(null);
+	const listRef = useRef<HTMLDivElement | null>(null);
 	const participantUserId = getParticipantUserId(participantId);
 	const selectedComponent = builder.components.find(item => item.id === form.componentId);
 	const availableActions = getAllowedActionsForComponent(selectedComponent, builder.actions);
@@ -419,6 +434,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const deleteTaskItem = async (itemId: number) => {
 		const previousItems = items;
 		const deletedEditingItem = editingItemId === itemId ? items.find(item => item.id === itemId) : undefined;
+		const deletedIndex = sortPrivatePhaseTaskItems(items).findIndex(item => item.id === itemId);
 		setDeletingItemId(itemId);
 		setItems(current => reindexPrivatePhaseTaskItems(current.filter(item => item.id !== itemId)));
 		if (editingItemId === itemId) {
@@ -441,6 +457,13 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 			setError("改善項目刪除失敗，請稍後再試一次。");
 		} finally {
 			setDeletingItemId(current => (current === itemId ? null : current));
+			// The focused button is gone with its row; continue at the next one instead of at the top of the page.
+			window.requestAnimationFrame(() => {
+				if (document.activeElement && document.activeElement !== document.body) return;
+				const deleteButtons = listRef.current?.querySelectorAll<HTMLElement>("[data-delete-item]") ?? [];
+				const next = deleteButtons[Math.min(deletedIndex, deleteButtons.length - 1)] ?? builderRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
+				next?.focus();
+			});
 		}
 	};
 
@@ -478,7 +501,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	return (
 		<section className="flex h-full min-h-0 flex-col" aria-label="第一階段改善項目">
 			<div className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto">
-				<div className="grid gap-2" aria-label="優先改善項目清單">
+				<div ref={listRef} className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
 						<h3 className="sr-only">優先改善項目</h3>
 						<p className="text-[13px] leading-5 text-muted-foreground">{items.length > 0 ? "依優先順序，全部帶入下一階段" : "列出你想改善的地方"}</p>
