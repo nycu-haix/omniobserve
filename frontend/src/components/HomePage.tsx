@@ -14,7 +14,7 @@ const fallbackTaskTemplates: TaskTemplate[] = [
 		task_id: "lost-at-sea",
 		title: "Lost at Sea",
 		session_prefix: "lost-at-sea",
-		description: "海上求生物品排序任務。",
+		description: "海上求生情境中的 15 項物品排序任務。",
 		is_default: true
 	},
 	{
@@ -216,7 +216,7 @@ export function HomePage() {
 		if (!displayNameEditedRef.current) setDisplayName(getDefaultParticipantName(id || "1"));
 	};
 	const retryButton = (
-		<Button type="button" className="h-11 px-2" onClick={() => setRetry(n => n + 1)}>
+		<Button type="button" className="ml-auto h-11 shrink-0 px-2" onClick={() => setRetry(n => n + 1)}>
 			重試
 		</Button>
 	);
@@ -232,7 +232,7 @@ export function HomePage() {
 					</p>
 				</header>
 				<form
-					className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-3 shadow-sm sm:gap-4 sm:p-6 [@media(min-width:768px)_and_(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:p-2"
+					className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-3 shadow-sm sm:gap-4 sm:p-6 [@media(min-width:768px)_and_(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:p-1"
 					noValidate
 					onSubmit={e => {
 						e.preventDefault();
@@ -240,15 +240,14 @@ export function HomePage() {
 					}}
 				>
 					<fieldset className="min-w-0" disabled={isCheckingParticipantId}>
-						<legend className="mb-2 text-sm font-semibold">
+						<legend className="mb-2 w-full text-sm font-semibold">
 							<span className="hidden [@media(max-height:480px)]:inline">建立會議連結 · </span>任務範本
+							{templatesUnavailable && (
+								<span role="status" className="ml-2 font-normal text-amber-900">
+									任務清單無法載入 · 內建範本
+								</span>
+							)}
 						</legend>
-						{templatesUnavailable && (
-							<div role="status" className="mb-2 flex items-center justify-between gap-2 text-sm text-amber-900">
-								<span>任務清單無法載入，改用內建範本。</span>
-								{!presenceUnavailable && retryButton}
-							</div>
-						)}
 						<div className={cn(formGrid, "max-sm:gap-2")}>
 							{taskTemplates.map(template => {
 								const isSelected = template.task_id === selectedTemplateId;
@@ -273,7 +272,7 @@ export function HomePage() {
 						</div>
 						<p className="mt-2 hidden text-sm text-slate-600 [@media(max-height:480px)]:block">每人需使用專屬編號與連結。</p>
 					</fieldset>
-					<div className={cn(formGrid, "items-start")}>
+					<div className={cn(formGrid, "items-start [@media(max-height:480px)]:gap-1")}>
 						<fieldset disabled={isCheckingParticipantId} className="grid min-w-0 grid-cols-2 items-start gap-3 sm:gap-4 [@media(max-height:480px)]:gap-2 [@media(max-height:480px)]:[&_label]:gap-1">
 							<legend className="sr-only">會議與參與者資料</legend>
 							<label className="col-span-2 grid gap-1.5 min-w-0 text-sm font-medium">
@@ -290,35 +289,21 @@ export function HomePage() {
 								/>
 							</label>
 
-							<div className="grid gap-1.5 min-w-0">
-								<label className="grid gap-1.5 min-w-0 text-sm font-medium">
-									參與者編號<span className="sr-only">Participant ID</span>
-									<input
-										className="w-full min-w-0 h-11 rounded-md border border-input bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive/30"
-										value={participantId}
-										inputMode="numeric"
-										pattern="[0-9]*"
-										onChange={event => {
-											chooseId(event.target.value.replace(/\D/g, ""));
-										}}
-										placeholder="輸入整數"
-										aria-invalid={!canUseLink}
-										aria-describedby={errorMessage ? "join-error" : undefined}
-									/>
-								</label>
-								<div className="sm:min-h-5 empty:max-sm:hidden [@media(max-height:480px)]:empty:hidden">
-									{errorMessage && (
-										<p role="alert" id="join-error" className="text-sm leading-5 text-red-800">
-											{errorMessage}
-										</p>
-									)}
-								</div>
-								{conflict && (
-									<Button type="button" variant="outline" className="h-11 px-1" onClick={() => chooseId(suggestion)}>
-										改用 {suggestion} 號
-									</Button>
-								)}
-							</div>
+							<label className="grid gap-1.5 min-w-0 text-sm font-medium">
+								參與者編號<span className="sr-only">Participant ID</span>
+								<input
+									className="w-full min-w-0 h-11 rounded-md border border-input bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive/30"
+									value={participantId}
+									inputMode="numeric"
+									pattern="[0-9]*"
+									onChange={event => {
+										chooseId(event.target.value.replace(/\D/g, ""));
+									}}
+									placeholder="輸入整數"
+									aria-invalid={!canUseLink}
+									aria-describedby={errorMessage ? "join-error" : undefined}
+								/>
+							</label>
 
 							<label className="grid gap-1.5 min-w-0 text-sm font-medium">
 								顯示名稱
@@ -333,12 +318,9 @@ export function HomePage() {
 								/>
 							</label>
 						</fieldset>
-						<section
-							className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-2 sm:p-4 [@media(max-height:480px)]:p-1.5 [@media(max-height:480px)]:gap-1"
-							aria-labelledby="meeting-link"
-						>
-							<div className="flex items-center justify-between gap-1">
-								<h2 id="meeting-link" className="flex min-w-0 items-center gap-2 text-base font-semibold">
+						<section className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-2 sm:p-4 [@media(max-height:480px)]:p-1 [@media(max-height:480px)]:gap-1" aria-labelledby="meeting-link">
+							<div className="flex items-center justify-between gap-1 max-[360px]:min-h-12">
+								<h2 id="meeting-link" className="flex min-w-0 items-center gap-2 text-base font-semibold max-[360px]:text-sm">
 									<Link2 className="size-4 shrink-0" />
 									{canUseLink ? (
 										<span id="link-recipient" className="break-all">
@@ -363,46 +345,45 @@ export function HomePage() {
 								</Button>
 							</div>
 
-							{presenceUnavailable && (
-								<div role="status" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-sm leading-5 text-amber-950">
-									<WifiOff className="mt-0.5 size-4 shrink-0" />
-									<p>
-										無法確認參與者編號，<strong>目前無法進入會議</strong>。
-									</p>
-								</div>
-							)}
-							{canUseLink && !presenceUnavailable && presence?.session !== session && (
-								<span className="justify-self-start rounded bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-950">未驗證</span>
-							)}
 							<div
 								ref={linkRef}
 								tabIndex={canUseLink ? 0 : undefined}
 								className={cn(
-									"rounded-md text-sm leading-5 text-slate-700 focus-visible:ring-2 focus-visible:ring-ring",
-									canUseLink && "select-all overflow-x-auto p-2.5 [@media(max-height:480px)]:py-1 border bg-background font-mono"
+									"min-h-[82px] rounded-md text-sm leading-5 text-slate-700 [@media(max-height:480px)]:min-h-[70px] focus-visible:ring-2 focus-visible:ring-ring",
+									canUseLink
+										? "select-all overflow-x-auto p-2.5 [@media(max-height:480px)]:py-1 border bg-background font-mono max-[360px]:text-[13px]"
+										: "flex flex-wrap items-center justify-between gap-1 bg-red-50 px-2 py-1"
 								)}
 							>
-								{canUseLink
-									? meetingUrl.split(/(?=[?&])/).map((part, i) => (
-											<Fragment key={i}>
-												{i > 0 && <wbr />}
-												<span className="whitespace-nowrap">{part}</span>
-											</Fragment>
-										))
-									: "請先填寫可用的參與者編號。"}
+								{canUseLink ? (
+									meetingUrl.split(/(?=[?&])/).map((part, i) => (
+										<Fragment key={i}>
+											{i > 0 && <wbr />}
+											<span className="whitespace-nowrap">{part}</span>
+										</Fragment>
+									))
+								) : (
+									<>
+										<div>
+											<p role="alert" id="join-error" className="font-medium text-red-800">
+												{errorMessage}
+											</p>
+											{!conflict && <p>請先填寫可用的參與者編號。</p>}
+										</div>
+										{conflict && (
+											<Button type="button" variant="outline" className="h-11 px-2" onClick={() => chooseId(suggestion)}>
+												改用 {suggestion} 號
+											</Button>
+										)}
+									</>
+								)}
 							</div>
 							{canUseLink && copyResult?.url === meetingUrl && !copied && (
 								<p role="alert" className="text-sm text-red-800">
 									無法存取剪貼簿，請長按上方連結或使用鍵盤手動複製。
 								</p>
 							)}
-							<div
-								className={cn(
-									"grid gap-2",
-									presenceUnavailable ? "grid-cols-[1fr_auto_1.2fr] max-md:[&_svg]:hidden sm:max-md:gap-1 sm:max-md:[&_button]:px-1" : "grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
-								)}
-							>
-								{presenceUnavailable && retryButton}
+							<div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 max-[360px]:[&_svg]:hidden sm:max-md:[&_svg]:hidden">
 								<Button
 									type="button"
 									variant={presenceUnavailable ? "outline" : "default"}
@@ -419,6 +400,19 @@ export function HomePage() {
 									{isCheckingParticipantId ? "檢查中…" : "進入會議"}
 								</Button>
 							</div>
+							{presenceUnavailable && (
+								<div role="status" className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 pl-2 pr-1 py-1 short:py-0 text-sm leading-5 text-amber-950">
+									<WifiOff className="size-4 shrink-0 max-[360px]:hidden" />
+									<p>
+										無法確認編號，<strong>目前無法進入會議</strong>。
+									</p>
+									{retryButton}
+								</div>
+							)}
+							{canUseLink && !presenceUnavailable && presence?.session !== session && (
+								<span className="justify-self-start rounded bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-950">未驗證</span>
+							)}
+							{templatesUnavailable && !presenceUnavailable && retryButton}
 						</section>
 					</div>
 				</form>

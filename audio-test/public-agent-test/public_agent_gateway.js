@@ -674,6 +674,7 @@ function ensureMixedAudioPipeline() {
 
 		const pcmRms = calculateRms(downsampled);
 		const pcmPeak = calculatePeak(downsampled);
+		window.showLevel?.(pcmPeak);
 
 		if (SHOW_RMS) {
 			const now = Date.now();

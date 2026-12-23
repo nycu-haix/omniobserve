@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../ui/Button";
 
-export function RankingViewport({ count, colorFrom, children }: { count: number; colorFrom: number; children: ReactNode }) {
+export function RankingViewport({ composite, count, colorFrom, children }: { composite: boolean; count: number; colorFrom: number; children: ReactNode }) {
 	const viewport = useRef<HTMLDivElement>(null);
 	const [visible, setVisible] = useState(count);
 	const [atEnd, setAtEnd] = useState(false);
@@ -62,12 +62,12 @@ export function RankingViewport({ count, colorFrom, children }: { count: number;
 			</div>
 			<div ref={viewport} className="overflow-auto rounded-lg border bg-background [mask-composite:intersect] xl:max-h-[calc(100dvh-16rem)]" tabIndex={0} role="region" aria-label="各參與者的排序差異">
 				<table
-					className="w-full table-fixed border-separate border-spacing-0 text-left text-sm [&_td]:border-b min-w-[calc(140px+var(--people)*50px)] md:min-w-[calc(184px+var(--people)*50px)]"
-					style={{ "--people": count } as CSSProperties}
+					className="w-full table-fixed border-separate border-spacing-0 text-left text-sm [&_td]:border-b min-w-[calc(28px+var(--item)+var(--people)*42px)]"
+					style={{ "--people": count, "--item": composite ? "min(224px, 49vw)" : "140px" } as CSSProperties}
 				>
 					<colgroup>
 						<col className="w-7" />
-						<col className={count ? "w-28 md:w-[156px]" : undefined} />
+						<col className={count ? "w-[var(--item)]" : undefined} />
 						{count > 0 && <col span={count} />}
 					</colgroup>
 					{children}

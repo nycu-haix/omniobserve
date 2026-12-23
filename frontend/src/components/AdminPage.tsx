@@ -255,7 +255,7 @@ const DEFAULT_ADMIN_LEFT_SIDEBAR_WIDTH = 360;
 const DEFAULT_ADMIN_RIGHT_SIDEBAR_WIDTH = 448;
 const MIN_ADMIN_LEFT_SIDEBAR_WIDTH = 360;
 const MIN_ADMIN_RIGHT_SIDEBAR_WIDTH = 320;
-const MIN_ADMIN_CENTER_COLUMN_WIDTH = 520;
+const MIN_ADMIN_CENTER_COLUMN_WIDTH = 380;
 const ADMIN_LEFT_SIDEBAR_WIDTH_STORAGE_KEY = "omni.admin.leftSidebarWidth";
 const ADMIN_RIGHT_SIDEBAR_WIDTH_STORAGE_KEY = "omni.admin.rightSidebarWidth";
 const PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD = 3;
@@ -327,8 +327,8 @@ const EMPTY_PUBLIC_NOW_DIAGNOSTICS: PublicNowDiagnostics = {
 	transcriptSegmentId: null
 };
 
-function getAdminAvailableLayoutWidth() {
-	return window.innerWidth - 32 - 48;
+function getAdminAvailableLayoutWidth(viewportWidth = window.innerWidth) {
+	return viewportWidth - 32 - 48;
 }
 
 function clampAdminLeftSidebarWidth(width: number, rightSidebarWidth: number) {
@@ -336,8 +336,8 @@ function clampAdminLeftSidebarWidth(width: number, rightSidebarWidth: number) {
 	return Math.min(Math.max(width, MIN_ADMIN_LEFT_SIDEBAR_WIDTH), maxWidth);
 }
 
-function clampAdminRightSidebarWidth(width: number, leftSidebarWidth: number) {
-	const maxWidth = Math.max(MIN_ADMIN_RIGHT_SIDEBAR_WIDTH, getAdminAvailableLayoutWidth() - leftSidebarWidth - MIN_ADMIN_CENTER_COLUMN_WIDTH);
+function clampAdminRightSidebarWidth(width: number, leftSidebarWidth: number, viewportWidth = window.innerWidth) {
+	const maxWidth = Math.max(MIN_ADMIN_RIGHT_SIDEBAR_WIDTH, getAdminAvailableLayoutWidth(viewportWidth) - leftSidebarWidth - MIN_ADMIN_CENTER_COLUMN_WIDTH);
 	return Math.min(Math.max(width, MIN_ADMIN_RIGHT_SIDEBAR_WIDTH), maxWidth);
 }
 
@@ -960,10 +960,14 @@ export function AdminPage() {
 		const storedWidth = Number(window.localStorage.getItem(ADMIN_LEFT_SIDEBAR_WIDTH_STORAGE_KEY) ?? DEFAULT_ADMIN_LEFT_SIDEBAR_WIDTH);
 		return clampAdminLeftSidebarWidth(Number.isFinite(storedWidth) ? storedWidth : DEFAULT_ADMIN_LEFT_SIDEBAR_WIDTH, MIN_ADMIN_RIGHT_SIDEBAR_WIDTH);
 	});
-	const [rightSidebarWidth, setRightSidebarWidth] = useState(() => {
-		const storedWidth = Number(window.localStorage.getItem(ADMIN_RIGHT_SIDEBAR_WIDTH_STORAGE_KEY) ?? DEFAULT_ADMIN_RIGHT_SIDEBAR_WIDTH);
-		return clampAdminRightSidebarWidth(Number.isFinite(storedWidth) ? storedWidth : DEFAULT_ADMIN_RIGHT_SIDEBAR_WIDTH, leftSidebarWidth);
+	// A task with a phase-one builder has longer, composite ranking labels.
+	const compositeRanking = phase1Components.length > 0;
+	const [preferredRightWidth, setRightSidebarWidth] = useState(() => {
+		const stored = Number(window.localStorage.getItem(ADMIN_RIGHT_SIDEBAR_WIDTH_STORAGE_KEY));
+		return Number.isFinite(stored) && stored >= MIN_ADMIN_RIGHT_SIDEBAR_WIDTH ? stored : null;
 	});
+	const [layoutWidth, setLayoutWidth] = useState(() => window.innerWidth);
+	const rightSidebarWidth = clampAdminRightSidebarWidth(preferredRightWidth ?? (compositeRanking ? 548 : DEFAULT_ADMIN_RIGHT_SIDEBAR_WIDTH), leftSidebarWidth, layoutWidth);
 	const [resizeCursor, setResizeCursor] = useState<"col-resize" | null>(null);
 	const [rankingsCopied, setRankingsCopied] = useState(false);
 	const [highlightedIdeaBlockIds, setHighlightedIdeaBlockIds] = useState<number[]>([]);
@@ -1399,25 +1403,20 @@ export function AdminPage() {
 	useEffect(() => {
 		const handleResize = () => {
 			if (window.innerWidth < 1280) return;
-			setLeftSidebarWidth(currentLeft => {
-				const nextLeft = clampAdminLeftSidebarWidth(currentLeft, rightSidebarWidth);
-				setRightSidebarWidth(currentRight => clampAdminRightSidebarWidth(currentRight, nextLeft));
-				return nextLeft;
-			});
+			setLeftSidebarWidth(current => clampAdminLeftSidebarWidth(current, MIN_ADMIN_RIGHT_SIDEBAR_WIDTH));
+			setLayoutWidth(window.innerWidth);
 		};
-
-		handleResize();
 		window.addEventListener("resize", handleResize);
 		return () => window.removeEventListener("resize", handleResize);
-	}, [rightSidebarWidth]);
+	}, []);
 
 	useEffect(() => {
 		if (window.innerWidth >= 1280) window.localStorage.setItem(ADMIN_LEFT_SIDEBAR_WIDTH_STORAGE_KEY, String(leftSidebarWidth));
 	}, [leftSidebarWidth]);
 
 	useEffect(() => {
-		if (window.innerWidth >= 1280) window.localStorage.setItem(ADMIN_RIGHT_SIDEBAR_WIDTH_STORAGE_KEY, String(rightSidebarWidth));
-	}, [rightSidebarWidth]);
+		if (preferredRightWidth !== null) window.localStorage.setItem(ADMIN_RIGHT_SIDEBAR_WIDTH_STORAGE_KEY, String(preferredRightWidth));
+	}, [preferredRightWidth]);
 
 	const admin = useAdminRealtimeSocket("admin", roomName, adminClientId, recordEvent);
 	const board = useAdminRealtimeSocket("board", roomName, adminClientId, recordEvent);
@@ -1448,6 +1447,18 @@ export function AdminPage() {
 		if (running) requestSwitch({ countdown });
 		else startCountdown(countdown);
 	};
+	useEffect(() => {
+		if (!resizeCursor) return;
+		const { style } = document.body;
+		const { cursor, userSelect } = style;
+		style.cursor = resizeCursor;
+		style.userSelect = "none";
+		return () => {
+			style.cursor = cursor;
+			style.userSelect = userSelect;
+		};
+	}, [resizeCursor]);
+
 	const handleLeftSidebarResizeStart = (event: React.PointerEvent<HTMLButtonElement>) => {
 		event.preventDefault();
 		const resizeHandle = event.currentTarget;
@@ -1464,16 +1475,12 @@ export function AdminPage() {
 				resizeHandle.releasePointerCapture(event.pointerId);
 			}
 			setResizeCursor(null);
-			document.body.style.cursor = "";
-			document.body.style.userSelect = "";
 			window.removeEventListener("pointermove", handlePointerMove);
 			window.removeEventListener("pointerup", handlePointerUp);
 			window.removeEventListener("pointercancel", handlePointerUp);
 		};
 
 		setResizeCursor("col-resize");
-		document.body.style.cursor = "col-resize";
-		document.body.style.userSelect = "none";
 		window.addEventListener("pointermove", handlePointerMove);
 		window.addEventListener("pointerup", handlePointerUp);
 		window.addEventListener("pointercancel", handlePointerUp);
@@ -1494,16 +1501,12 @@ export function AdminPage() {
 				resizeHandle.releasePointerCapture(event.pointerId);
 			}
 			setResizeCursor(null);
-			document.body.style.cursor = "";
-			document.body.style.userSelect = "";
 			window.removeEventListener("pointermove", handlePointerMove);
 			window.removeEventListener("pointerup", handlePointerUp);
 			window.removeEventListener("pointercancel", handlePointerUp);
 		};
 
 		setResizeCursor("col-resize");
-		document.body.style.cursor = "col-resize";
-		document.body.style.userSelect = "none";
 		window.addEventListener("pointermove", handlePointerMove);
 		window.addEventListener("pointerup", handlePointerUp);
 		window.addEventListener("pointercancel", handlePointerUp);
@@ -1524,7 +1527,7 @@ export function AdminPage() {
 
 		event.preventDefault();
 		const direction = event.key === "ArrowLeft" ? 1 : -1;
-		setRightSidebarWidth(current => clampAdminRightSidebarWidth(current + direction * 24, leftSidebarWidth));
+		setRightSidebarWidth(clampAdminRightSidebarWidth(rightSidebarWidth + direction * 24, leftSidebarWidth));
 	};
 	const runCommand = (command: AdminCommand, success: string) => {
 		window.clearTimeout(statusTimer.current);
@@ -2105,7 +2108,7 @@ export function AdminPage() {
 
 	return (
 		<main
-			className="flex h-dvh min-h-0 flex-col bg-muted/40 text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-sm [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
+			className="flex h-dvh min-h-0 flex-col bg-slate-100 max-md:pb-[calc(45px+env(safe-area-inset-bottom))] text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-sm [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
 			style={adminLayoutStyle}
 		>
 			<dialog
@@ -2145,8 +2148,8 @@ export function AdminPage() {
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
 
 			<header className="flex max-md:px-2 max-md:py-0 max-md:gap-x-1 max-md:gap-y-0 md:max-xl:grid md:max-xl:grid-cols-[minmax(0,1fr)_20rem] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3 short:gap-x-2 short:gap-y-0 short:px-2 short:py-0">
-				<div className="flex w-full min-w-0 items-center gap-2 md:w-auto md:flex-1 max-md:justify-between">
-					<h1 className="flex min-w-0 items-baseline text-sm font-semibold md:text-base xl:text-lg short:!text-[13px]" title={roomName}>
+				<div className="flex w-full min-w-0 items-center gap-2 md:w-auto md:flex-1 max-md:gap-1.5">
+					<h1 className="flex min-w-0 items-baseline text-sm font-semibold max-md:tracking-tight md:text-base xl:text-lg short:!text-[13px]" title={roomName}>
 						<span className="mr-2 shrink-0 text-sm font-medium text-slate-600 max-md:hidden short:hidden">Admin</span>
 						<button
 							type="button"
@@ -2170,15 +2173,15 @@ export function AdminPage() {
 							{roomName}
 						</p>
 					</div>
-					<span className="flex shrink-0 items-center gap-1 text-sm font-medium max-md:text-[13px]" role="status" aria-label="在場人員摘要">
+					<span className="flex shrink-0 items-center gap-1 text-sm font-medium max-md:ml-auto max-md:text-[13px]" role="status" aria-label="在場人員摘要">
 						<Users className="size-4 max-md:hidden" />
 						{presenceUpdatedAt ? `${presenceConnected ? "" : "上次 "}${participants.length} 人` : "— 人"}
 					</span>
-					<span className="ml-auto shrink-0 text-sm font-medium md:hidden">{conditionName}</span>
+
 					<span
 						role="status"
 						className={cn(
-							"inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-sm font-medium max-md:py-0.5 short:p-0",
+							"inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-sm font-medium max-md:py-0.5 max-md:px-1.5 short:p-0",
 							connected ? "bg-emerald-50 text-emerald-900" : "bg-amber-100 text-amber-950"
 						)}
 					>
@@ -2201,7 +2204,7 @@ export function AdminPage() {
 					variant="outline"
 					aria-label="跳至 Public NOW"
 					aria-describedby="now-summary"
-					className="min-w-0 max-md:flex-1 gap-2 px-2 max-md:gap-1 md:w-auto xl:max-w-[28rem] text-sm"
+					className="min-w-0 max-md:flex-1 gap-2 px-2 max-md:gap-1 max-md:border-0 max-[360px]:[&_svg]:hidden max-md:bg-slate-100 max-md:shadow-none max-md:px-1.5 md:w-auto xl:max-w-[28rem] text-sm"
 					onClick={() => {
 						setView("controls");
 						requestAnimationFrame(() => {
@@ -2211,26 +2214,30 @@ export function AdminPage() {
 					}}
 				>
 					<span className="shrink-0">
-						<span className="max-[380px]:sr-only">Public </span>NOW
+						<span className="max-[375px]:sr-only">Public </span>NOW
 					</span>
-					<span id="now-summary" className="flex min-w-0 flex-1 items-center gap-2 max-md:flex-col max-md:items-start max-md:gap-0 max-md:leading-5">
+					<span id="now-summary" className="flex min-w-0 flex-1 items-center gap-2 max-md:gap-1">
 						{publicNowDiagnostics.receivedAtMs === null ? (
 							<span className="text-slate-600">—</span>
 						) : (
 							<>
-								<span className="max-w-full truncate font-semibold" title={publicNowLabel}>
+								<span className="min-w-0 truncate font-semibold" title={publicNowLabel}>
 									{publicNowLabel}
 								</span>
-								<span className={cn("md:ml-auto shrink-0 max-md:max-w-full max-md:truncate", !nowLive || isPublicNowStateStale ? "text-amber-900" : "text-slate-600")}>
+								<span className={cn("md:ml-auto shrink-0 max-md:order-first", !nowLive || isPublicNowStateStale ? "text-amber-900" : "text-slate-600")}>
 									{!nowLive ? "上次 · " : isPublicNowStateStale && "過期 · "}
-									{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : "尚未傳送"}
+									<span className="max-md:sr-only">{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : "尚未傳送"}</span>
 								</span>
 							</>
 						)}
 					</span>
 					<ArrowRight className="size-4 shrink-0" />
 				</Button>
-				<nav className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:p-0 md:w-80 xl:hidden short:p-0 short:text-[13px]" aria-label="管理頁面">
+				<nav
+					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1.25fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-white max-md:p-0 max-md:pb-[env(safe-area-inset-bottom)] md:w-80 xl:hidden short:p-0 short:text-[13px]"
+					aria-label="管理頁面"
+				>
+					<span className="self-center border-r px-2 text-[13px] font-medium text-slate-600 md:hidden">{conditionName || "—"}</span>
 					{(
 						[
 							["controls", "控制"],
@@ -2248,6 +2255,7 @@ export function AdminPage() {
 						>
 							{id === "controls" ? <Radio className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4" />}
 							{label}
+
 							{id === "records" && unreadIndicator}
 						</Button>
 					))}
@@ -2310,9 +2318,9 @@ export function AdminPage() {
 						onKeyDown={handleLeftSidebarResizeKeyDown}
 					/>
 
-					<div className="scroll-fade grid h-full grid-cols-1 content-start items-start gap-2 overflow-y-auto md:max-xl:grid-cols-2 xl:gap-1.5 xl:scroll-pt-64">
-						<div className="contents md:max-xl:grid md:max-xl:gap-2">
-							<section className="grid gap-2 rounded-lg border bg-card p-2.5 xl:gap-1.5 xl:py-1.5 xl:sticky xl:top-0 xl:z-10 xl:shadow-sm short:!static">
+					<div className="relative scroll-fade grid h-full grid-cols-1 content-start items-start overflow-y-auto md:max-xl:grid-cols-2 md:max-xl:gap-x-2 xl:scroll-pt-64">
+						<div className="contents md:max-xl:grid">
+							<section className="grid gap-1.5 rounded-t-lg border-b bg-card px-2.5 py-1.5 xl:sticky xl:top-0 xl:z-10 short:!static">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
 										<Radio className="size-4 text-slate-600" />
@@ -2335,12 +2343,12 @@ export function AdminPage() {
 										>
 											<span>
 												{PHASE_NAMES[phase.id]}
-												<span className={cn("block text-sm font-normal", taskPhases.length === 4 && "xl:ml-1 xl:inline")}>{phase.label}</span>
+												<span className={cn("block text-sm font-normal max-[360px]:text-[13px] max-[360px]:text-balance", taskPhases.length === 4 && "xl:ml-1 xl:inline")}>{phase.label}</span>
 											</span>
 										</Button>
 									))}
 								</div>
-								<div className="grid gap-1.5 border-t pt-2 xl:gap-1 xl:pt-1">
+								<div className="grid gap-1 border-t pt-1">
 									<div className="flex min-h-7 flex-wrap items-center justify-between gap-1 text-sm">
 										<label htmlFor="countdown-duration" className="font-semibold">
 											新的倒數（分鐘）
@@ -2385,7 +2393,7 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section className="rounded-lg border bg-card px-2.5 py-2 xl:py-1.5">
+							<section className="border-b bg-card px-2.5 py-1.5 md:max-xl:rounded-b-lg">
 								<header className="flex flex-wrap items-center gap-2">
 									<Users className="size-4 text-slate-600" />
 									<h2 className="text-sm font-semibold">
@@ -2408,7 +2416,14 @@ export function AdminPage() {
 											const name = getParticipantLabel(participant.id);
 											const { Icon: MicIcon, text: microphone } = describeMicrophone(participant);
 											return (
-												<div key={participant.id} className="flex items-center gap-1.5 py-0.5 text-sm">
+												<div
+													key={participant.id}
+													className={cn(
+														"flex items-center gap-1.5 py-0.5 max-md:py-0 text-sm",
+														!allMicsUnreported &&
+															"max-[410px]:grid max-[410px]:grid-cols-[minmax(0,1fr)_auto] max-[410px]:gap-y-0 max-[410px]:[&_select]:col-start-2 max-[410px]:[&_select]:row-start-1 max-[410px]:[&_select]:row-span-2"
+													)}
+												>
 													<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
 														<span className="truncate">{name}</span>
 														<span className="shrink-0 font-normal text-slate-600">#{participant.id}</span>
@@ -2472,8 +2487,8 @@ export function AdminPage() {
 								)}
 							</section>
 						</div>
-						<div className="contents md:max-xl:grid md:max-xl:gap-2">
-							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-lg border bg-card p-2.5 text-card-foreground xl:py-1.5 short:py-1">
+						<div className="contents md:max-xl:grid">
+							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-b-lg md:max-xl:rounded-t-lg bg-card px-2.5 py-1.5 text-card-foreground short:py-1">
 								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
 									<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 									<h2 className="text-sm font-semibold">
@@ -2580,7 +2595,7 @@ export function AdminPage() {
 									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
 								</div>
 							</section>
-							<section className="grid gap-2 rounded-lg border bg-card p-2.5 xl:py-1.5">
+							<section className="mt-2 grid gap-2 rounded-t-lg bg-slate-50 px-2.5 py-1.5">
 								<div className="grid gap-1.5">
 									<div className="flex items-center justify-between gap-2">
 										<h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -2618,7 +2633,7 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section className="grid gap-2 rounded-lg border bg-card px-2.5 py-2 xl:py-1.5">
+							<section className="grid gap-2 border-t bg-slate-50 px-2.5 py-1.5">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<div className="grid gap-0.5 text-sm text-slate-600">
 										<span className="font-medium text-foreground">任務資料包 · ZIP</span>
@@ -2642,7 +2657,7 @@ export function AdminPage() {
 								)}
 								{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗。</ErrorNotice>}
 							</section>
-							<details className="rounded-lg border bg-card px-3 py-2 text-sm xl:py-1.5">
+							<details className="rounded-b-lg border-t bg-slate-50 px-3 py-2 text-sm xl:py-1.5">
 								<summary className="cursor-pointer font-semibold">連線與同步</summary>
 								<div className="mt-2 grid gap-2">
 									<p className="text-sm text-slate-600">
@@ -2713,7 +2728,7 @@ export function AdminPage() {
 							)}
 						</header>
 						{ideas?.updatedAt && historyStatus.similarities?.failed && <p className="text-sm text-slate-600">提示紀錄未同步</p>}
-						<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] max-md:p-2 gap-2 xl:grid-cols-1">
+						<div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] max-md:p-2 gap-2">
 							<div className="relative">
 								<Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
 								<input
@@ -2721,13 +2736,13 @@ export function AdminPage() {
 									onChange={event => setQuery(event.target.value)}
 									type="search"
 									aria-label="搜尋逐字稿與想法"
-									placeholder="搜尋逐字稿與想法"
+									placeholder="想法或逐字稿"
 									className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none focus:border-ring"
 								/>
 							</div>
 							<select
 								aria-label="依參與者篩選"
-								className="min-w-0 rounded-md border border-input bg-background px-2 text-sm xl:hidden"
+								className="min-w-0 rounded-md border border-input bg-background px-2 text-sm"
 								value={selectedUserId}
 								onChange={e => setSelectedUserId(e.target.value === "all" ? "all" : Number(e.target.value))}
 							>
@@ -2739,32 +2754,7 @@ export function AdminPage() {
 								))}
 							</select>
 						</div>
-						<div className="hidden flex-wrap gap-2 xl:flex">
-							<Button
-								type="button"
-								size="sm"
-								className="text-sm"
-								aria-pressed={selectedUserId === "all"}
-								variant={selectedUserId === "all" ? "default" : "outline"}
-								onClick={() => setSelectedUserId("all")}
-							>
-								所有人
-							</Button>
-							{participantFilterOptions.map(userId => (
-								<Button
-									key={userId}
-									type="button"
-									size="sm"
-									className="h-auto min-h-8 max-w-full whitespace-normal text-sm"
-									aria-pressed={selectedUserId === userId}
-									variant={selectedUserId === userId ? "default" : "outline"}
-									onClick={() => setSelectedUserId(userId)}
-								>
-									{getParticipantLabel(userId)}
-								</Button>
-							))}
-						</div>
-						<div className="grid min-w-0 gap-2 rounded-md border bg-muted/40 p-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:rounded-none max-md:border-x-0 max-md:bg-slate-50 max-md:px-2 max-md:py-1 max-md:gap-0">
+						<div className="grid min-w-0 gap-2 border-y bg-slate-50 p-2 xl:-mx-3 xl:px-3 xl:-mb-3 max-md:sticky max-md:top-0 max-md:z-10 max-md:rounded-none max-md:border-x-0 max-md:bg-slate-50 max-md:px-2 max-md:py-1 max-md:gap-0">
 							<div className="min-w-0 text-sm max-md:flex max-md:items-center max-md:gap-2 max-md:text-[13px]">
 								<div className={cn("flex items-center gap-2 font-medium", selectedCueBlocks.length ? "max-md:order-last" : "max-md:shrink-0")}>
 									<div className={cn("flex items-center gap-2", selectedCueBlocks.length && "max-md:sr-only")}>
@@ -2778,7 +2768,7 @@ export function AdminPage() {
 										</Button>
 									)}
 								</div>
-								<p className="mt-1 text-sm text-muted-foreground max-md:mt-0 max-md:flex-1 max-md:text-[13px] max-md:max-h-16 max-md:overflow-y-auto" aria-live="polite">
+								<p className="mt-1 text-sm text-muted-foreground max-md:mt-0 max-md:flex-1 max-md:text-[13px] max-md:max-h-16 max-md:overflow-y-auto xl:max-h-24 xl:overflow-y-auto" aria-live="polite">
 									{!adminConnected || !cueCondition ? null : !isExperimentalCondition ? (
 										"對照組已停用相似提示。"
 									) : selectedCueBlocks.length > 0 ? (
@@ -2979,7 +2969,7 @@ export function AdminPage() {
 						onKeyDown={handleRightSidebarResizeKeyDown}
 					/>
 					<div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
-						<header className="flex items-center justify-between gap-3 border-b p-3 short:p-0">
+						<header className="flex items-center justify-between gap-3 border-b p-3 max-md:p-1 short:p-0">
 							<div className="grid w-full grid-cols-3 rounded-lg bg-muted p-1">
 								<Button
 									aria-pressed={activeTab === "ranking"}
@@ -3008,9 +2998,9 @@ export function AdminPage() {
 							</div>
 						</header>
 
-						<div key={activeTab} className="scroll-fade min-h-0 flex-1 overflow-y-auto p-3 max-md:p-2 short:p-1 !pb-5">
+						<div key={activeTab} className="scroll-fade min-h-0 flex-1 overflow-y-auto p-3 max-md:p-2 max-[350px]:px-0.5 short:p-1 !pb-5">
 							{activeTab === "ranking" && (
-								<div className="grid min-w-0 grid-cols-1 gap-3">
+								<div className="grid min-w-0 grid-cols-1 gap-2 max-md:gap-1">
 									<header className="flex items-center justify-between gap-3">
 										<div className="flex items-center gap-2">
 											<ClipboardList className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -3033,7 +3023,7 @@ export function AdminPage() {
 										<>
 											{rankingsCopyFailed && <ErrorNotice>無法存取剪貼簿，請改用下載按鈕儲存 CSV。</ErrorNotice>}
 											<SyncNote updatedAt={rankingUpdatedAt ?? boardRankingAt} live={adminRankingState ? rankingLive : boardConnected} />
-											<RankingViewport count={privateRankingColumns.length} colorFrom={PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD + 1}>
+											<RankingViewport composite={compositeRanking} count={privateRankingColumns.length} colorFrom={PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD + 1}>
 												<thead className="sticky top-0 z-20 bg-muted">
 													<tr className="border-b bg-muted/60">
 														<th className="sticky left-0 z-10 bg-muted px-1 py-2 font-semibold text-muted-foreground">#</th>
