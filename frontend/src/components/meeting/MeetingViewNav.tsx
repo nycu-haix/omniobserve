@@ -21,8 +21,8 @@ interface MeetingViewNavProps {
 /** Below the desktop breakpoint the meeting regions take turns filling the screen. */
 export function MeetingViewNav({ activeView, unreadCounts, onSelect, status }: MeetingViewNavProps) {
 	return (
-		<div className="flex min-w-0 items-center gap-2 xl:hidden">
-			<nav className="grid min-w-0 flex-1 grid-cols-4 rounded-lg bg-muted p-1 short:p-0.5" aria-label="會議區塊">
+		<div className="flex min-w-0 items-center gap-2 rail:row-span-full rail:flex-col rail:items-stretch rail:gap-1.5 xl:hidden">
+			<nav className="grid min-w-0 flex-1 grid-cols-4 rounded-lg bg-muted p-1 short:p-0.5 rail:grid-cols-1" aria-label="會議區塊">
 				{VIEWS.map(({ id, label, Icon }) => {
 					const isActive = activeView === id;
 					const unread = isActive ? 0 : (unreadCounts[id] ?? 0);
@@ -34,7 +34,7 @@ export function MeetingViewNav({ activeView, unreadCounts, onSelect, status }: M
 							aria-current={isActive ? "true" : undefined}
 							aria-label={unread > 0 ? `${label}，${unread} 則未讀` : label}
 							className={cn(
-								"relative inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium max-sm:flex-col max-sm:gap-0 max-sm:text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8",
+								"relative inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium max-sm:flex-col max-sm:gap-0 max-sm:text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8 rail:flex-col rail:gap-0.5 rail:text-xs rail:touch:min-h-11",
 								isActive ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
 							)}
 							onClick={() => onSelect(id)}
@@ -43,7 +43,7 @@ export function MeetingViewNav({ activeView, unreadCounts, onSelect, status }: M
 							<span className="whitespace-nowrap">{label}</span>
 							{unread > 0 && (
 								<span
-									className="grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 max-sm:absolute max-sm:left-1/2 max-sm:top-0 max-sm:ml-1.5 text-[11px] font-semibold leading-none text-destructive-foreground"
+									className="grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 max-sm:absolute max-sm:left-1/2 max-sm:top-0 max-sm:ml-1.5 rail:absolute rail:left-1/2 rail:top-0.5 rail:ml-1.5 text-[11px] font-semibold leading-none text-destructive-foreground"
 									aria-hidden="true"
 								>
 									{unread > 99 ? "99+" : unread}

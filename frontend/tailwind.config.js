@@ -54,6 +54,9 @@ export default {
 		plugin(({ addVariant }) => {
 			addVariant("touch", "@media (pointer: coarse)");
 			addVariant("short", "@media (max-height: 500px)");
+			// Phones held sideways: navigation and speech controls move beside the task.
+			// `:root` lets these win over the `sm:` and `md:` styles that also match there.
+			addVariant("rail", "@media (max-height: 500px) and (min-width: 640px) and (max-width: 1279px) { :root & }");
 		})
 	]
 };

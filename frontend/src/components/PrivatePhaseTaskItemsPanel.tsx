@@ -133,7 +133,8 @@ function KeywordChip({
 			)}
 			onClick={onSelect}
 			aria-pressed={isSelected}
-			aria-label={`選擇${kind === "component" ? "海報元件" : "改善動作"}：${option.label_zh}，${categoryLabel ? `${categoryLabel}，` : ""}${description}`}
+			aria-label={`選擇${kind === "component" ? "海報元件" : "改善動作"}：${option.label_zh}`}
+			aria-description={description}
 			title={description}
 		>
 			{showCategoryLabel && categoryLabel && (

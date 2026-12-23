@@ -286,16 +286,27 @@
         inset: 0 25%;
         border-inline: 2px solid white;
       }
+      /* A marker shows the reading; without audio the bands stay grey. */
+      .meter:has(#meterFill:not([data-zone])) {
+        background: #e2e8f0;
+      }
       #meterFill {
+        position: relative;
+        z-index: 1;
         width: 0;
+        min-width: 6px;
         height: 100%;
-        background: #047857;
+        border-right: 6px solid #0f172a;
+        background: rgb(4 120 87 / 45%);
+      }
+      #meterFill:not([data-zone]) {
+        visibility: hidden;
       }
       #meterFill[data-zone="low"] {
-        background: #a16207;
+        background: rgb(161 98 7 / 45%);
       }
       #meterFill[data-zone="high"] {
-        background: #b91c1c;
+        background: rgb(185 28 28 / 45%);
       }
       .stats {
         display: grid;
@@ -943,6 +954,7 @@
         }
 
         meterFill.style.width = "0%";
+        delete meterFill.dataset.zone;
         document.getElementById("volume").textContent = "等待音訊";
         document.getElementById("inputRate").textContent = "麥克風輸入待測";
         if (wasRunning) log("麥克風已停止");

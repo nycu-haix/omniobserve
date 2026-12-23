@@ -14,17 +14,17 @@ export function StatusBanner({ tone, title, detail, children }: StatusBannerProp
 	return (
 		<div
 			className={cn(
-				"flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border bg-background px-3 py-1.5 text-sm leading-5",
+				"flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border bg-background px-3 py-1.5 text-sm leading-5 rail:px-2 rail:text-[13px]",
 				tone === "error" ? "border-destructive/40 bg-destructive/5" : "bg-muted/50"
 			)}
 			role={tone === "error" ? "alert" : "status"}
 		>
 			<Icon className={cn("h-4 w-4 shrink-0", tone === "error" ? "text-destructive" : "text-muted-foreground")} aria-hidden="true" />
-			<p className="min-w-[min(14rem,70%)] flex-1">
+			<p className="min-w-[min(14rem,70%)] flex-1 rail:min-w-0 rail:basis-[75%]">
 				<span className={cn("font-medium", tone === "error" && "text-destructive")}>{title}</span>
 				<span className="text-muted-foreground"> · {detail}</span>
 			</p>
-			{children && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">{children}</div>}
+			{children && <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2 rail:w-full rail:justify-end rail:gap-1 rail:[&_button]:px-1.5 rail:[&_button]:text-xs">{children}</div>}
 		</div>
 	);
 }

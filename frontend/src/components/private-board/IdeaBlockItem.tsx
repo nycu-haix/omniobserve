@@ -357,7 +357,13 @@ export function IdeaBlockItem({
 				</button>
 			)}
 			{!isGenerating && (
-				<div className={cn("relative ml-auto flex flex-wrap items-center justify-end gap-1", isEditingTitle ? "mt-1.5 w-full gap-2" : "shrink-0 xl:-my-1")}>
+				<div
+					className={cn(
+						"relative ml-auto flex flex-wrap items-center justify-end gap-1",
+						isEditingTitle ? "mt-1.5 w-full gap-2" : "shrink-0 xl:-my-1",
+						shouldShowCue && similarityReasonTag && !isEditingTitle && "max-sm:-mt-2.5"
+					)}
+				>
 					{isEditingTitle ? (
 						<>
 							<span

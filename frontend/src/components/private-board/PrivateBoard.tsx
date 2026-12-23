@@ -3724,14 +3724,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	return (
 		<>
 			<section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
-				<header className={cn("private-board-header border-b p-3 max-xl:p-2", !onCollapse && visibleActiveTab === "public-chat" && "hidden")}>
+				<header className={cn("private-board-header border-b p-3 max-xl:p-2 rail:p-1", !onCollapse && visibleActiveTab === "public-chat" && "hidden")}>
 					<div className="private-board-toolbar">
 						{onCollapse && (
 							<Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="收合筆記" title="收合筆記" onClick={onCollapse}>
 								<ChevronRight className="h-4 w-4" />
 							</Button>
 						)}
-						<div className={cn("grid min-w-0 rounded-lg bg-muted p-1", onCollapse ? "grid-cols-3" : "col-span-full grid-cols-2")}>
+						<div className={cn("grid min-w-0 rounded-lg bg-muted p-1 rail:p-0.5 rail:touch:[&>button]:min-h-9", onCollapse ? "grid-cols-3" : "col-span-full grid-cols-2")}>
 							<Button
 								aria-pressed={visibleActiveTab === "transcript"}
 								size="sm"
@@ -3888,7 +3888,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 
 				{isIdeaBlocksTabActive && (
-					<footer className="border-t bg-card p-3 max-xl:p-2">
+					<footer className="border-t bg-card p-3 max-xl:p-2 rail:p-1">
 						<div className="grid gap-1.5">
 							<label htmlFor="manual-idea-input" className="text-xs font-medium text-muted-foreground short:sr-only">
 								新增 Idea Block

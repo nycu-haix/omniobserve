@@ -94,19 +94,23 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 			{visibleCues.map(cue => {
 				if (cue.kind === "phase-transition-summary") {
 					return (
-						<div className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm" key={cue.id} role="status">
+						<div
+							className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm rail:items-center rail:py-1"
+							key={cue.id}
+							role="status"
+						>
 							<div className="flex min-w-0 flex-1 items-start gap-2 text-sm">
 								<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-								<div className="grid gap-1.5">
+								<div className="grid gap-1.5 rail:flex rail:flex-wrap rail:items-center rail:gap-x-3 rail:gap-y-0">
 									<span>相似想法摘要</span>
-									<div className="grid gap-1 text-muted-foreground">
+									<div className="grid gap-1 text-muted-foreground rail:flex rail:gap-3">
 										<span>Same reason：{cue.sameReasonCount} 個</span>
 										<span>Different reason：{cue.differentReasonCount} 個</span>
 									</div>
 									{cuePager}
 								</div>
 							</div>
-							<Button aria-label="關閉相似想法摘要" className="-mr-1.5 -mt-1.5 h-8 w-8 shrink-0" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
+							<Button aria-label="關閉相似想法摘要" className="-mr-1.5 -mt-1.5 h-8 w-8 shrink-0 rail:mt-0" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
 								<X className="h-4 w-4" />
 							</Button>
 						</div>

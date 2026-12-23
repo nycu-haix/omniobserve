@@ -3012,7 +3012,7 @@ export function AdminPage() {
 														<tr key={rowIndex} className="border-b last:border-b-0">
 															<td className="sticky left-0 z-10 whitespace-nowrap bg-background px-1 py-1 font-semibold text-muted-foreground">{rowIndex + 1}</td>
 															<td className="sticky left-7 z-10 bg-background px-1 py-0.5 align-middle">
-																<span className="block whitespace-normal rounded-md bg-muted px-1 py-1 font-medium">
+																<span className="block whitespace-normal px-1 py-0.5 font-medium leading-5">
 																	{rankingLabels[publicRankingItems[rowIndex]] || publicRankingItems[rowIndex] || "無資料"}
 																</span>
 															</td>
@@ -3022,7 +3022,7 @@ export function AdminPage() {
 																const conflict = getRankConflict(publicItemId, rowIndex + 1, column.rankIndexById);
 																const privateOnlyLabel = privateOnlyItemId ? (rankingLabels[privateOnlyItemId] ?? privateOnlyItemId) : null;
 																return (
-																	<td key={column.key} className="px-1 py-1 max-md:px-0.5 max-md:py-0.5 text-center align-middle">
+																	<td key={column.key} className="px-0.5 py-0.5 text-center align-middle">
 																		{privateOnlyLabel ? (
 																			<span className="block whitespace-normal rounded-md bg-muted px-2 py-1 text-left font-medium" title={privateOnlyLabel}>
 																				{privateOnlyLabel}
@@ -3030,8 +3030,7 @@ export function AdminPage() {
 																		) : (
 																			<span
 																				className={cn(
-																					"inline-flex min-h-6 min-w-8 items-center justify-center rounded-md px-1.5 py-1 max-md:px-0.5 max-md:py-0.5 font-medium text-muted-foreground",
-																					!conflict?.isConflict && "bg-muted/60",
+																					"inline-flex min-h-6 min-w-8 items-center justify-center rounded-md px-1 py-0 font-medium text-muted-foreground",
 																					conflict?.isConflict && "ring-1 ring-muted-foreground/30"
 																				)}
 																				title={conflict ? `與 Public 排序差 ${conflict.amount} 位` : undefined}

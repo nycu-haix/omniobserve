@@ -15,16 +15,19 @@ import {
 	Loader2,
 	Lock,
 	Maximize,
+	Maximize2,
 	MessageSquare,
 	Mic,
 	MicOff,
 	Minimize,
+	Minimize2,
 	Radio,
 	Upload,
 	UserRound,
 	Users,
 	Video,
-	Volume2
+	Volume2,
+	ZoomIn
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useAudioStream } from "../hooks/useAudioStream";
@@ -396,11 +399,11 @@ function MicStatusIndicator({
 		>
 			<p className="flex min-w-0 items-center gap-1.5" role="status">
 				<span className={cn("h-2 w-2 shrink-0 rounded-full", ownTone === "active" ? "bg-emerald-600" : ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
-				<span className={cn("min-w-0 truncate text-sm font-semibold", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
+				<span className={cn("min-w-0 truncate text-sm font-semibold rail:whitespace-normal", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
 			</p>
 			<p className="flex min-w-0 items-center gap-1.5">
 				<Volume2 className={cn("-mx-0.5 h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
-				<span className="min-w-0 truncate">
+				<span className="min-w-0 truncate rail:whitespace-normal">
 					{statusLabel}
 					{snapshot.connected && !isCallDown && ` · 全場開麥 ${openMics.length} 人`}
 				</span>
@@ -431,7 +434,7 @@ function CompactPhaseStatus({ phase, endTimeMs, isInline = false }: { phase: Ses
 		<div
 			className={cn(
 				"shrink-0 rounded-md bg-muted px-2.5 py-1 text-[13px] leading-4",
-				isInline ? "flex h-8 items-center gap-2" : "grid justify-items-end short:flex short:items-center short:gap-2",
+				isInline ? "flex h-8 items-center gap-2" : "grid justify-items-end rail:justify-items-center rail:px-1 rail:text-center rail:text-xs",
 				isGroupPhase(phase) ? "bg-primary/10 text-primary" : "text-foreground/80"
 			)}
 			aria-label={isTimeUp ? `${phaseLabel} 時間到` : endTimeMs > 0 ? `${phaseLabel} 剩餘時間 ${formattedTime}` : phaseLabel}
@@ -440,7 +443,7 @@ function CompactPhaseStatus({ phase, endTimeMs, isInline = false }: { phase: Ses
 			<span className="sr-only" role="status">
 				{isTimeUp && `${phaseLabel} 時間到`}
 			</span>
-			<span className="whitespace-nowrap font-medium">{phaseLabel}</span>
+			<span className="whitespace-nowrap font-medium rail:whitespace-normal">{phaseLabel}</span>
 			{endTimeMs > 0 && <span className={cn("text-sm font-semibold leading-5 tabular-nums text-foreground", !isTimeUp && "font-mono")}>{formattedTime}</span>}
 		</div>
 	);
@@ -965,6 +968,7 @@ function SortableLostAtSeaItem({
 			className={cn(
 				"grid min-h-10 w-full shrink-0 cursor-grab xl:min-h-9 select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 xl:py-px short:py-0 [-webkit-touch-callout:none]",
 				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]",
+				!showImage && "xl:min-h-8",
 				isLocked && "cursor-default bg-muted/20",
 				isRankConflict && "border-muted-foreground/30",
 				isBeyondRankingLimit && "bg-muted/35 text-muted-foreground",
@@ -981,7 +985,7 @@ function SortableLostAtSeaItem({
 			{showImage && (
 				<button
 					type="button"
-					className="h-8 w-11 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14 short:touch:h-9 short:touch:w-12"
+					className="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14 short:touch:h-9 short:touch:w-12"
 					aria-label={`放大查看 ${item.label}`}
 					title="查看說明"
 					onClick={event => {
@@ -996,6 +1000,9 @@ function SortableLostAtSeaItem({
 					onMouseDown={event => event.stopPropagation()}
 				>
 					<TaskItemImage item={item} className="h-full w-full object-cover" />
+					<span className="absolute bottom-0 right-0 grid h-3.5 w-3.5 place-items-center rounded-tl bg-background/90 text-foreground" aria-hidden="true">
+						<ZoomIn className="h-3 w-3" />
+					</span>
 				</button>
 			)}
 			{isLocked ? (
@@ -1003,7 +1010,7 @@ function SortableLostAtSeaItem({
 					{isBeyondRankingLimit ? "不改" : item.rank}
 				</span>
 			) : (
-				<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
+				<span className="relative grid h-8 xl:h-7 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
 					<span className={cn("text-center", !isBeyondRankingLimit && "min-w-4")}>{isBeyondRankingLimit ? "不改" : item.rank}</span>
 					<ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
 					<select
@@ -1070,7 +1077,7 @@ function SortableLostAtSeaItem({
 				<button
 					ref={setActivatorNodeRef}
 					type="button"
-					className="grid h-8 w-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-11 short:touch:h-9"
+					className="grid h-8 w-8 xl:h-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-11 short:touch:h-9"
 					{...attributes}
 					aria-label={`調整順序：${itemAriaLabel}`}
 				>
@@ -1167,14 +1174,16 @@ function LostAtSeaRankingPanel({
 				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:max-h-5 md:overflow-hidden", !pausedReason && "short:text-xs short:leading-4")}>
 					<span className={cn(pausedReason ? "flex items-center gap-1.5 font-medium text-foreground" : "short:hidden")}>
 						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
-						{scope === "public" && <span className="md:hidden">全組共用，</span>}共 {items.length} 項，{pausedReason ?? "拖曳或點名次調整"}
+						{scope === "public" && <span className="md:hidden">全組共用，</span>}
+						<span className={cn(hasRankDeltas && "md:max-2xl:hidden")}>共 {items.length} 項，</span>
+						{pausedReason ?? (
+							<>
+								拖曳或點名次<span className={cn(hasRankDeltas && "md:hidden")}>調整</span>
+							</>
+						)}
 					</span>
 					{!pausedReason && <span className={cn("short:hidden", hasRankDeltas && "md:hidden")}>第 1 名最優先</span>}
-					{hasRankDeltas && (
-						<span title="數字是與 Public 排序的名次差，差 4 名以上會上色">
-							▲ 比 Public 前、▼ 後<span className="md:hidden">（差 4 名以上上色）</span>
-						</span>
-					)}
+					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">▲ 比 Public 前、▼ 後，差 4 名以上上色</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1454,7 +1463,7 @@ function TaskWorkspace({
 
 		return (
 			<section className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="任務說明">
-				<div className="grid min-h-0 flex-1 content-start gap-3 overflow-auto rounded-md bg-muted/40 p-3 text-sm leading-6 text-foreground/90">
+				<div className="scroll-fade grid min-h-0 flex-1 content-start gap-3 overflow-auto rounded-md bg-muted/40 p-3 text-sm leading-6 text-foreground/90">
 					{referenceImageDisplaySrc && !isReferenceImageFailed && (
 						<button
 							type="button"
@@ -1613,9 +1622,10 @@ function TaskWorkspace({
 									{TASK_PANE_CONTENT_LABELS[content]}
 									{content === "public-ranking" && getRankingInteractionState("public", currentPhase, phase1BuilderEnabled) === "readonly" && "（參考）"}
 									{TASK_PANE_OWNERSHIP[content] && capstoneItemCount > 0 && (
-										<span className="hidden text-xs font-normal short:inline">
+										<span className="hidden whitespace-nowrap text-xs font-normal short:inline">
 											{" "}
-											· {TASK_PANE_OWNERSHIP[content]}，{capstoneItemCount} 項
+											· {TASK_PANE_OWNERSHIP[content]}
+											{paneContents.length < 3 && `，${capstoneItemCount} 項`}
 										</span>
 									)}
 									{content === "task-instructions" && isReferenceImageFailed && (
@@ -2785,7 +2795,7 @@ export default function MeetingRoom() {
 	return (
 		<main
 			className={cn(
-				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5",
+				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
 				isJitsiFocused && "xl:gap-x-0"
 			)}
 			style={meetingLayoutStyle}
@@ -2813,9 +2823,9 @@ export default function MeetingRoom() {
 					status={<CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} />}
 				/>
 			)}
-			{isCompactLayout && <div ref={setCueSlot} className={cn("col-start-1 row-start-2 -mb-2 min-w-0", isJitsiFocused && "hidden")} />}
+			{isCompactLayout && <div ref={setCueSlot} className={cn("col-start-1 row-start-2 -mb-2 min-w-0 rail:col-start-2 rail:row-start-1 rail:-mb-1.5", isJitsiFocused && "hidden")} />}
 			<div className="contents text-card-foreground xl:col-start-1 xl:row-start-1 xl:grid xl:min-h-0 xl:min-w-0 xl:grid-rows-[minmax(0,1fr)_auto_var(--jitsi-height)_auto] xl:gap-y-0.5">
-				<div className={cn("col-start-1 row-start-3 min-h-0 min-w-0 xl:row-start-1", activeView !== "task" && "max-xl:hidden", isJitsiFocused && "hidden")}>
+				<div className={cn("col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:row-start-1", activeView !== "task" && "max-xl:hidden", isJitsiFocused && "hidden")}>
 					<TaskWorkspace
 						currentPhase={currentPhase}
 						taskTitle={taskTitle}
@@ -2939,11 +2949,11 @@ export default function MeetingRoom() {
 
 				<div
 					className={cn(
-						"relative col-start-1 row-start-3 min-h-0 overflow-hidden bg-muted xl:row-start-3",
+						"relative col-start-1 row-start-3 min-h-0 overflow-hidden bg-muted rail:col-start-2 rail:row-start-2 xl:row-start-3",
 						// Kept mounted (not display:none) so the call keeps running while another view is open.
 						activeView !== "video" && !isJitsiFocused && "max-xl:pointer-events-none max-xl:invisible",
 						!isJitsiFocused && "rounded-lg border",
-						isJitsiFocused && "bg-black max-xl:row-span-2 max-xl:row-start-2 xl:row-span-3 xl:row-start-1",
+						isJitsiFocused && "bg-black max-xl:row-span-2 max-xl:row-start-2 rail:col-span-2 rail:col-start-1 rail:row-span-2 rail:row-start-1 xl:row-span-3 xl:row-start-1",
 						isVideoCollapsed && !isJitsiFocused && "border-transparent bg-transparent"
 					)}
 					role="region"
@@ -2988,20 +2998,21 @@ export default function MeetingRoom() {
 							<Button
 								type="button"
 								variant="outline"
-								size="icon"
-								className="absolute right-2 top-2 z-40 h-8 w-8 bg-background/90 shadow-sm backdrop-blur"
+								size="sm"
+								className="absolute right-2 top-2 z-40 h-8 gap-1.5 bg-background/90 shadow-sm backdrop-blur"
 								aria-label={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
 								title={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
 								aria-pressed={isJitsiFocused}
 								onClick={handleJitsiFocusToggle}
 							>
-								{isJitsiFocused ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+								{isJitsiFocused ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
+								{isJitsiFocused ? "退出放大" : "放大"}
 							</Button>
 						</>
 					)}
 				</div>
 
-				<div className="col-start-1 row-start-4 grid gap-1.5 xl:row-start-4 xl:pt-1">
+				<div className="col-start-1 row-start-4 grid gap-1.5 rail:col-start-3 rail:row-span-2 rail:row-start-1 rail:content-between rail:overflow-y-auto xl:row-start-4 xl:pt-1">
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
@@ -3034,7 +3045,7 @@ export default function MeetingRoom() {
 							)}
 						</StatusBanner>
 					)}
-					<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+					<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] rail:grid-cols-1">
 						<div className="flex min-w-0 items-center gap-2">
 							{isVideoCollapsed && (
 								<Button
@@ -3063,7 +3074,12 @@ export default function MeetingRoom() {
 								ownTone={isMicDisabledForRole ? "idle" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
 						</div>
-						<div className="order-last col-span-2 grid grid-cols-2 gap-2 sm:order-none sm:col-span-1 sm:flex sm:justify-center" id="speech-controls" role="group" aria-label="發言方式">
+						<div
+							className="order-last col-span-2 grid grid-cols-2 gap-2 sm:order-none sm:col-span-1 sm:flex sm:justify-center rail:grid rail:grid-cols-1 rail:touch:[&_button]:min-h-11"
+							id="speech-controls"
+							role="group"
+							aria-label="發言方式"
+						>
 							<Button
 								type="button"
 								variant={micMode === "public" ? "destructive" : "outline"}
@@ -3092,7 +3108,7 @@ export default function MeetingRoom() {
 								className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed text-muted-foreground disabled:opacity-70")}
 								variant={isWhisperRecording ? "default" : "outline"}
 								aria-pressed={micMode === "private" && !isMicBlocked}
-								disabled={isMicBlocked}
+								disabled={isMicBlocked || (micMode === "private" && participantTranscriptionEnabled !== true)}
 								onClick={() => void handleMic("private")}
 							>
 								{isWhisperLost || (micMode === "private" && !isWhisperRecording) ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
@@ -3175,7 +3191,7 @@ export default function MeetingRoom() {
 
 			<aside
 				className={cn(
-					"relative col-start-1 row-start-3 min-h-0 min-w-0 xl:col-start-2 xl:row-start-1 xl:min-w-[var(--private-board-width)]",
+					"relative col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:col-start-2 xl:row-start-1 xl:min-w-[var(--private-board-width)]",
 					activeView !== "board" && "max-xl:hidden",
 					isJitsiFocused && "hidden"
 				)}

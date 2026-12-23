@@ -41,10 +41,10 @@ export function RankingViewport({ count, children }: { count: number; children: 
 	return (
 		<>
 			<div className="text-sm leading-5 text-slate-600">
-				<p>排序版本：r0 尚未調整，r1 以上表示已更新。</p>
+				<p>r0 尚未調整，r1 以上已更新。</p>
 				{count ? (
 					<p>
-						▲ 個人排序較前，▼ 較後，— 與 Public 相同，無資料表示無法比較。
+						▲ 個人較前、▼ 較後、— 與 Public 相同。
 						{visible < count && (
 							<span className="mt-1 flex items-center justify-between gap-2">
 								<strong>
