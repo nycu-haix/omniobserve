@@ -3245,7 +3245,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			...ideaBlockChatShareNotices.map(notice => ({ id: notice.id, state: `${notice.id}:${notice.status}` }))
 		];
 		const changed = notices.filter(notice => !shownNoticeStatesRef.current.states.has(notice.state)).at(-1);
-		const latestId = changed?.id ?? shownNoticeStatesRef.current.latestId;
+		const previousId = shownNoticeStatesRef.current.latestId;
+		const latestId = changed?.id ?? (notices.some(notice => notice.id === previousId) ? previousId : (notices.at(-1)?.id ?? null));
 		shownNoticeStatesRef.current = { states: new Set(notices.map(notice => notice.state)), latestId };
 		if (maxCueNoticesHeight === undefined || !latestId) {
 			return;
