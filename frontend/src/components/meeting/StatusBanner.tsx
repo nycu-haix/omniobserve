@@ -24,7 +24,7 @@ export function StatusBanner({ tone, title, detail, shortDetail, isSingleLine = 
 			)}
 			role={tone === "error" ? "alert" : "status"}
 		>
-			<Icon className={cn("h-4 w-4 shrink-0", tone === "error" ? "text-destructive" : "text-muted-foreground")} aria-hidden="true" />
+			{!isSingleLine && <Icon className={cn("h-4 w-4 shrink-0", tone === "error" ? "text-destructive" : "text-muted-foreground")} aria-hidden="true" />}
 			<p className={cn("flex-1", isSingleLine ? "min-w-0 truncate" : "min-w-[min(11.5rem,60%)] rail:min-w-0 rail:basis-[75%]")} title={isSingleLine ? `${title} · ${detail}` : undefined}>
 				<span className={cn("font-medium", tone === "error" && "text-destructive")}>{title}</span>
 				<span className={cn("text-muted-foreground", shortDetail && "rail:hidden")}> · {detail}</span>

@@ -996,7 +996,7 @@ function SortableLostAtSeaItem({
 			: isBeyondRankingLimit && rankingLimit !== undefined
 				? `這個項目目前不會改動；拖到分隔線上方可納入排序，最多 ${rankingLimit} 個`
 				: hasRankDelta
-					? `比 Public 排序${rankDeltaDirection === "up" ? "前" : "後"} ${rankDeltaAmount} 位`
+					? `比 Public 排序${rankDeltaDirection === "up" ? "較前" : "較後"}，差 ${rankDeltaAmount} 位`
 					: undefined;
 	const itemAriaLabel = `${isBeyondRankingLimit ? "不改" : item.rank}. ${item.label}${item.componentLabel ? `，元件 ${item.componentLabel}` : ""}${item.actionLabel ? `，動作 ${item.actionLabel}` : ""}${isOwnItem ? `，此項目由 ${ownerLabel} 提出` : ""}`;
 
@@ -1736,7 +1736,7 @@ function TaskWorkspace({
 								</Button>
 							)}
 						</div>
-						{isNoticeUnderTabs && notice && <div className="max-sm:[&>div]:px-2 max-sm:[&>div]:py-1 max-sm:[&>div]:text-[13px] max-sm:[&_svg]:hidden">{notice}</div>}
+						{isNoticeUnderTabs && notice && <div className="max-sm:[&>div]:px-2 max-sm:[&>div]:py-1 max-sm:[&>div]:text-[13px]">{notice}</div>}
 						{isReferenceImageFailed && activeNarrowPane !== "task-instructions" && (
 							<StatusBanner tone="error" title="海報圖片沒有載入" detail="已選的內容不受影響。">
 								<Button type="button" variant="outline" size="sm" onClick={retryReferenceImage}>
