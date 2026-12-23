@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "../ui/Button";
 
-export function RankingViewport({ count, children }: { count: number; children: ReactNode }) {
+export function RankingViewport({ count, colorFrom, children }: { count: number; colorFrom: number; children: ReactNode }) {
 	const viewport = useRef<HTMLDivElement>(null);
 	const [visible, setVisible] = useState(count);
 	const [atEnd, setAtEnd] = useState(false);
@@ -44,7 +44,7 @@ export function RankingViewport({ count, children }: { count: number; children: 
 				<p>r0 尚未調整，r1 以上已更新。</p>
 				{count ? (
 					<p>
-						▲ 個人較前、▼ 較後、— 與 Public 相同。
+						▲ 個人較前、▼ 較後、— 與 Public 相同。<span className="whitespace-nowrap">差 {colorFrom} 名以上上色。</span>
 						{visible < count && (
 							<span className="mt-1 flex items-center justify-between gap-2">
 								<strong>
@@ -62,12 +62,12 @@ export function RankingViewport({ count, children }: { count: number; children: 
 			</div>
 			<div ref={viewport} className="overflow-auto rounded-lg border bg-background [mask-composite:intersect] xl:max-h-[calc(100dvh-16rem)]" tabIndex={0} role="region" aria-label="各參與者的排序差異">
 				<table
-					className="w-full table-fixed border-separate border-spacing-0 text-left text-sm [&_td]:border-b min-w-[calc(140px+var(--people)*50px)] md:min-w-[calc(140px+var(--people)*60px)]"
+					className="w-full table-fixed border-separate border-spacing-0 text-left text-sm [&_td]:border-b min-w-[calc(140px+var(--people)*50px)] md:min-w-[calc(184px+var(--people)*50px)]"
 					style={{ "--people": count } as CSSProperties}
 				>
 					<colgroup>
 						<col className="w-7" />
-						<col className={count ? "w-28" : undefined} />
+						<col className={count ? "w-28 md:w-[156px]" : undefined} />
 						{count > 0 && <col span={count} />}
 					</colgroup>
 					{children}

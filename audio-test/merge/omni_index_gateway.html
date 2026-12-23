@@ -79,6 +79,7 @@
       }
       button,
       input,
+      textarea,
       select {
         min-width: 0;
         min-height: 44px;
@@ -90,11 +91,22 @@
         font: inherit;
       }
       input,
+      textarea,
       select {
         width: 100%;
         border-color: #768498;
         font-size: 16px;
         font-weight: 400;
+      }
+      #jitsiUrlInput {
+        field-sizing: content;
+        resize: vertical;
+        overflow-wrap: anywhere;
+      }
+      #meetingDestination {
+        display: block;
+        margin-top: 4px;
+        user-select: all;
       }
       button {
         cursor: pointer;
@@ -166,28 +178,18 @@
         border-radius: 6px;
         padding: 14px;
         font:
-          13px/1.65 ui-monospace,
+          13px/22px ui-monospace,
           monospace;
       }
+      /* Keep the inset outside the scrolling text so auto-scroll shows whole lines. */
       pre:not(:empty) {
+        box-sizing: content-box;
         padding-block: 0;
+        border-block: 14px solid #0f172a;
+        max-height: 16lh;
+        max-height: round(down, calc(42vh - 28px), 1lh);
       }
-      pre:not(:empty)::before,
-      pre:not(:empty)::after {
-        content: "";
-        display: block;
-        position: sticky;
-        height: 16px;
-        pointer-events: none;
-      }
-      pre:not(:empty)::before {
-        top: 0;
-        background: linear-gradient(#0f172a, transparent);
-      }
-      pre:not(:empty)::after {
-        bottom: 0;
-        background: linear-gradient(transparent, #0f172a);
-      }
+
       .actions[hidden] {
         display: none;
       }
@@ -226,8 +228,9 @@
         header {
           margin-bottom: 12px;
         }
-        pre {
-          max-height: 60vh;
+        pre:not(:empty) {
+          max-height: 9lh;
+          max-height: round(down, calc(60vh - 28px), 1lh);
         }
       }
 
@@ -354,7 +357,7 @@
               <h2>會議</h2>
               <span id="jitsiStatus" class="omni-pill stopped">未加入</span>
             </div>
-            <p id="currentInfo"></p>
+            <p><span id="currentInfo"></span><span id="meetingDestination"></span></p>
             <div role="status" id="meetingNotice" class="notice">正在載入音訊測試程式…</div>
             <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
             <div id="recovery" role="region" aria-labelledby="checklistTitle" hidden>
@@ -413,7 +416,7 @@
               </label>
               <label class="wide">
                 Jitsi 會議網址
-                <input id="jitsiUrlInput" />
+                <textarea id="jitsiUrlInput" rows="3" spellcheck="false" autocapitalize="off"></textarea>
               </label>
               <label>
                 參與者編號

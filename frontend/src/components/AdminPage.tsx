@@ -21,6 +21,7 @@ import type { PublicChatMessage } from "../types";
 import { commandResult, countdownSeconds, type AdminCommand } from "./admin/commands";
 import { rankingAbbreviation } from "./admin/rankingAbbreviation";
 import { RankingViewport } from "./admin/RankingViewport";
+import { splitRoomName } from "./admin/roomName";
 import { PublicChatComposer, PublicChatMessages } from "./private-board/PublicChatPanel";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
@@ -249,6 +250,7 @@ const API_REFRESH_INTERVAL_MS = 5000;
 const ADMIN_PARTICIPANT_ID = "admin";
 const ADMIN_PARTICIPANT_ID_PREFIX = `${ADMIN_PARTICIPANT_ID}-`;
 const PUBLIC_CHAT_SEND_ACK_TIMEOUT_MS = 5000;
+const COLLAPSED_NOW_TARGET_COUNT = 3;
 const DEFAULT_ADMIN_LEFT_SIDEBAR_WIDTH = 360;
 const DEFAULT_ADMIN_RIGHT_SIDEBAR_WIDTH = 448;
 const MIN_ADMIN_LEFT_SIDEBAR_WIDTH = 360;
@@ -813,21 +815,16 @@ function useAdminRealtimeSocket(source: SocketSource, sessionId: string, adminCl
 	return { status, connectedAt, disconnectedAt, rejected, sendMessage, retry };
 }
 
-const ROOM_NAME_TAIL_LENGTH = 9;
-// Firefox has this only from version 125 on.
-const graphemeSegmenter = "Segmenter" in Intl ? new Intl.Segmenter() : null;
-
-/** Splits off the end of a room name without cutting an emoji or combined character in half. */
-function splitRoomName(roomName: string) {
-	const characters = graphemeSegmenter ? Array.from(graphemeSegmenter.segment(roomName), part => part.segment) : Array.from(roomName);
-	return [characters.slice(0, -ROOM_NAME_TAIL_LENGTH).join(""), characters.slice(-ROOM_NAME_TAIL_LENGTH).join("")];
-}
-
 // The deployed speech gateway does not report microphone state to the backend, so "not connected" may only mean
 // "not reported", and a connected socket has not necessarily carried sound yet. Say what is known and never present a missing report as a missing recording.
+const UNREPORTED_MIC_LABEL = "麥克風狀態未回報";
+function isMicrophoneUnreported(person: ParticipantPresence) {
+	return person.transcription_enabled && (!person.audio_connected || person.mic_mode === "off");
+}
+
 function describeMicrophone(participant: ParticipantPresence) {
 	if (!participant.transcription_enabled) return { Icon: MicOff, text: "此角色不收音" };
-	if (!participant.audio_connected || participant.mic_mode === "off") return { Icon: Mic, text: "麥克風狀態未回報" };
+	if (isMicrophoneUnreported(participant)) return { Icon: Mic, text: UNREPORTED_MIC_LABEL };
 	return { Icon: Mic, text: participant.mic_mode === "public" ? "已連線：公開發言" : participant.mic_mode === "private" ? "已連線：悄悄話" : "音訊已連線" };
 }
 
@@ -888,7 +885,8 @@ export function AdminPage() {
 	const [roomNameStart, roomNameEnd] = splitRoomName(roomName);
 	const adminClientId = useMemo(() => createAdminClientId(), []);
 	const [view, setView] = useState<"controls" | "ideas" | "records">("controls");
-	const [commandStatus, setCommandStatus] = useState<{ text: string; error?: boolean } | null>(null);
+	const [commandStatus, setCommandStatus] = useState("");
+	const [commandError, setCommandError] = useState("");
 	const pendingCommand = useRef<{ command: AdminCommand; success: string } | null>(null);
 	const statusTimer = useRef<number | undefined>(undefined);
 	const nowTimer = useRef<number | undefined>(undefined);
@@ -1025,6 +1023,7 @@ export function AdminPage() {
 	}, [participants]);
 	const analysisParticipantCount = useMemo(() => participants.filter(participant => isParticipantAnalysisRole(participant.participant_role)).length, [participants]);
 	const adminRankingParticipantCount = useMemo(() => participants.filter(participant => isAdminRankingRole(participant.participant_role)).length, [participants]);
+	const allMicsUnreported = participants.length > 0 && participants.every(isMicrophoneUnreported);
 	const transcriptionEnabledCount = useMemo(() => participants.filter(participant => participant.transcription_enabled).length, [participants]);
 	const nonRankingParticipantCount = participants.length - adminRankingParticipantCount;
 	const isAdminRankingParticipantId = useCallback(
@@ -1105,9 +1104,12 @@ export function AdminPage() {
 				window.clearTimeout(statusTimer.current);
 				pendingCommand.current = null;
 				if (result === "confirmed") {
-					setCommandStatus({ text: pending.success });
-					statusTimer.current = window.setTimeout(() => setCommandStatus(null), 3000);
-				} else setCommandStatus({ text: "無法儲存排序，階段未切換。請重試。", error: true });
+					setCommandStatus(pending.success);
+					statusTimer.current = window.setTimeout(() => setCommandStatus(""), 3000);
+				} else {
+					setCommandStatus("");
+					setCommandError("無法儲存排序，階段未切換。請重試。");
+				}
 			}
 		}
 		const receivedAtMs = Date.now();
@@ -1528,14 +1530,16 @@ export function AdminPage() {
 		window.clearTimeout(statusTimer.current);
 		pendingCommand.current = null;
 		if (!sendAdminMessage(command)) {
-			setCommandStatus({ text: "管理連線中斷，請在重新連線後再試。", error: true });
+			setCommandStatus("");
+			setCommandError("管理連線中斷，請在重新連線後再試。");
 			return;
 		}
 		pendingCommand.current = { command, success };
-		setCommandStatus({ text: "正在確認變更…" });
+		setCommandStatus("正在確認變更…");
 		statusTimer.current = window.setTimeout(() => {
 			pendingCommand.current = null;
-			setCommandStatus({ text: "尚未收到確認，請核對目前狀態後再試。", error: true });
+			setCommandStatus("");
+			setCommandError("尚未收到確認，請核對目前狀態後再試。");
 		}, 5000);
 	};
 	const requestSwitch = (target: NonNullable<typeof pendingSwitch>) => {
@@ -2140,19 +2144,19 @@ export function AdminPage() {
 			</dialog>
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
 
-			<header className="flex max-md:px-2 max-md:py-1 max-md:gap-x-1 max-md:gap-y-0.5 md:max-xl:grid md:max-xl:grid-cols-[minmax(0,1fr)_20rem] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3 short:gap-x-2 short:gap-y-0 short:px-2 short:py-0">
+			<header className="flex max-md:px-2 max-md:py-0 max-md:gap-x-1 max-md:gap-y-0 md:max-xl:grid md:max-xl:grid-cols-[minmax(0,1fr)_20rem] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3 short:gap-x-2 short:gap-y-0 short:px-2 short:py-0">
 				<div className="flex w-full min-w-0 items-center gap-2 md:w-auto md:flex-1 max-md:justify-between">
 					<h1 className="flex min-w-0 items-baseline text-sm font-semibold md:text-base xl:text-lg short:!text-[13px]" title={roomName}>
 						<span className="mr-2 shrink-0 text-sm font-medium text-slate-600 max-md:hidden short:hidden">Admin</span>
 						<button
 							type="button"
 							popoverTarget="admin-room"
-							className="relative flex min-w-0 text-left underline decoration-dotted decoration-slate-400 underline-offset-4 !min-h-6 before:absolute before:-inset-2.5"
+							className="flex min-w-0 items-center text-left underline decoration-dotted decoration-slate-400 underline-offset-4"
 							aria-label={`顯示完整會議名稱 ${roomName}`}
 						>
 							{/* Sessions share their beginning, so the end must stay readable. */}
 							<span className="truncate">{roomNameStart}</span>
-							<span className="shrink-0">{roomNameEnd}</span>
+							{roomNameEnd && <span className="shrink-0">{roomNameEnd}</span>}
 						</button>
 					</h1>
 					<div id="admin-room" popover="auto" className="m-auto w-[min(90vw,32rem)] rounded-lg border bg-card p-4 shadow-lg backdrop:bg-black/20">
@@ -2226,7 +2230,7 @@ export function AdminPage() {
 					</span>
 					<ArrowRight className="size-4 shrink-0" />
 				</Button>
-				<nav className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:p-0.5 md:w-80 xl:hidden short:p-0 short:text-[13px]" aria-label="管理頁面">
+				<nav className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:p-0 md:w-80 xl:hidden short:p-0 short:text-[13px]" aria-label="管理頁面">
 					{(
 						[
 							["controls", "控制"],
@@ -2249,6 +2253,18 @@ export function AdminPage() {
 					))}
 				</nav>
 			</header>
+			<p role="status" className="shrink-0 bg-emerald-50 px-3 py-1 text-center text-sm font-medium text-emerald-900 empty:py-0">
+				{commandStatus}
+			</p>
+			{commandError && (
+				<div role="alert" className="flex shrink-0 items-center justify-center gap-2 bg-red-50 px-2 text-sm text-red-900">
+					<AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+					{commandError}
+					<Button variant="ghost" size="icon" aria-label="關閉操作錯誤" onClick={() => setCommandError("")}>
+						<X className="size-4" />
+					</Button>
+				</div>
+			)}
 			{outage && (
 				<div role="alert" className="mx-2 mt-1 flex shrink-0 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-sm text-destructive">
 					<AlertCircle className="size-4 shrink-0" aria-hidden="true" />
@@ -2291,9 +2307,9 @@ export function AdminPage() {
 						onKeyDown={handleLeftSidebarResizeKeyDown}
 					/>
 
-					<div className="scroll-fade grid h-full grid-cols-1 content-start items-start gap-2 overflow-y-auto md:max-xl:grid-cols-2 xl:scroll-pt-64">
+					<div className="scroll-fade grid h-full grid-cols-1 content-start items-start gap-2 overflow-y-auto md:max-xl:grid-cols-2 xl:gap-1.5 xl:scroll-pt-64">
 						<div className="contents md:max-xl:grid md:max-xl:gap-2">
-							<section className="grid gap-2 rounded-lg border bg-card p-2.5 xl:sticky xl:top-0 xl:z-10 xl:shadow-sm short:!static">
+							<section className="grid gap-2 rounded-lg border bg-card p-2.5 xl:gap-1.5 xl:py-1.5 xl:sticky xl:top-0 xl:z-10 xl:shadow-sm short:!static">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
 										<Radio className="size-4 text-slate-600" />
@@ -2307,7 +2323,7 @@ export function AdminPage() {
 											key={phase.id}
 											type="button"
 											variant={currentPhase === phase.id ? "default" : "outline"}
-											className="h-auto min-h-9 touch:min-h-11 min-w-0 whitespace-normal px-1 py-1 text-center leading-5"
+											className={cn("h-auto min-h-9 touch:min-h-11 min-w-0 whitespace-normal px-1 py-1 text-center leading-5", taskPhases.length === 4 && "xl:py-2")}
 											title={phase.label}
 											aria-label={phase.label}
 											aria-pressed={currentPhase === phase.id}
@@ -2316,12 +2332,12 @@ export function AdminPage() {
 										>
 											<span>
 												{PHASE_NAMES[phase.id]}
-												<span className="block text-sm font-normal">{phase.label}</span>
+												<span className={cn("block text-sm font-normal", taskPhases.length === 4 && "xl:ml-1 xl:inline")}>{phase.label}</span>
 											</span>
 										</Button>
 									))}
 								</div>
-								<div className="grid gap-1.5 border-t pt-2">
+								<div className="grid gap-1.5 border-t pt-2 xl:gap-1 xl:pt-1">
 									<div className="flex flex-wrap items-center justify-between gap-1 text-sm">
 										<label htmlFor="countdown-duration" className="font-semibold">
 											新的倒數（分鐘）
@@ -2366,13 +2382,19 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section className="rounded-lg border bg-card px-2.5 py-2">
+							<section className="rounded-lg border bg-card px-2.5 py-2 xl:py-1.5">
 								<header className="flex flex-wrap items-center gap-2">
 									<Users className="size-4 text-slate-600" />
 									<h2 className="text-sm font-semibold">
 										在場人員 <span className="text-sm font-normal text-slate-600">Presence</span>
 									</h2>
 									<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
+									{allMicsUnreported && (
+										<span className="ml-auto flex items-center gap-1 text-sm text-slate-600">
+											<Mic className="size-4" aria-hidden="true" />
+											{UNREPORTED_MIC_LABEL}
+										</span>
+									)}
 									{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
 								</header>
 								{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
@@ -2383,15 +2405,17 @@ export function AdminPage() {
 											const name = getParticipantLabel(participant.id);
 											const { Icon: MicIcon, text: microphone } = describeMicrophone(participant);
 											return (
-												<div key={participant.id} className="flex items-center gap-1.5 py-1 text-sm">
+												<div key={participant.id} className="flex items-center gap-1.5 py-0.5 text-sm">
 													<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
 														<span className="truncate">{name}</span>
 														<span className="shrink-0 font-normal text-slate-600">#{participant.id}</span>
 													</p>
-													<span className="flex shrink-0 items-center gap-1 text-slate-600">
-														<MicIcon className="size-4" aria-hidden="true" />
-														{microphone}
-													</span>
+													{!allMicsUnreported && (
+														<span className="flex items-center gap-1 text-slate-600">
+															<MicIcon className="size-4" aria-hidden="true" />
+															{microphone}
+														</span>
+													)}
 													<select
 														aria-label={`${name} 的角色`}
 														className={cn("h-9 rounded-md border border-input px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
@@ -2446,8 +2470,8 @@ export function AdminPage() {
 							</section>
 						</div>
 						<div className="contents md:max-xl:grid md:max-xl:gap-2">
-							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="max-md:order-1 short:order-1 rounded-lg border bg-card p-2.5 text-card-foreground short:py-1">
-								<header className="mb-1.5 flex flex-wrap items-center gap-2 short:mb-0">
+							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-lg border bg-card p-2.5 text-card-foreground xl:py-1.5 short:py-1">
+								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
 									<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 									<h2 className="text-sm font-semibold">
 										目前討論 <span className="text-sm font-normal text-slate-600">Public NOW</span>
@@ -2464,7 +2488,7 @@ export function AdminPage() {
 										清除 NOW
 									</Button>
 								</header>
-								<div className="grid gap-2 short:gap-1">
+								<div className="grid gap-1">
 									<p className="text-sm leading-5 text-slate-600">
 										{publicNowDiagnostics.receivedAtMs !== null && publicNowTargetCount === 0 && (
 											<>
@@ -2478,13 +2502,15 @@ export function AdminPage() {
 									) : publicNowTargetCount === 0 ? null : (
 										<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-1 text-sm short:py-0.5">
 											<div className="min-w-0">
-												<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
+												<div className="flex flex-wrap items-baseline gap-x-2">
+													<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
+													<div className={cn("text-sm leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
+														{publicNowLatencyParts.join(" · ")}
+														{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
+													</div>
+												</div>
 												<div className="text-sm leading-5 text-muted-foreground">
 													{publicNowSourceLabel} · {publicNowMatchCount} 則想法 · {publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 份筆記` : "尚未傳送"}
-												</div>
-												<div className={cn("text-sm leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
-													{publicNowLatencyParts.join(" · ")}
-													{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
 												</div>
 											</div>
 											{publicNowTargetCount > 0 && (
@@ -2499,8 +2525,8 @@ export function AdminPage() {
 										</div>
 									)}
 									{publicNowTargets.length > 0 ? (
-										<div className="flex flex-wrap gap-1.5">
-											{publicNowTargets.slice(0, showAllNow ? undefined : 6).map(target => {
+										<div className="flex flex-wrap gap-1">
+											{publicNowTargets.slice(0, showAllNow ? undefined : COLLAPSED_NOW_TARGET_COUNT).map(target => {
 												const isSelected = target.kind === "component" ? publicNowComponentIds.includes(target.id) : publicNowTaskItemIds.includes(target.taskItemId);
 												return (
 													<Button
@@ -2508,7 +2534,7 @@ export function AdminPage() {
 														type="button"
 														size="sm"
 														variant={isSelected ? "default" : "outline"}
-														className="h-auto min-h-8 max-w-full whitespace-normal break-words px-2 py-1 text-center text-sm leading-5"
+														className="h-auto min-h-8 max-w-full whitespace-normal break-words px-1.5 py-1 text-center text-sm leading-5"
 														aria-pressed={isSelected}
 														onClick={() => selectPublicNowTarget(target)}
 														disabled={isSettingPublicNow || !nowLive}
@@ -2518,16 +2544,30 @@ export function AdminPage() {
 													</Button>
 												);
 											})}
+											{publicNowTargets.length > COLLAPSED_NOW_TARGET_COUNT && (
+												<Button
+													size="sm"
+													className="ml-auto px-1.5 text-sm"
+													variant="secondary"
+													disabled={isSettingPublicNow || !nowLive}
+													title={`共 ${publicNowTargets.length} 個項目`}
+													aria-expanded={showAllNow}
+													onClick={() => setShowAllNow(value => !value)}
+												>
+													{showAllNow ? (
+														"收合"
+													) : (
+														<>
+															顯示全部<span className="sr-only">（{publicNowTargets.length}）</span>
+														</>
+													)}
+												</Button>
+											)}
 										</div>
 									) : (
 										<p className="rounded-md border border-dashed bg-background p-3 text-sm leading-5 text-muted-foreground">
 											{taskConfigStatus !== "ready" ? "連線後顯示" : "這項任務沒有可手動指定的討論項目。"}
 										</p>
-									)}
-									{publicNowTargets.length > 6 && (
-										<Button variant="outline" disabled={isSettingPublicNow || !nowLive} aria-expanded={showAllNow} onClick={() => setShowAllNow(value => !value)}>
-											{showAllNow ? "收合" : `顯示全部（${publicNowTargets.length}）`}
-										</Button>
 									)}
 									{isSettingPublicNow && (
 										<p role="status" className="text-sm">
@@ -2537,7 +2577,7 @@ export function AdminPage() {
 									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
 								</div>
 							</section>
-							<section className="max-md:order-2 grid gap-2 rounded-lg border bg-card p-2.5">
+							<section className="grid gap-2 rounded-lg border bg-card p-2.5 xl:py-1.5">
 								<div className="grid gap-1.5">
 									<div className="flex items-center justify-between gap-2">
 										<h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -2574,13 +2614,8 @@ export function AdminPage() {
 										))}
 									</div>
 								</div>
-								{commandStatus && (
-									<p role="status" className={cn("rounded-md p-2 text-sm", commandStatus.error ? "bg-red-50 text-red-900" : "bg-emerald-50 text-emerald-900")}>
-										{commandStatus.text}
-									</p>
-								)}
 							</section>
-							<section className="grid gap-2 rounded-lg border bg-card px-2.5 py-2">
+							<section className="grid gap-2 rounded-lg border bg-card px-2.5 py-2 xl:py-1.5">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<div className="grid gap-0.5 text-sm text-slate-600">
 										<span className="font-medium text-foreground">任務資料包 · ZIP</span>
@@ -2604,7 +2639,7 @@ export function AdminPage() {
 								)}
 								{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗。</ErrorNotice>}
 							</section>
-							<details className="max-md:order-3 short:order-2 rounded-lg border bg-card px-3 py-2 text-sm">
+							<details className="rounded-lg border bg-card px-3 py-2 text-sm xl:py-1.5">
 								<summary className="cursor-pointer font-semibold">連線與同步</summary>
 								<div className="mt-2 grid gap-2">
 									<p className="text-sm text-slate-600">
@@ -2995,7 +3030,7 @@ export function AdminPage() {
 										<>
 											{rankingsCopyFailed && <ErrorNotice>無法存取剪貼簿，請改用下載按鈕儲存 CSV。</ErrorNotice>}
 											<SyncNote updatedAt={rankingUpdatedAt ?? boardRankingAt} live={adminRankingState ? rankingLive : boardConnected} />
-											<RankingViewport count={privateRankingColumns.length}>
+											<RankingViewport count={privateRankingColumns.length} colorFrom={PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD + 1}>
 												<thead className="sticky top-0 z-20 bg-muted">
 													<tr className="border-b bg-muted/60">
 														<th className="sticky left-0 z-10 bg-muted px-1 py-2 font-semibold text-muted-foreground">#</th>
@@ -3008,8 +3043,7 @@ export function AdminPage() {
 														{privateRankingColumns.map(column => (
 															<th key={column.key} title={column.label} aria-label={`${column.label} r${column.revision}`} className="px-1 py-1 text-center font-semibold">
 																<div className="grid justify-items-center gap-0.5">
-																	<span className="max-md:hidden">{column.label}</span>
-																	<span className="md:hidden">{column.abbreviation}</span>
+																	<span>{column.abbreviation}</span>
 																	<span className="shrink-0 rounded border bg-background px-1.5 py-0.5 text-sm font-medium text-muted-foreground">r{column.revision}</span>
 																</div>
 															</th>
@@ -3021,7 +3055,7 @@ export function AdminPage() {
 														<tr key={rowIndex} className="border-b last:border-b-0">
 															<td className="sticky left-0 z-10 whitespace-nowrap bg-background px-1 py-1 font-semibold text-muted-foreground">{rowIndex + 1}</td>
 															<td className="sticky left-7 z-10 bg-background px-1 py-0.5 align-middle">
-																<span className="block whitespace-normal px-1 py-0.5 font-medium leading-5">
+																<span className="block whitespace-normal px-1 py-0.5 font-medium leading-5 md:text-balance">
 																	{rankingLabels[publicRankingItems[rowIndex]] || publicRankingItems[rowIndex] || "無資料"}
 																</span>
 															</td>
