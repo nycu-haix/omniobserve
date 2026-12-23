@@ -18,9 +18,9 @@
         overflow-wrap: anywhere;
       }
       main {
-        max-width: 1000px;
+        max-width: 960px;
         margin: 0 auto;
-        padding: clamp(20px, 6vh, 64px) 24px;
+        padding: 32px 24px;
       }
       h1,
       h2,
@@ -29,7 +29,7 @@
         margin: 0;
       }
       h1 {
-        font-size: clamp(22px, 3vw, 30px);
+        font-size: clamp(22px, 3vw, 28px);
         line-height: 1.25;
       }
       h2 {
@@ -66,7 +66,7 @@
         grid-template-columns: minmax(0, 1fr);
       }
       .layout {
-        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .fields {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -204,7 +204,7 @@
       }
       @media (max-width: 760px) {
         main {
-          padding: 24px 14px;
+          padding: 18px 12px;
         }
         .layout {
           grid-template-columns: minmax(0, 1fr);
@@ -229,15 +229,77 @@
           max-height: round(down, calc(60vh - 28px), 1lh);
         }
       }
+      .brand {
+        margin: 0 0 4px;
+        font-weight: 600;
+      }
+      .test {
+        border-top: 3px solid #0f172a;
+        gap: 12px;
+      }
+      #testResult {
+        font-size: 18px;
+        line-height: 1.4;
+      }
+      .events {
+        grid-column: 1 / -1;
+      }
+      @media (max-height: 480px) {
+        header .brand {
+          display: none;
+        }
+        header p {
+          margin-top: 2px;
+        }
+        section {
+          padding: 12px;
+        }
+      }
+      .level {
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+      }
+      .level output {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        color: #475569;
+      }
+      progress {
+        display: block;
+        margin-top: 6px;
+        accent-color: #047857;
+        width: 100%;
+        height: 12px;
+      }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <h1>OmniObserve 音訊測試 · 悄悄話</h1>
+        <p class="brand">OmniObserve 音訊測試</p>
+        <h1>悄悄話</h1>
         <p>測試悄悄話模式的麥克風與音訊傳送。開始後請允許瀏覽器使用麥克風。</p>
       </header>
       <div class="layout">
+        <section class="stack test">
+          <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
+          <div class="notice" role="status" id="connection">正在載入音訊測試程式…</div>
+          <div id="recovery" class="actions" hidden>
+            <button id="checkBtn" hidden>檢查音訊網址</button>
+            <button id="retryBtn" class="primary">再試一次</button>
+          </div>
+          <div class="actions">
+            <button id="startBtn" class="primary" disabled>開始測試</button>
+            <button id="stopBtn" class="primary" disabled>停止測試</button>
+          </div>
+          <div class="level">
+            <div class="row">
+              <h2 id="levelTitle">麥克風峰值</h2>
+              <output id="levelLabel" aria-live="off">等待音訊</output>
+            </div>
+            <progress id="level" aria-labelledby="levelTitle" value="0" max="1"></progress>
+          </div>
+        </section>
         <section class="stack">
           <h2>悄悄話設定</h2>
           <div class="fields">
@@ -260,24 +322,27 @@
               <input id="apiWsUrl" type="url" />
             </label>
           </details>
-          <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
-          <div class="notice" role="status" id="connection">正在載入音訊測試程式…</div>
-          <div id="recovery" class="actions" hidden>
-            <button id="checkBtn" hidden>檢查音訊網址</button>
-            <button id="retryBtn" class="primary">再試一次</button>
-          </div>
-          <div class="actions">
-            <button id="startBtn" class="primary" disabled>開始測試</button>
-            <button id="stopBtn" class="primary" disabled>停止測試</button>
-          </div>
         </section>
-        <section>
+        <section class="events">
           <h2>事件紀錄</h2>
           <pre id="log" role="region" tabindex="0" aria-label="技術紀錄"></pre>
         </section>
       </div>
     </main>
     <script>
+      // Display the existing PCM peak only while samples are arriving.
+      const levelBar = document.getElementById("level");
+      const levelLabel = document.getElementById("levelLabel");
+      let resetLevel;
+      function showLevel(peak) {
+        levelBar.value = peak;
+        levelLabel.textContent = (100 * peak).toFixed(1) + "%";
+        clearTimeout(resetLevel);
+        resetLevel = setTimeout(() => {
+          levelBar.value = 0;
+          levelLabel.textContent = "等待音訊";
+        }, 800);
+      }
       function microphoneFailure(error) {
         if (!window.isSecureContext) return "無法使用麥克風，請以 HTTPS 或 localhost 開啟。";
         if (!navigator.mediaDevices?.getUserMedia) return "瀏覽器不支援麥克風存取，請更換瀏覽器。";

@@ -18,9 +18,9 @@
         overflow-wrap: anywhere;
       }
       main {
-        max-width: 1000px;
+        max-width: 960px;
         margin: 0 auto;
-        padding: clamp(20px, 6vh, 64px) 24px;
+        padding: 32px 24px;
       }
       h1,
       h2,
@@ -29,7 +29,7 @@
         margin: 0;
       }
       h1 {
-        font-size: clamp(22px, 3vw, 30px);
+        font-size: clamp(22px, 3vw, 28px);
         line-height: 1.25;
       }
       h2 {
@@ -63,7 +63,7 @@
         grid-template-columns: minmax(0, 1fr);
       }
       .layout {
-        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .fields {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -199,7 +199,7 @@
       }
       @media (max-width: 760px) {
         main {
-          padding: 24px 14px;
+          padding: 18px 12px;
         }
         .layout {
           grid-template-columns: minmax(0, 1fr);
@@ -226,18 +226,6 @@
       }
 
       @media (max-width: 760px) {
-        .layout > .stack {
-          display: contents;
-        }
-        .metrics {
-          order: 1;
-        }
-        .layout.testing .setup {
-          order: 2;
-        }
-        .events {
-          order: 3;
-        }
         .layout.testing #transcriptBox {
           max-height: 18vh;
           overflow-y: auto;
@@ -328,17 +316,44 @@
         color: #475569;
         font-size: 14px;
       }
+      .brand {
+        margin: 0 0 4px;
+        font-weight: 600;
+      }
+      .test {
+        border-top: 3px solid #0f172a;
+        gap: 12px;
+      }
+      #testResult {
+        font-size: 18px;
+        line-height: 1.4;
+      }
+      .events {
+        grid-column: 1 / -1;
+      }
+      @media (max-height: 480px) {
+        header .brand {
+          display: none;
+        }
+        header p {
+          margin-top: 2px;
+        }
+        section {
+          padding: 12px;
+        }
+      }
     </style>
   </head>
   <body>
     <main>
       <header>
-        <h1>OmniObserve 音訊測試 · 語音辨識</h1>
+        <p class="brand">OmniObserve 音訊測試</p>
+        <h1>語音辨識</h1>
         <p>允許麥克風權限後，說 2 到 5 秒中文並停頓約 1.2 秒，即可檢查語音辨識結果。</p>
       </header>
       <div class="layout">
         <div class="stack">
-          <section class="stack">
+          <section class="stack test">
             <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
             <div id="statusPill" class="notice" role="status">等待啟動</div>
             <div id="recovery" class="actions" hidden>
@@ -350,34 +365,15 @@
               <button id="stopBtn" class="primary" disabled>停止測試</button>
             </div>
           </section>
-          <details class="setup">
-            <summary>音訊連線設定</summary>
-            <div class="fields">
-              <label class="wide">
-                音訊網址（WebSocket）
-                <input id="wsUrlInput" autocomplete="off" />
-              </label>
-              <label>
-                會議名稱
-                <input id="roomInput" autocomplete="off" value="audio-diagnostic" />
-              </label>
-              <label>
-                音訊範圍
-                <select id="scopeInput">
-                  <option value="private">悄悄話</option>
-                  <option value="public">公開發言</option>
-                </select>
-              </label>
-              <label>
-                參與者編號
-                <input id="participantInput" autocomplete="off" value="diagnostic_user" />
-              </label>
-              <label>
-                顯示名稱
-                <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
-              </label>
+          <section class="stack">
+            <div class="row">
+              <h2>最新逐字稿</h2>
+              <span id="lastEvent">尚無事件</span>
             </div>
-          </details>
+            <div id="transcriptBox" aria-live="polite"><span class="placeholder">語音辨識完成後，這裡會顯示最新一段文字。</span></div>
+          </section>
+        </div>
+        <div class="stack">
           <section class="stack metrics">
             <div class="row">
               <h2>麥克風音量</h2>
@@ -410,27 +406,46 @@
               <small><span id="inputRate">麥克風輸入待測</span><br />傳送格式 16 kHz・單聲道・Float32 PCM</small>
             </details>
           </section>
-        </div>
-        <div class="stack">
-          <section class="stack">
-            <div class="row">
-              <h2>最新逐字稿</h2>
-              <span id="lastEvent">尚無事件</span>
+          <details class="setup">
+            <summary>音訊連線設定</summary>
+            <div class="fields">
+              <label class="wide">
+                音訊網址（WebSocket）
+                <input id="wsUrlInput" autocomplete="off" />
+              </label>
+              <label>
+                會議名稱
+                <input id="roomInput" autocomplete="off" value="audio-diagnostic" />
+              </label>
+              <label>
+                音訊範圍
+                <select id="scopeInput">
+                  <option value="private">悄悄話</option>
+                  <option value="public">公開發言</option>
+                </select>
+              </label>
+              <label>
+                參與者編號
+                <input id="participantInput" autocomplete="off" value="diagnostic_user" />
+              </label>
+              <label>
+                顯示名稱
+                <input id="displayNameInput" autocomplete="off" value="Diagnostic User" />
+              </label>
             </div>
-            <div id="transcriptBox" aria-live="polite"><span class="placeholder">語音辨識完成後，這裡會顯示最新一段文字。</span></div>
-          </section>
-          <section class="events">
-            <div class="row">
-              <h2>事件紀錄</h2>
-              <button id="clearBtn">清除紀錄</button>
-            </div>
-            <pre tabindex="0" id="logBox" role="region" aria-label="事件紀錄"></pre>
-            <details>
-              <summary>技術細節</summary>
-              <pre tabindex="0" id="eventData" aria-label="技術紀錄"></pre>
-            </details>
-          </section>
+          </details>
         </div>
+        <section class="events">
+          <div class="row">
+            <h2>事件紀錄</h2>
+            <button id="clearBtn">清除紀錄</button>
+          </div>
+          <pre tabindex="0" id="logBox" role="region" aria-label="事件紀錄"></pre>
+          <details>
+            <summary>技術細節</summary>
+            <pre tabindex="0" id="eventData" aria-label="技術紀錄"></pre>
+          </details>
+        </section>
       </div>
     </main>
     <script>

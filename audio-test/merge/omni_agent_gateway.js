@@ -64,6 +64,7 @@
 
   let selectedMode = DEFAULT_MODE;
   let recognized = false;
+  let testedMode = null;
   let tested = false;
   const failures = new Map();
   let ui = null;
@@ -348,7 +349,7 @@
   function revealFailedTest() {
     if (!failures.size || document.activeElement?.closest("details, input")) return;
     const result = document.getElementById("testResult");
-    if (result.getBoundingClientRect().top < 0) result.scrollIntoView({ block: "start" });
+    if (result.getBoundingClientRect().top < 0 || document.getElementById("recovery").getBoundingClientRect().bottom > innerHeight) result.scrollIntoView({ block: "start" });
   }
 
   function updateRecovery() {
@@ -370,7 +371,10 @@
       verdict = (recognized ? "辨識成功，但" : "") + "未通過：" + summary;
     }
     result.hidden = !tested && !failed;
-    result.textContent = "測試結果 · " + verdict;
+    result.dataset.failed = String(failed);
+    const outcome = document.createElement("span");
+    outcome.textContent = verdict;
+    result.replaceChildren((testedMode ? modeLabel(testedMode) : "") + "測試結果 · ", outcome);
 
     const connected = socket => socket?.readyState === WebSocket.OPEN ? "已連線" : socket?.readyState === WebSocket.CONNECTING ? "連線中" : "未連線";
     const status = {
@@ -379,6 +383,9 @@
       逐字稿: tested ? connected(agent.transcriptWs) : "尚未測試",
       麥克風: agent.micStream ? "已開啟" : tested ? "未開啟" : "尚未測試"
     };
+    const summary = document.getElementById("connectionSummary");
+    summary.hidden = failed || !tested;
+    summary.textContent = `音訊服務 · ${status.音訊服務}　逐字稿 · ${status.逐字稿}`;
     for (const row of recovery.querySelectorAll(".service")) {
       const name = row.dataset.service;
       const cause = failures.get(name);
@@ -389,9 +396,19 @@
       row.querySelector("p").textContent = cause || (interrupted ? "麥克風啟動失敗，連線已停止。" : "");
       row.querySelector("button").hidden = !cause && !interrupted;
     }
-    const actions = [...recovery.querySelectorAll("button"), ui.startModeBtn, ui.stopAgentBtn, ui.joinBtn, ui.refreshMicBtn];
+    // Independent private tests can recover without first joining Jitsi.
+    const priority = (testedMode || selectedMode) === "private"
+      ? ["retryMicBtn", "audioSettingsBtn", "transcriptSettingsBtn", "retryBtn"]
+      : ["retryBtn", "retryMicBtn", "audioSettingsBtn", "transcriptSettingsBtn"];
+    const checks = priority.map(id => document.getElementById(id));
+    const actions = [...checks, ui.startModeBtn, ui.stopAgentBtn, ui.joinBtn, ui.refreshMicBtn];
     const primary = actions.find(button => (!button.disabled || button.classList.contains("pending")) && !button.hidden);
     for (const button of actions) button.classList.toggle("primary", button === primary);
+    if (failed && checks.includes(primary)) {
+      const title = document.getElementById("checklistTitle");
+      title.textContent = "建議先檢查" + primary.parentElement.dataset.service;
+      if (title.nextElementSibling !== primary.parentElement) title.after(primary.parentElement);
+    }
   }
 
   function showMeetingStatus(message) {
@@ -564,7 +581,7 @@
     const waiting = state.mode === "public" && !state.jitsiJoined;
     ui.jitsiStatus.hidden = !state.jitsiJoined && !state.joinFailed;
     ui.agentStatus.hidden = !tested && !state.jitsiJoined;
-    ui.jitsiStatus.textContent = state.joinFailed ? "加入失敗" : state.joining ? "加入中" : state.jitsiJoined ? "已加入" : "未加入";
+    ui.jitsiStatus.textContent = "Jitsi · " + (state.joinFailed ? "加入失敗" : state.joining ? "加入中" : state.jitsiJoined ? "已加入" : "未加入");
     ui.jitsiStatus.className =
       "omni-pill " + (state.joinFailed ? "error" : state.jitsiJoined ? "running" : "stopped");
 
@@ -573,9 +590,9 @@
       "omni-pill " + (state.jitsiMicMuted ? "stopped" : "running");
 
     const transmission = localMicAgent.ws?.readyState !== WebSocket.OPEN ? "未連線" : localMicAgent.micStream ? "傳送中" : "等待麥克風";
-    ui.agentStatus.textContent = agentStatus.running
+    ui.agentStatus.textContent = "音訊 · " + (agentStatus.running
       ? `${transmission} · ${modeLabel(agentStatus.scope)}`
-      : waiting ? "尚未傳送" : state.mode === "public" && state.jitsiMicMuted ? "會議麥克風已靜音" : "已停止";
+      : waiting ? "尚未傳送" : state.mode === "public" && state.jitsiMicMuted ? "會議麥克風已靜音" : "已停止");
 
     ui.agentStatus.className =
       "omni-pill " + (agentStatus.running && localMicAgent.ws?.readyState === WebSocket.OPEN ? agentStatus.scope : "stopped");
@@ -689,6 +706,7 @@
       }
 
 			tested = true;
+			testedMode = scope;
 			recognized = false;
 			this.running = true;
 			this.scope = scope;
@@ -778,6 +796,7 @@
       // 不送 stop、不關 WebSocket，只送新的 start。
       this.ws.send(JSON.stringify(this.buildStartMessage(scope)));
 
+      testedMode = scope;
       recognized = false;
       this.log(`麥克風模式已切換：${modeLabel(oldScope)} → ${modeLabel(scope)}`);
       this.onStatusChange?.();
@@ -1140,6 +1159,7 @@
 
 				const rms = calculateRms(downsampled);
 				const peak = calculatePeak(downsampled);
+				window.showLevel?.(peak);
 
 				if (SHOW_RMS) {
 					const now = Date.now();
