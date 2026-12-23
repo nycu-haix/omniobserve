@@ -681,8 +681,10 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					</>
 				</div>
 			</div>
-			{/* One line at a time: while the builder is open, its next part matters more than the finished items. */}
-			{!isBuilderOpen && <ItemsBelowHint containerRef={scrollRef} itemCount={items.length} isCompact />}
+			{/* One line at a time: where the builder names its next parts, that matters more than the finished items. */}
+			<div className={cn("shrink-0", isBuilderOpen && "hidden short:block xl:block")}>
+				<ItemsBelowHint containerRef={scrollRef} itemCount={items.length} isCompact />
+			</div>
 			{isBuilderOpen && <SectionsBelowHint containerRef={scrollRef} className="short:hidden" />}
 			<div className={cn("flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2", isLoading && "hidden")}>
 				{/* Outside the builder, which is closed while items are only moved or deleted. */}

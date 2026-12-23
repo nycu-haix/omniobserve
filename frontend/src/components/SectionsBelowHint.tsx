@@ -13,7 +13,9 @@ export function SectionsBelowHint({ containerRef, className }: { containerRef: R
 			const below = [...container.querySelectorAll<HTMLElement>("[data-section-label]")]
 				.filter(section => section.getBoundingClientRect().bottom > bottom + 8)
 				.map(section => section.dataset.sectionLabel);
-			setLabels({ first: below.slice(0, -1).join("、"), last: below.at(-1) ?? "" });
+			const first = below.slice(0, -1).join("、");
+			const last = below.at(-1) ?? "";
+			setLabels(current => (current.first === first && current.last === last ? current : { first, last }));
 		};
 		update();
 		container.addEventListener("scroll", update, { passive: true });
