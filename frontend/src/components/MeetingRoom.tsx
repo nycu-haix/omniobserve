@@ -996,7 +996,7 @@ function SortableLostAtSeaItem({
 			: isBeyondRankingLimit && rankingLimit !== undefined
 				? `這個項目目前不會改動；拖到分隔線上方可納入排序，最多 ${rankingLimit} 個`
 				: hasRankDelta
-					? `與 Public 排序差 ${rankDeltaAmount} 位`
+					? `比 Public 排序${rankDeltaDirection === "up" ? "前" : "後"} ${rankDeltaAmount} 位`
 					: undefined;
 	const itemAriaLabel = `${isBeyondRankingLimit ? "不改" : item.rank}. ${item.label}${item.componentLabel ? `，元件 ${item.componentLabel}` : ""}${item.actionLabel ? `，動作 ${item.actionLabel}` : ""}${isOwnItem ? `，此項目由 ${ownerLabel} 提出` : ""}`;
 
@@ -1241,11 +1241,12 @@ function LostAtSeaRankingPanel({
 					))}
 				</div>
 			)}
+			{/* From tablets up this is one line, so that lists side by side start level. What does not fit is left out: the marks need their key most. */}
 			{items.length > 0 && !readOnly && (
 				<p
 					className={cn(
 						showImages && "xl:mb-1",
-						"flex shrink-0 flex-wrap gap-x-3 px-1 md:h-5 md:overflow-hidden text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 [@media(min-width:768px)_and_(min-height:501px)]:h-5 [@media(min-width:768px)_and_(min-height:501px)]:overflow-hidden text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5",
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
@@ -1256,7 +1257,11 @@ function LostAtSeaRankingPanel({
 						{pausedReason ?? "拖曳或點名次調整"}
 					</span>
 					{!pausedReason && <span className="order-last short:hidden max-md:order-none">第 1 名最優先</span>}
-					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">與 Public 相比：▲ 較前 ▼ 較後</span>}
+					{hasRankDeltas && (
+						<span className={cn(!pausedReason && "md:-order-1")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
+							與 Public 比：▲ 較前 ▼ 較後
+						</span>
+					)}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1606,10 +1611,12 @@ function TaskWorkspace({
 			aria-label="任務"
 		>
 			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:sr-only", isTitleInTabs && "sr-only")}>
-				<div className={cn("min-w-[min(12rem,50%)] flex-1", isNoticeBesideTitle && "flex items-center gap-3")}>
-					<h1 className={cn("text-base font-semibold leading-6 max-sm:leading-5", isNoticeBesideTitle && "min-w-0 flex-1 truncate")}>{taskTitle}</h1>
-					{/* Takes room only from the task name, never from the lists below or the controls beside it. */}
-					{isNoticeBesideTitle && <div className="-my-1 min-w-0">{headerNotice}</div>}
+				<div className={cn("min-w-[min(12rem,50%)] flex-1", headerStatus && "flex h-6 items-center gap-3")}>
+					<h1 className={cn("text-base font-semibold leading-6 max-sm:leading-5", headerStatus && "min-w-[5.5rem] flex-1 truncate")} title={taskTitle}>
+						{taskTitle}
+					</h1>
+					{/* One line of fixed height: the notice takes room only from the task name, never from the lists below. */}
+					{isNoticeBesideTitle && <div className="min-w-0">{headerNotice}</div>}
 				</div>
 				{headerNotice && !isNoticeBesideTitle && <div className="order-last basis-full">{headerNotice}</div>}
 				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:hidden")}>

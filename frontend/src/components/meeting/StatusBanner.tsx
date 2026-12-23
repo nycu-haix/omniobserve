@@ -20,7 +20,7 @@ export function StatusBanner({ tone, title, detail, shortDetail, isSingleLine = 
 			className={cn(
 				"flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border bg-background px-3 py-1.5 text-sm leading-5 rail:px-2 rail:text-[13px]",
 				tone === "error" ? "border-destructive/40 bg-destructive/5" : "bg-muted/50",
-				isSingleLine && "flex-nowrap"
+				isSingleLine && "flex-nowrap py-1"
 			)}
 			role={tone === "error" ? "alert" : "status"}
 		>
