@@ -283,6 +283,22 @@ function PrivatePhaseTaskItemRow({
 	);
 }
 
+// Turning a phone replaces this panel. A change still on its way must finish before the new panel loads the list,
+// or a second change could overtake it.
+const pendingChanges = new Map<string, Promise<unknown>>();
+
+function trackChange<T>(key: string, change: Promise<T>): Promise<T> {
+	const settled = change.then(
+		() => undefined,
+		() => undefined
+	);
+	pendingChanges.set(key, settled);
+	void settled.then(() => {
+		if (pendingChanges.get(key) === settled) pendingChanges.delete(key);
+	});
+	return change;
+}
+
 export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, builder }: PrivatePhaseTaskItemsPanelProps) {
 	const [items, setItems] = useState<PrivatePhaseTaskItem[]>([]);
 	const [form, setForm] = useState<PhaseTaskFormState>(() => createPhaseTaskForm());
@@ -297,6 +313,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const builderRef = useRef<HTMLDivElement | null>(null);
 	const listRef = useRef<HTMLDivElement | null>(null);
 	const participantUserId = getParticipantUserId(participantId);
+	const changeKey = `${sessionId}:${participantUserId}`;
 	const selectedComponent = builder.components.find(item => item.id === form.componentId);
 	const availableActions = getAllowedActionsForComponent(selectedComponent, builder.actions);
 	const selectedAction = availableActions.find(item => item.id === form.actionId);
@@ -348,11 +365,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		const timer = window.setTimeout(() => {
 			setIsLoading(true);
 			setError(null);
-			fetchPrivatePhaseTaskItems({
-				sessionName: sessionId,
-				userId: participantUserId,
-				signal: controller.signal
-			})
+			(pendingChanges.get(changeKey) ?? Promise.resolve())
+				.then(() => fetchPrivatePhaseTaskItems({ sessionName: sessionId, userId: participantUserId, signal: controller.signal }))
 				.then(nextItems => setItems(sortPrivatePhaseTaskItems(nextItems)))
 				.catch(loadError => {
 					if (loadError instanceof DOMException && loadError.name === "AbortError") {
@@ -372,7 +386,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 			window.clearTimeout(timer);
 			controller.abort();
 		};
-	}, [participantUserId, sessionId]);
+	}, [changeKey, participantUserId, sessionId]);
 
 	const saveTaskItem = async () => {
 		if (!selectedComponent || !selectedAction || isBusy) {
@@ -384,19 +398,25 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		try {
 			const detail = selectedActionRequiresDetail ? normalizedDetail : "";
 			if (editingItemId !== null) {
-				const updatedItem = await updatePrivatePhaseTaskItem(sessionId, participantUserId, editingItemId, {
-					component_id: selectedComponent.id,
-					action_id: selectedAction.id,
-					detail
-				});
+				const updatedItem = await trackChange(
+					changeKey,
+					updatePrivatePhaseTaskItem(sessionId, participantUserId, editingItemId, {
+						component_id: selectedComponent.id,
+						action_id: selectedAction.id,
+						detail
+					})
+				);
 				setItems(current => sortPrivatePhaseTaskItems(current.map(item => (item.id === updatedItem.id ? updatedItem : item))));
 			} else {
-				const createdItem = await createPrivatePhaseTaskItem(sessionId, participantUserId, {
-					task_id: taskId,
-					component_id: selectedComponent.id,
-					action_id: selectedAction.id,
-					detail
-				});
+				const createdItem = await trackChange(
+					changeKey,
+					createPrivatePhaseTaskItem(sessionId, participantUserId, {
+						task_id: taskId,
+						component_id: selectedComponent.id,
+						action_id: selectedAction.id,
+						detail
+					})
+				);
 				setItems(current => sortPrivatePhaseTaskItems([...current, createdItem]));
 			}
 			resetForm();
@@ -467,7 +487,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		if (document.activeElement === document.body) nextRow?.focus();
 		let hasFailed = false;
 		try {
-			await deletePrivatePhaseTaskItem(sessionId, participantUserId, itemId);
+			await trackChange(changeKey, deletePrivatePhaseTaskItem(sessionId, participantUserId, itemId));
 		} catch (deleteError) {
 			hasFailed = true;
 			setItems(previousItems);
@@ -506,10 +526,13 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		setMovingItemId(itemId);
 		setError(null);
 		try {
-			const savedItems = await reorderPrivatePhaseTaskItems(
-				sessionId,
-				participantUserId,
-				reindexedItems.map(item => item.id)
+			const savedItems = await trackChange(
+				changeKey,
+				reorderPrivatePhaseTaskItems(
+					sessionId,
+					participantUserId,
+					reindexedItems.map(item => item.id)
+				)
 			);
 			setItems(sortPrivatePhaseTaskItems(savedItems));
 		} catch (moveError) {
@@ -537,7 +560,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 				<div ref={listRef} className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
 						<h3 className="sr-only">優先改善項目</h3>
-						<p className="text-[13px] leading-5 text-muted-foreground">{items.length > 0 ? <>拖曳或點名次，全部帶入下一階段</> : "列出你想改善的地方"}</p>
+						<p className="text-[13px] leading-5 text-muted-foreground">{items.length > 0 ? <>拖曳或點名次調整，全部帶入下一階段</> : "列出你想改善的地方"}</p>
 						<span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
 							{items.length >= requiredItemCount && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
 							{items.length} 項 · 至少 {requiredItemCount} 項

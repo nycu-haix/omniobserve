@@ -154,6 +154,8 @@ const MIN_MEETING_COLUMN_WIDTH = 640;
 const PRIVATE_BOARD_WIDTH_STORAGE_KEY = "omni.meeting.privateBoardWidth";
 const MIN_JITSI_HEIGHT = 150;
 const MIN_NOTES_HEIGHT = 340;
+// By default the notes keep enough room for two floating cues and the newest idea above them.
+const PREFERRED_NOTES_HEIGHT = 520;
 // Two rows of tiles above the notes; taller only adds empty space around the faces.
 const PREFERRED_JITSI_VIEWPORT_RATIO = 0.33;
 const PREFERRED_JITSI_MAX_HEIGHT = 300;
@@ -557,7 +559,8 @@ function clampJitsiHeight(height: number) {
 }
 
 function getPreferredJitsiHeight() {
-	return clampJitsiHeight(Math.min(PREFERRED_JITSI_MAX_HEIGHT, Math.round(getViewportHeight() * PREFERRED_JITSI_VIEWPORT_RATIO)));
+	const heightBesideNotes = getViewportHeight() - MEETING_VERTICAL_PADDING - JITSI_RESIZE_HANDLE_HEIGHT - PREFERRED_NOTES_HEIGHT;
+	return clampJitsiHeight(Math.min(PREFERRED_JITSI_MAX_HEIGHT, heightBesideNotes, Math.round(getViewportHeight() * PREFERRED_JITSI_VIEWPORT_RATIO)));
 }
 
 function normalizeRankingItemIds(itemIds: string[], defaultItemIds: string[]): string[] {

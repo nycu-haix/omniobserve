@@ -1119,7 +1119,7 @@
 					if (data.type === "transcript" || data.type === "transcript.final") {
 						const speaker = data.displayName || data.userId || this.getConfig().displayName;
 						// A late transcript from the mode used before says nothing about the mode being tested now.
-						const isCurrentMode = !data.scope || normalizeMode(data.scope) === this.scope;
+						const isCurrentMode = !data.scope || data.scope === this.scope;
 						if (this.running && isCurrentMode && event.target === this.ws && typeof data.text === "string" && data.text.trim()) {
 							recognized = true;
 							updateRecovery();

@@ -19,6 +19,8 @@ interface SimilarityCueProps {
 	isCueSlotVisible?: boolean;
 	/** Receives the element that holds the cues, so that the list behind it can keep clear of it. */
 	onStackChange?: (element: HTMLDivElement | null) => void;
+	/** Desktop only: above this height the cues scroll, so that they never cover the whole list. */
+	maxStackHeight?: number;
 }
 
 export function SimilarityCue({
@@ -31,7 +33,8 @@ export function SimilarityCue({
 	isCompactLayout = false,
 	cueSlot = null,
 	isCueSlotVisible = true,
-	onStackChange
+	onStackChange,
+	maxStackHeight
 }: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
 	const [selection, setSelection] = useState<{ cueId: string; summaryId: string | null } | null>(null);
@@ -63,6 +66,12 @@ export function SimilarityCue({
 		// Scroll anchoring may otherwise keep a new summary above the visible part of an already scrolled list.
 		stackRef.current?.scrollTo({ top: 0 });
 	}, [summaryId]);
+
+	const newestCueId = cues[cues.length - 1]?.id;
+	useEffect(() => {
+		// The newest cue is the last one and must be seen as soon as it arrives.
+		if (!isCompactLayout) stackRef.current?.scrollTo({ top: stackRef.current.scrollHeight });
+	}, [isCompactLayout, maxStackHeight, newestCueId]);
 
 	useEffect(() => {
 		onDismissRef.current = onDismiss;
@@ -105,8 +114,10 @@ export function SimilarityCue({
 	const cueStack = (
 		<div
 			ref={setStackRef}
+			style={isCompactLayout ? undefined : { maxHeight: maxStackHeight }}
 			className={cn(
-				"flex flex-col gap-2",
+				"flex flex-col gap-2 [&>*]:shrink-0",
+				!isCompactLayout && maxStackHeight !== undefined && "overflow-y-auto",
 				isCompactLayout ? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:touch:[&_button]:min-h-9" : "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
 			)}
 		>

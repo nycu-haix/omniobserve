@@ -304,6 +304,9 @@ type AudioTranscriptMessage =
 type AudioDraftTargetMessage = AudioTranscriptMessage | AudioTranscriptBoundaryMessage;
 
 const AUTO_SCROLL_BOTTOM_THRESHOLD = 48;
+const MIN_VISIBLE_IDEA_LIST_HEIGHT = 56;
+// Two similarity cues are always shown in full, as they were before the list shared its column with the video.
+const TWO_CUES_HEIGHT = 224;
 const AUDIO_FINAL_DUPLICATE_WINDOW_MS = 5000;
 const MAX_SPEECH_TRANSCRIPT_REASON = "max_speech_ms";
 const LIVE_TRANSCRIPT_REASON = "sliding_window";
@@ -1516,6 +1519,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [cueStack, setCueStack] = useState<HTMLDivElement | null>(null);
 	// How far floating cues reach over the idea list on desktop. The list keeps this much room below its last item.
 	const [cueOverlap, setCueOverlap] = useState(0);
+	const [maxCueStackHeight, setMaxCueStackHeight] = useState<number>();
 	const publicChatScrollViewportRef = useRef<HTMLDivElement | null>(null);
 	const previousVisiblePhaseRef = useRef<SessionPhase>(visiblePhase);
 	const phaseTransitionCueBatchRef = useRef<PhaseTransitionCueBatch | null>(null);
@@ -3195,7 +3199,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		}
 		// Resizing the panel or a new cue changes what can be seen without any scrolling.
 		const update = () => {
-			setCueOverlap(getCueOverlap(viewport, isCompactLayout ? null : cueStack));
+			const floatingCues = isCompactLayout ? null : cueStack;
+			setCueOverlap(Math.min(getCueOverlap(viewport, floatingCues), Math.max(0, viewport.clientHeight - MIN_VISIBLE_IDEA_LIST_HEIGHT)));
+			if (floatingCues) {
+				const available = Math.max(TWO_CUES_HEIGHT, floatingCues.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top - MIN_VISIBLE_IDEA_LIST_HEIGHT);
+				setMaxCueStackHeight(floatingCues.scrollHeight > available + 1 ? Math.round(available) : undefined);
+			}
 			markVisibleUnreadIdeaBlocksRead();
 		};
 		update();
@@ -4019,6 +4028,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				cueSlot={cueSlot}
 				isCueSlotVisible={isCueSlotVisible}
 				onStackChange={setCueStack}
+				maxStackHeight={maxCueStackHeight}
 			/>
 		</>
 	);
