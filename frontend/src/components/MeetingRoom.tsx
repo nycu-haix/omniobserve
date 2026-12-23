@@ -407,13 +407,15 @@ function MicStatusIndicator({
 				) : (
 					<span className={cn("mx-[3px] h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : ownTone === "warning" ? "bg-amber-500" : "bg-destructive")} aria-hidden="true" />
 				)}
+				{/* The note after the status wraps out of sight as a whole where it does not fit, so it never moves the buttons. */}
 				<span
 					className={cn(
-						"min-w-0 truncate text-sm font-semibold rail:whitespace-normal rail:text-[13px]",
+						"flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden text-sm font-semibold rail:h-auto rail:text-[13px]",
 						ownTone === "error" ? "text-destructive" : ownTone === "warning" ? "text-amber-800" : "text-foreground"
 					)}
 				>
-					你：{ownStatus}
+					<span className="max-w-full truncate rail:whitespace-normal">你：{ownStatus}</span>
+					{isPublic && ownTone === "active" && !isCallDown && <span className="whitespace-nowrap rail:hidden">，結束後回到悄悄話</span>}
 				</span>
 			</p>
 			<p className={cn("flex min-w-0 items-center gap-1.5", isSessionDown && "rail:hidden")}>
@@ -1247,7 +1249,7 @@ function LostAtSeaRankingPanel({
 				<p
 					className={cn(
 						showImages && "xl:mb-1",
-						"flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 [container-type:inline-size] text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
@@ -1266,7 +1268,7 @@ function LostAtSeaRankingPanel({
 					)}
 					{hasRankDeltas && (
 						<span className={cn("ml-auto shrink-0", pausedReason && "md:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
-							與 Public 比：▲ 較前 ▼ 較後<span className="md:hidden 2xl:inline">，差 4 名以上會上色</span>
+							與 Public 比：▲ 較前 ▼ 較後<span className="md:[@container_(max-width:619px)]:hidden">，差 4 名以上會上色</span>
 						</span>
 					)}
 				</p>
@@ -1347,7 +1349,7 @@ function TaskReferenceList({
 						<div key={item.id} className="grid min-w-0 gap-0.5 rounded-md bg-background/70 px-2.5 py-2">
 							<div className="min-w-0 truncate text-sm font-semibold text-foreground">{label}</div>
 							<div className="text-sm leading-5 text-muted-foreground">{description}</div>
-							{meta && <div className="text-xs leading-4 text-muted-foreground">{meta}</div>}
+							{meta && <div className="text-sm leading-5 text-muted-foreground">{meta}</div>}
 						</div>
 					);
 				})}
@@ -1513,6 +1515,13 @@ function TaskWorkspace({
 	const posterZoomRef = useDialogFocus<HTMLDivElement>(isPosterZoomed, closePosterZoom);
 	const closeTaskReference = useCallback(() => setIsTaskReferenceOpen(false), []);
 	const referenceSheetRef = useDialogFocus<HTMLDivElement>(isTaskReferenceOpen && isNarrowLayout && !isPosterZoomed, closeTaskReference);
+	const sheetPosterRef = useRef<HTMLButtonElement | null>(null);
+	const wasPosterZoomedRef = useRef(false);
+	useEffect(() => {
+		// The sheet focuses its first control when it takes over again, so this has to run after it.
+		if (wasPosterZoomedRef.current && !isPosterZoomed) sheetPosterRef.current?.focus();
+		wasPosterZoomedRef.current = isPosterZoomed;
+	}, [isPosterZoomed]);
 	const [narrowPaneContent, setNarrowPaneContent] = useState<TaskPaneContent | null>(null);
 	const [referenceImageStatus, setReferenceImageStatus] = useState({ src: "", retryToken: 0, failed: false });
 	const normalizedReferenceImageSrc = referenceImageSrc || "";
@@ -1692,6 +1701,7 @@ function TaskWorkspace({
 							{referenceImageDisplaySrc && !isReferenceImageFailed && (
 								<button
 									type="button"
+									ref={sheetPosterRef}
 									className="grid justify-items-center gap-1.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 									aria-label="放大海報"
 									onClick={() => setIsPosterZoomed(true)}

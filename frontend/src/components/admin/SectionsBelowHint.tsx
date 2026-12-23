@@ -20,7 +20,8 @@ export function SectionsBelowHint({ containerRef }: { containerRef: RefObject<HT
 		update();
 		container.addEventListener("scroll", update, { passive: true });
 		const observer = new ResizeObserver(update);
-		[container, ...sections].forEach(element => observer.observe(element));
+		// Any card that grows pushes the labelled ones down, also one without a label.
+		[container, ...container.querySelectorAll("section, details")].forEach(element => observer.observe(element));
 		return () => {
 			container.removeEventListener("scroll", update);
 			observer.disconnect();

@@ -120,7 +120,7 @@ async function startAgent() {
 		audioContext = new AudioContext();
 		await audioContext.resume();
 
-		log(`Jitsi URL: ${JITSI_URL}`);
+		log(`Jitsi 會議網址：${JITSI_URL}`);
 		log(`會議名稱：${ROOM_NAME}`);
 		log(`音訊 WebSocket：${VAD_WS_URL}`);
 
