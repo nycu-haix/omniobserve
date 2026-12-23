@@ -511,7 +511,7 @@ function taskItemImageSrc(itemId: string): string {
 	return `/task-item-images/${itemId}.jpg${cacheQuery}`;
 }
 
-function TaskItemImage({ item, className }: { item: LostAtSeaItem; className: string }) {
+function TaskItemImage({ item, className, zoomHint }: { item: LostAtSeaItem; className: string; zoomHint?: boolean }) {
 	const [failedItemId, setFailedItemId] = useState<string | null>(null);
 	if (failedItemId === item.id) {
 		return (
@@ -520,7 +520,16 @@ function TaskItemImage({ item, className }: { item: LostAtSeaItem; className: st
 			</span>
 		);
 	}
-	return <img className={className} src={taskItemImageSrc(item.id)} alt={item.imageTitle} draggable={false} onError={() => setFailedItemId(item.id)} />;
+	return (
+		<>
+			<img className={className} src={taskItemImageSrc(item.id)} alt={item.imageTitle} draggable={false} onError={() => setFailedItemId(item.id)} />
+			{zoomHint && (
+				<span className="absolute bottom-0 right-0 grid h-3.5 w-3.5 place-items-center rounded-tl bg-background/90 text-foreground" aria-hidden="true">
+					<ZoomIn className="h-3 w-3" />
+				</span>
+			)}
+		</>
+	);
 }
 
 function getViewportWidth() {
@@ -999,10 +1008,7 @@ function SortableLostAtSeaItem({
 					}}
 					onMouseDown={event => event.stopPropagation()}
 				>
-					<TaskItemImage item={item} className="h-full w-full object-cover" />
-					<span className="absolute bottom-0 right-0 grid h-3.5 w-3.5 place-items-center rounded-tl bg-background/90 text-foreground" aria-hidden="true">
-						<ZoomIn className="h-3 w-3" />
-					</span>
+					<TaskItemImage item={item} className="h-full w-full object-cover" zoomHint />
 				</button>
 			)}
 			{isLocked ? (
@@ -1171,7 +1177,7 @@ function LostAtSeaRankingPanel({
 				</div>
 			)}
 			{items.length > 0 && !readOnly && (
-				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:max-h-5 md:overflow-hidden", !pausedReason && "short:text-xs short:leading-4")}>
+				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:text-xs short:leading-4")}>
 					<span className={cn(pausedReason ? "flex items-center gap-1.5 font-medium text-foreground" : "short:hidden")}>
 						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}
@@ -2293,6 +2299,8 @@ export default function MeetingRoom() {
 		const timer = window.setTimeout(() => {
 			setMicMode("private");
 			void stopAudioStream();
+			// Whispering starts again by itself if the host switches the role back.
+			autoStartedMicKeyRef.current = null;
 		}, 0);
 		return () => window.clearTimeout(timer);
 	}, [participantTranscriptionEnabled, stopAudioStream]);

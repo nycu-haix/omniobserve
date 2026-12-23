@@ -814,13 +814,20 @@ function useAdminRealtimeSocket(source: SocketSource, sessionId: string, adminCl
 }
 
 const ROOM_NAME_TAIL_LENGTH = 9;
+const graphemeSegmenter = new Intl.Segmenter();
+
+/** Splits off the end of a room name without cutting an emoji or combined character in half. */
+function splitRoomName(roomName: string) {
+	const characters = Array.from(graphemeSegmenter.segment(roomName), part => part.segment);
+	return [characters.slice(0, -ROOM_NAME_TAIL_LENGTH).join(""), characters.slice(-ROOM_NAME_TAIL_LENGTH).join("")];
+}
 
 // The deployed speech gateway does not report microphone state to the backend, so "not connected" may only mean
-// "not reported". Say what is known and never present a missing report as a missing recording.
+// "not reported", and a connected socket has not necessarily carried sound yet. Say what is known and never present a missing report as a missing recording.
 function describeMicrophone(participant: ParticipantPresence) {
 	if (!participant.transcription_enabled) return { Icon: MicOff, text: "此角色不收音" };
 	if (!participant.audio_connected || participant.mic_mode === "off") return { Icon: Mic, text: "麥克風狀態未回報" };
-	return { Icon: Mic, text: participant.mic_mode === "public" ? "公開發言" : participant.mic_mode === "private" ? "悄悄話" : "麥克風開啟" };
+	return { Icon: Mic, text: participant.mic_mode === "public" ? "已連線：公開發言" : participant.mic_mode === "private" ? "已連線：悄悄話" : "音訊已連線" };
 }
 
 function SyncNote({ updatedAt, live }: { updatedAt: number | null; live: boolean }) {
@@ -877,6 +884,7 @@ type HistoryStatus = { updatedAt: number | null; failed: boolean };
 
 export function AdminPage() {
 	const roomName = useMemo(() => getRoomName(), []);
+	const [roomNameStart, roomNameEnd] = splitRoomName(roomName);
 	const adminClientId = useMemo(() => createAdminClientId(), []);
 	const [view, setView] = useState<"controls" | "ideas" | "records">("controls");
 	const [commandStatus, setCommandStatus] = useState<{ text: string; error?: boolean } | null>(null);
@@ -2142,8 +2150,8 @@ export function AdminPage() {
 							aria-label={`顯示完整會議名稱 ${roomName}`}
 						>
 							{/* Sessions share their beginning, so the end must stay readable. */}
-							<span className="truncate">{roomName.slice(0, -ROOM_NAME_TAIL_LENGTH)}</span>
-							<span className="shrink-0">{roomName.slice(-ROOM_NAME_TAIL_LENGTH)}</span>
+							<span className="truncate">{roomNameStart}</span>
+							<span className="shrink-0">{roomNameEnd}</span>
 						</button>
 					</h1>
 					<div id="admin-room" popover="auto" className="m-auto w-[min(90vw,32rem)] rounded-lg border bg-card p-4 shadow-lg backdrop:bg-black/20">
