@@ -305,6 +305,8 @@ type AudioTranscriptMessage =
 type AudioDraftTargetMessage = AudioTranscriptMessage | AudioTranscriptBoundaryMessage;
 
 const AUTO_SCROLL_BOTTOM_THRESHOLD = 48;
+// Bottom padding of `.scroll-fade` in index.css; it lies behind the cues and counts towards their room.
+const SCROLL_FADE_HEIGHT = 12;
 const AUDIO_FINAL_DUPLICATE_WINDOW_MS = 5000;
 const MAX_SPEECH_TRANSCRIPT_REASON = "max_speech_ms";
 const LIVE_TRANSCRIPT_REASON = "sliding_window";
@@ -1404,7 +1406,7 @@ function IdeaBlockChatShareCueContent({
 				const ideaBlockMessage = parseIdeaBlockChatMessage(notice.message);
 				const preview = ideaBlockMessage ? `Idea block：${ideaBlockMessage.title}` : notice.message.trim();
 				return (
-					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={notice.id} role="status" aria-live="polite">
+					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={notice.id} data-notice-id={notice.id} role="status" aria-live="polite">
 						<div className="mb-3 flex items-start gap-2 text-sm">
 							{notice.status === "sending" ? (
 								<Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
@@ -3226,8 +3228,30 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		const observer = new ResizeObserver(update);
 		observer.observe(viewport);
 		if (cueStack) observer.observe(cueStack);
-		return () => observer.disconnect();
+		// Once a part is capped, another card no longer changes any size that the observer above can see.
+		const cardObserver = new MutationObserver(update);
+		if (cueStack) cardObserver.observe(cueStack, { childList: true, subtree: true, characterData: true });
+		return () => {
+			observer.disconnect();
+			cardObserver.disconnect();
+		};
 	}, [cueStack, isCollapsed, isCompactLayout, isIdeaBlocksTabActive, markVisibleUnreadIdeaBlocksRead]);
+
+	const shownNoticeStatesRef = useRef<{ states: Set<string>; latestId: string | null }>({ states: new Set(), latestId: null });
+	useEffect(() => {
+		// A notice that is new or has a new result must be in view, because it may close by itself.
+		const notices = [
+			...(ideaBlockNotice ? [{ id: ideaBlockNotice.id, state: ideaBlockNotice.id }] : []),
+			...ideaBlockChatShareNotices.map(notice => ({ id: notice.id, state: `${notice.id}:${notice.status}` }))
+		];
+		const changed = notices.filter(notice => !shownNoticeStatesRef.current.states.has(notice.state)).at(-1);
+		const latestId = changed?.id ?? shownNoticeStatesRef.current.latestId;
+		shownNoticeStatesRef.current = { states: new Set(notices.map(notice => notice.state)), latestId };
+		if (maxCueNoticesHeight === undefined || !latestId) {
+			return;
+		}
+		[...(cueStack?.querySelectorAll("[data-notice-id]") ?? [])].find(element => element.getAttribute("data-notice-id") === latestId)?.scrollIntoView({ block: "nearest" });
+	}, [cueStack, ideaBlockChatShareNotices, ideaBlockNotice, maxCueNoticesHeight]);
 
 	const handleIdeaBlocksScroll = useCallback(
 		(event: UIEvent<HTMLDivElement>) => {
@@ -3753,7 +3777,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		) : undefined;
 	const ideaBlockNoticeBlockId = ideaBlockNotice?.blockId;
 	const ideaBlockNoticeContent = ideaBlockNotice ? (
-		<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-md border bg-card p-3 text-card-foreground shadow-lg" role="status" aria-live="polite">
+		<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-md border bg-card p-3 text-card-foreground shadow-lg" role="status" aria-live="polite" data-notice-id={ideaBlockNotice.id}>
 			<div className="flex items-start gap-3">
 				{ideaBlockNoticeBlockId ? (
 					<button type="button" className="min-w-0 flex-1 text-left" onClick={() => jumpToBlock(ideaBlockNoticeBlockId)}>
@@ -3783,7 +3807,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	return (
 		<>
 			<section className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
-				<header className={cn("private-board-header border-b p-3 max-xl:p-2 rail:p-1", !onCollapse && visibleActiveTab === "public-chat" && "hidden")}>
+				<header className={cn("private-board-header border-b p-2 rail:p-1", !onCollapse && visibleActiveTab === "public-chat" && "hidden")}>
 					<div className="private-board-toolbar">
 						{onCollapse && (
 							<Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="收合筆記" title="收合筆記" onClick={onCollapse}>
@@ -3872,9 +3896,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 
 				{isIdeaBlocksTabActive && (
-					<div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+					<div className="flex min-h-0 flex-1 flex-col gap-1 p-2 pb-1">
 						{showPublicSubtitlePanel && isCompactLayout && !captionSlot && latestCaption && <CaptionStrip captions={[latestCaption]} onOpen={() => selectBoardTab("transcript")} />}
-						{showPublicSubtitlePanel && !isCompactLayout && <CaptionStrip captions={publicSubtitleLines} onOpen={() => selectBoardTab("transcript")} />}
+						{/* While cues float over the list, the older caption line gives its room to the ideas. */}
+						{showPublicSubtitlePanel && !isCompactLayout && (
+							<CaptionStrip captions={cueOverlap > 0 ? publicSubtitleLines.slice(-1) : publicSubtitleLines} onOpen={() => selectBoardTab("transcript")} />
+						)}
 						<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
 							<div className={cn("flex items-center justify-end px-1", whisperStatusLabel && "pt-1")}>
 								<h2 className="sr-only">Idea Blocks</h2>
@@ -3882,8 +3909,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea className="min-h-0 flex-1 py-2 pl-1 rail:py-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
-								<div className="grid gap-2 pb-3 pr-3">
+							<ScrollArea className="min-h-0 flex-1 py-1 pl-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
+								<div className="grid gap-2 pb-2 pr-3">
 									{ideaBlocks.length === 0 && (
 										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
 									)}
@@ -3918,7 +3945,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 										</div>
 									)}
 								</div>
-								{cueOverlap > 0 && <div style={{ height: cueOverlap }} />}
+								{cueOverlap > 0 && <div style={{ height: Math.max(0, cueOverlap - SCROLL_FADE_HEIGHT) }} />}
 							</ScrollArea>
 						</section>
 					</div>

@@ -158,7 +158,7 @@ const MIN_NOTES_HEIGHT = 340;
 const PREFERRED_NOTES_HEIGHT = 520;
 // Two rows of tiles above the notes; taller only adds empty space around the faces.
 const PREFERRED_JITSI_VIEWPORT_RATIO = 0.33;
-const PREFERRED_JITSI_MAX_HEIGHT = 300;
+const PREFERRED_JITSI_MAX_HEIGHT = 284;
 const MEETING_VERTICAL_PADDING = 32;
 const JITSI_RESIZE_HANDLE_HEIGHT = 16;
 const PHASE_NOTICE_MS = 8000;
