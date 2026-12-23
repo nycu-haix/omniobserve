@@ -187,7 +187,8 @@ export function SimilarityCue({
 									分享我的理由
 								</Button>
 								<Button
-									className="gap-1.5"
+									// Cues keep the look they were studied with, also when unavailable.
+									className={cn("gap-1.5", !isDifferentReason && "disabled:bg-primary disabled:text-primary-foreground disabled:opacity-50 disabled:shadow")}
 									size="sm"
 									variant={isDifferentReason ? "outline" : "default"}
 									onClick={() => canJump && onJump(cue)}

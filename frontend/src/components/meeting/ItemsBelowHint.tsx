@@ -23,10 +23,11 @@ export function ItemsBelowHint({
 			const bottom = container.getBoundingClientRect().bottom - parseFloat(getComputedStyle(container).paddingBottom);
 			const rows = container.querySelectorAll(rowSelector);
 			// A row counts as seen once most of it is in view, so a half cut last row is announced as well.
+			// A long opened note counts from its first lines.
 			const countFrom = (edge: number) =>
 				[...rows].filter(row => {
 					const { top, height } = row.getBoundingClientRect();
-					return top + height * 0.7 > edge;
+					return top + Math.min(height * 0.7, 40) > edge;
 				}).length;
 			// On desktop the hint takes room only while it is shown. If everything fits without it, it must go,
 			// or it would keep hiding the very item it counts.

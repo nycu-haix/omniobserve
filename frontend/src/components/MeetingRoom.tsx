@@ -1240,7 +1240,7 @@ function LostAtSeaRankingPanel({
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
-					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden")}>
+					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden", !pausedReason && hasRankDeltas && "md:max-[1439px]:hidden")}>
 						{pausedReason && <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}
 						<span className={cn(hasRankDeltas && "md:max-2xl:hidden")}>共 {items.length} 項，</span>

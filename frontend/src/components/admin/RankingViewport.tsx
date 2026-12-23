@@ -60,7 +60,13 @@ export function RankingViewport({ composite, count, colorFrom, children }: { com
 					<p>參與者加入並排序後，即可比較個人與公開排序。</p>
 				)}
 			</div>
-			<div ref={viewport} className="overflow-x-auto rounded-lg border bg-background [mask-composite:intersect]" tabIndex={0} role="region" aria-label="各參與者的排序差異">
+			<div
+				ref={viewport}
+				className="overflow-x-auto xl:[@media(max-height:719px)]:max-h-[calc(100dvh-16rem)] rounded-lg border bg-background [mask-composite:intersect]"
+				tabIndex={0}
+				role="region"
+				aria-label="各參與者的排序差異"
+			>
 				<table
 					className="w-full table-fixed border-separate border-spacing-0 text-left text-sm [&_td]:border-b min-w-[calc(28px+var(--item)+var(--people)*42px)]"
 					style={{ "--people": count, "--item": composite ? "min(224px, 49vw)" : "140px" } as CSSProperties}

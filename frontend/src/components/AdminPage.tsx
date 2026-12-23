@@ -2139,7 +2139,7 @@ export function AdminPage() {
 
 	return (
 		<main
-			className="flex h-dvh min-h-0 flex-col bg-slate-100 max-md:pb-[calc(45px+env(safe-area-inset-bottom))] text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-sm [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
+			className="flex h-dvh min-h-0 flex-col bg-slate-100 max-md:pb-[calc(49px+max(0.25rem,env(safe-area-inset-bottom)))] text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-sm [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
 			style={adminLayoutStyle}
 		>
 			<dialog
@@ -2256,7 +2256,12 @@ export function AdminPage() {
 									{publicNowLabel}
 								</span>
 								<span className={cn("md:ml-auto shrink-0 max-md:order-first", !nowLive || isPublicNowStateStale ? "text-amber-900" : "text-slate-600")}>
-									{!nowLive ? "上次 · " : isPublicNowStateStale && "過期 · "}
+									{(!nowLive || isPublicNowStateStale) && (
+										<>
+											{nowLive ? "過期" : "上次"}
+											<span className={cn("rail:md:hidden", !publicNowDeliveredCount && publicNowTargetCount === 0 && "md:hidden")}>{" · "}</span>
+										</>
+									)}
 									{!!publicNowDeliveredCount && nowLive && <Check className="size-3.5 !inline md:!hidden" aria-hidden="true" />}
 									<span className="max-md:sr-only rail:sr-only">{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : publicNowTargetCount > 0 ? "尚未傳送" : ""}</span>
 								</span>
