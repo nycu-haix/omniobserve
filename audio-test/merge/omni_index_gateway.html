@@ -273,10 +273,6 @@
         display: inline-block;
         max-width: 100%;
       }
-      #testResult[data-failed="true"] {
-        font-size: 16px;
-        color: #991b1b;
-      }
       .service {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
@@ -305,15 +301,18 @@
         text-underline-offset: 3px;
         color: #334155;
       }
-      .test:has(#recovery:not([hidden])) {
-        border-top-color: #991b1b;
+      /* While the checklist is shown it already says all of this once. */
+      .test:has(#recovery:not([hidden])) #jitsiStatus,
+      .test:has(#recovery:not([hidden])) .row:has(#agentStatus.stopped),
+      .test:has(#recovery:not([hidden])) p:has(#pendingDestination:empty) {
+        display: none;
       }
       #connectionSummary {
         font-size: 14px;
         color: #334155;
       }
       #jitsiFailure {
-        color: #991b1b;
+        color: #334155;
         font-size: 14px;
         font-weight: 600;
       }
@@ -383,6 +382,28 @@
       #testResult {
         font-size: 18px;
         line-height: 1.4;
+      }
+      /* One result pattern on all four pages: the heading and the top edge carry the verdict. */
+      .test[data-state="idle"] {
+        border-top-color: #94a3b8;
+      }
+      .test[data-state="fail"] {
+        border-top-color: #b91c1c;
+      }
+      .test[data-state="fail"] #testResult {
+        color: #991b1b;
+      }
+      .test[data-state="warn"] {
+        border-top-color: #b45309;
+      }
+      .test[data-state="warn"] #testResult {
+        color: #92400e;
+      }
+      .test[data-state="pass"] {
+        border-top-color: #047857;
+      }
+      .test[data-state="pass"] #testResult {
+        color: #065f46;
       }
       .events {
         grid-column: 1 / -1;
@@ -548,6 +569,19 @@
         </section>
       </div>
     </main>
+    <script>
+      // Colours the result card from its verdict; the wording stays the only source of truth.
+      (() => {
+        const result = document.getElementById("testResult");
+        const card = result.closest(".test");
+        const update = () => {
+          const text = result.textContent;
+          card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
+        };
+        new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
+        update();
+      })();
+    </script>
     <script>
       // Display the existing PCM peak only while samples are arriving.
       const levelBar = document.getElementById("level");

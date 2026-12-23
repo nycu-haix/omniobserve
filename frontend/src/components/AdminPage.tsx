@@ -1027,6 +1027,7 @@ export function AdminPage() {
 	}, [participants]);
 	const analysisParticipantCount = useMemo(() => participants.filter(participant => isParticipantAnalysisRole(participant.participant_role)).length, [participants]);
 	const adminRankingParticipantCount = useMemo(() => participants.filter(participant => isAdminRankingRole(participant.participant_role)).length, [participants]);
+	const [conditionChoice, setConditionChoice] = useState<boolean | null>(null);
 	const allMicsUnreported = participants.length > 0 && participants.every(isMicrophoneUnreported);
 	const transcriptionEnabledCount = useMemo(() => participants.filter(participant => participant.transcription_enabled).length, [participants]);
 	const nonRankingParticipantCount = participants.length - adminRankingParticipantCount;
@@ -1443,6 +1444,9 @@ export function AdminPage() {
 	}, [admin.connectedAt, adminConnected, loadAdminApiData, loadHistory]);
 	const timerSeconds = countdownSeconds(timerEndTime, adminConnected ? clockNowMs : admin.disconnectedAt || clockNowMs);
 	const running = timerSeconds !== null && timerSeconds > 0;
+	// The condition is set before a session; afterwards one line is enough and guards against slips.
+	const hasSessionStarted = timerSeconds !== null || (!!currentPhase && taskPhases.length > 0 && currentPhase !== taskPhases[0].id);
+	const isConditionOpen = !hasSessionStarted || conditionChoice === true;
 	const changeTimer = (countdown: string) => {
 		if (running) requestSwitch({ countdown });
 		else startCountdown(countdown);
@@ -2250,7 +2254,7 @@ export function AdminPage() {
 							data-admin-view={id}
 							aria-pressed={view === id}
 							className="gap-1 px-1 text-sm max-[360px]:[&_svg]:hidden"
-							variant={view === id ? "default" : "ghost"}
+							variant={view === id ? "current" : "ghost"}
 							onClick={() => setView(id)}
 						>
 							{id === "controls" ? <Radio className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4" />}
@@ -2320,7 +2324,7 @@ export function AdminPage() {
 
 					<div className="relative scroll-fade grid h-full grid-cols-1 content-start items-start overflow-y-auto md:max-xl:grid-cols-2 md:max-xl:gap-x-2 xl:scroll-pt-64">
 						<div className="contents md:max-xl:grid">
-							<section className="grid gap-1.5 rounded-t-lg border-b bg-card px-2.5 py-1.5 xl:sticky xl:top-0 xl:z-10 short:!static">
+							<section className="grid gap-1.5 rounded-t-lg border-b bg-card px-3 py-2.5 xl:sticky xl:top-0 xl:z-10 short:!static">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
 										<Radio className="size-4 text-slate-600" />
@@ -2333,7 +2337,7 @@ export function AdminPage() {
 										<Button
 											key={phase.id}
 											type="button"
-											variant={currentPhase === phase.id ? "default" : "outline"}
+											variant={currentPhase === phase.id ? "current" : "outline"}
 											className={cn("h-auto min-h-9 touch:min-h-11 min-w-0 whitespace-normal px-1 py-1 text-center leading-5", taskPhases.length === 4 && "xl:py-2")}
 											title={phase.label}
 											aria-label={phase.label}
@@ -2342,6 +2346,7 @@ export function AdminPage() {
 											onClick={() => requestSwitch({ phase: phase.id })}
 										>
 											<span>
+												{currentPhase === phase.id && <Check className="mr-1 inline size-4 align-[-3px]" aria-hidden="true" />}
 												{PHASE_NAMES[phase.id]}
 												<span className={cn("block text-sm font-normal max-[360px]:text-[13px] max-[360px]:text-balance", taskPhases.length === 4 && "xl:ml-1 xl:inline")}>{phase.label}</span>
 											</span>
@@ -2393,7 +2398,7 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section className="border-b bg-card px-2.5 py-1.5 md:max-xl:rounded-b-lg">
+							<section className="border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg">
 								<header className="flex flex-wrap items-center gap-2">
 									<Users className="size-4 text-slate-600" />
 									<h2 className="text-sm font-semibold">
@@ -2488,7 +2493,7 @@ export function AdminPage() {
 							</section>
 						</div>
 						<div className="contents md:max-xl:grid">
-							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-b-lg md:max-xl:rounded-t-lg bg-card px-2.5 py-1.5 text-card-foreground short:py-1">
+							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-b-lg md:max-xl:rounded-t-lg bg-card px-3 py-2.5 text-card-foreground short:py-1">
 								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
 									<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 									<h2 className="text-sm font-semibold">
@@ -2507,14 +2512,16 @@ export function AdminPage() {
 									</Button>
 								</header>
 								<div className="grid gap-1">
-									<p className="text-sm leading-5 text-slate-600">
-										{publicNowDiagnostics.receivedAtMs !== null && publicNowTargetCount === 0 && (
-											<>
-												<strong>{publicNowLabel}</strong> ·{" "}
-											</>
-										)}
-										選擇項目，在參與者筆記標示相關想法。
-									</p>
+									{publicNowDiagnostics.receivedAtMs !== null && (
+										<p className="text-sm leading-5 text-slate-600">
+											{publicNowTargetCount === 0 && (
+												<>
+													<strong>{publicNowLabel}</strong> ·{" "}
+												</>
+											)}
+											選擇項目，在參與者筆記標示相關想法。
+										</p>
+									)}
 									{publicNowDiagnostics.receivedAtMs === null ? (
 										<p className="text-sm text-slate-600">連線後顯示</p>
 									) : publicNowTargetCount === 0 ? null : (
@@ -2542,7 +2549,7 @@ export function AdminPage() {
 											)}
 										</div>
 									)}
-									{publicNowTargets.length > 0 ? (
+									{publicNowDiagnostics.receivedAtMs === null ? null : publicNowTargets.length > 0 ? (
 										<div className="flex flex-wrap gap-1">
 											{publicNowTargets.slice(0, showAllNow ? undefined : COLLAPSED_NOW_TARGET_COUNT).map(target => {
 												const isSelected = target.kind === "component" ? publicNowComponentIds.includes(target.id) : publicNowTaskItemIds.includes(target.taskItemId);
@@ -2551,13 +2558,15 @@ export function AdminPage() {
 														key={`${target.kind}-${target.id}`}
 														type="button"
 														size="sm"
-														variant={isSelected ? "default" : "outline"}
-														className="h-auto min-h-8 max-w-full whitespace-normal break-words px-1.5 py-1 text-center text-sm leading-5"
+														variant={isSelected ? "current" : "outline"}
+														className="relative h-auto min-h-8 max-w-full whitespace-normal break-words px-1.5 py-1 text-center text-sm font-medium leading-5"
 														aria-pressed={isSelected}
 														onClick={() => selectPublicNowTarget(target)}
 														disabled={isSettingPublicNow || !nowLive}
 														title={target.title}
 													>
+														{/* In the corner, so that selecting an item never makes the row wrap. */}
+														{isSelected && <Check className="absolute -right-1 -top-1 size-3.5 rounded-full bg-primary p-0.5 text-primary-foreground" strokeWidth={4} aria-hidden="true" />}
 														<span className="whitespace-normal break-words text-left">{target.label}</span>
 													</Button>
 												);
@@ -2595,14 +2604,15 @@ export function AdminPage() {
 									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
 								</div>
 							</section>
-							<section className="mt-2 grid gap-2 rounded-t-lg bg-slate-50 px-2.5 py-1.5">
+							<section className="mt-2 grid gap-2 rounded-t-lg bg-slate-50 px-3 py-2.5">
 								<div className="grid gap-1.5">
 									<div className="flex items-center justify-between gap-2">
 										<h2 className="flex items-center gap-2 text-sm font-semibold">
 											<Lightbulb className="size-4 text-slate-600" />
 											提示條件
+											{!isConditionOpen && cueCondition && <span className="font-normal">{conditionName}</span>}
 										</h2>
-										<span className="text-sm text-slate-600">
+										<span className="ml-auto text-sm text-slate-600">
 											{!phaseUpdatedAt ? (
 												"連線後顯示"
 											) : !adminConnected ? (
@@ -2617,23 +2627,38 @@ export function AdminPage() {
 												"Public Phase 起才會顯示提示"
 											)}
 										</span>
-									</div>
-									<div className="grid grid-cols-2 gap-2">
-										{(["experimental", "control"] as const).map(condition => (
+										{hasSessionStarted && (
 											<Button
-												key={condition}
-												disabled={!adminConnected}
-												aria-pressed={cueCondition === condition}
-												variant={cueCondition === condition ? "default" : "outline"}
-												onClick={() => requestSwitch({ condition })}
+												size="sm"
+												variant="secondary"
+												className="text-sm"
+												aria-expanded={isConditionOpen}
+												aria-label={isConditionOpen ? "收合提示條件" : "變更提示條件"}
+												onClick={() => setConditionChoice(!isConditionOpen)}
 											>
-												{condition === "experimental" ? "實驗組" : "對照組"}
+												{isConditionOpen ? "收合" : "變更"}
 											</Button>
-										))}
+										)}
 									</div>
+									{isConditionOpen && (
+										<div className="grid grid-cols-2 gap-2">
+											{(["experimental", "control"] as const).map(condition => (
+												<Button
+													key={condition}
+													disabled={!adminConnected}
+													aria-pressed={cueCondition === condition}
+													variant={cueCondition === condition ? "current" : "outline"}
+													onClick={() => requestSwitch({ condition })}
+												>
+													{cueCondition === condition && <Check className="mr-1 size-4" aria-hidden="true" />}
+													{condition === "experimental" ? "實驗組" : "對照組"}
+												</Button>
+											))}
+										</div>
+									)}
 								</div>
 							</section>
-							<section className="grid gap-2 border-t bg-slate-50 px-2.5 py-1.5">
+							<section className="grid gap-2 border-t bg-slate-50 px-3 py-2.5">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<div className="grid gap-0.5 text-sm text-slate-600">
 										<span className="font-medium text-foreground">任務資料包 · ZIP</span>
@@ -2799,7 +2824,7 @@ export function AdminPage() {
 												aria-pressed={isSelected}
 												className={cn(
 													"min-h-11 whitespace-nowrap rounded px-2 max-xl:px-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
-													isSelected ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+													isSelected ? "border border-primary bg-primary/10 font-semibold text-primary" : "text-muted-foreground hover:text-foreground"
 												)}
 												onClick={() => setManualCueReasonType(reasonType)}
 												disabled={isCreatingManualCue || !adminConnected || !isExperimentalCondition}
@@ -2893,7 +2918,7 @@ export function AdminPage() {
 													<Button
 														type="button"
 														size="sm"
-														variant={isCueSourceBlock ? "default" : isSelectedForCue ? "secondary" : "outline"}
+														variant={isCueSourceBlock ? "current" : isSelectedForCue ? "secondary" : "outline"}
 														aria-pressed={isSelectedForCue}
 														className="gap-1 text-sm"
 														onClick={() => toggleCueBlockSelection(block.id)}
@@ -2971,28 +2996,13 @@ export function AdminPage() {
 					<div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
 						<header className="flex items-center justify-between gap-3 border-b p-3 max-md:p-1 short:p-0">
 							<div className="grid w-full grid-cols-3 rounded-lg bg-muted p-1">
-								<Button
-									aria-pressed={activeTab === "ranking"}
-									className={cn("px-1", activeTab === "ranking" && "bg-primary text-primary-foreground shadow-inner")}
-									variant={activeTab === "ranking" ? "default" : "ghost"}
-									onClick={() => setActiveTab("ranking")}
-								>
+								<Button aria-pressed={activeTab === "ranking"} className="px-1" variant={activeTab === "ranking" ? "current" : "ghost"} onClick={() => setActiveTab("ranking")}>
 									排序
 								</Button>
-								<Button
-									aria-pressed={activeTab === "transcript"}
-									className={cn("px-1", activeTab === "transcript" && "bg-primary text-primary-foreground shadow-inner")}
-									variant={activeTab === "transcript" ? "default" : "ghost"}
-									onClick={() => setActiveTab("transcript")}
-								>
+								<Button aria-pressed={activeTab === "transcript"} className="px-1" variant={activeTab === "transcript" ? "current" : "ghost"} onClick={() => setActiveTab("transcript")}>
 									逐字稿
 								</Button>
-								<Button
-									aria-pressed={activeTab === "chat"}
-									className={cn("gap-1 px-1", activeTab === "chat" && "bg-primary text-primary-foreground shadow-inner")}
-									variant={activeTab === "chat" ? "default" : "ghost"}
-									onClick={() => setActiveTab("chat")}
-								>
+								<Button aria-pressed={activeTab === "chat"} className="gap-1 px-1" variant={activeTab === "chat" ? "current" : "ghost"} onClick={() => setActiveTab("chat")}>
 									聊天室{unreadIndicator}
 								</Button>
 							</div>

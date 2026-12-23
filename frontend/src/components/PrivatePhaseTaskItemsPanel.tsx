@@ -134,7 +134,7 @@ function KeywordChip({
 			type="button"
 			className={cn(
 				"inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-left text-xs font-medium leading-5 touch:min-h-11 touch:text-sm shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-				isSelected && "border-primary bg-primary text-primary-foreground hover:border-primary"
+				isSelected && "border-primary bg-primary/10 font-semibold text-primary hover:border-primary"
 			)}
 			onClick={onSelect}
 			aria-pressed={isSelected}
@@ -560,7 +560,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 				<div ref={listRef} className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
 						<h3 className="sr-only">優先改善項目</h3>
-						<p className="text-[13px] leading-5 text-muted-foreground">{items.length > 0 ? <>拖曳或點名次調整，全部帶入下一階段</> : "列出你想改善的地方"}</p>
+						<p className="text-[13px] leading-5 text-muted-foreground max-sm:text-xs">{items.length > 0 ? <>拖曳或點名次調整，全部帶入下一階段</> : "列出你想改善的地方"}</p>
 						<span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
 							{items.length >= requiredItemCount && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
 							{items.length} 項 · 至少 {requiredItemCount} 項

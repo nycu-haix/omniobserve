@@ -328,6 +328,28 @@
         font-size: 18px;
         line-height: 1.4;
       }
+      /* One result pattern on all four pages: the heading and the top edge carry the verdict. */
+      .test[data-state="idle"] {
+        border-top-color: #94a3b8;
+      }
+      .test[data-state="fail"] {
+        border-top-color: #b91c1c;
+      }
+      .test[data-state="fail"] #testResult {
+        color: #991b1b;
+      }
+      .test[data-state="warn"] {
+        border-top-color: #b45309;
+      }
+      .test[data-state="warn"] #testResult {
+        color: #92400e;
+      }
+      .test[data-state="pass"] {
+        border-top-color: #047857;
+      }
+      .test[data-state="pass"] #testResult {
+        color: #065f46;
+      }
       .events {
         grid-column: 1 / -1;
       }
@@ -449,6 +471,19 @@
       </div>
     </main>
     <script>
+      // Colours the result card from its verdict; the wording stays the only source of truth.
+      (() => {
+        const result = document.getElementById("testResult");
+        const card = result.closest(".test");
+        const update = () => {
+          const text = result.textContent;
+          card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
+        };
+        new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
+        update();
+      })();
+    </script>
+    <script>
       const SAMPLE_RATE = 16000;
       const SEND_CHUNK_SIZE = 512;
 
@@ -560,10 +595,13 @@
         startBtn.hidden = state === "error";
         stopBtn.classList.toggle("primary", state !== "error");
         document.getElementById("checkBtn").hidden = !text.includes("網址");
-        statusPill.textContent = labels[text] || text;
+        // The heading gives the verdict, the box only the next step.
+        const message = labels[text] || text;
+        const [cause, ...nextStep] = message.split(/(?<=[，。])/);
+        statusPill.textContent = state === "error" ? nextStep.join("") || message : message;
         statusPill.className = `notice ${state || ""}`.trim();
         if (state === "error") {
-          result.textContent = "測試結果 · 未通過：" + statusPill.textContent.split(/[，。]/)[0];
+          result.textContent = "測試結果 · 未通過：" + cause.replace(/[，。]$/, "");
         } else if (text === "Idle") {
           if (!recognized) result.textContent = "測試結果 · 已停止，未收到逐字稿";
         } else {

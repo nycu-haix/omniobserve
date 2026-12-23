@@ -1,5 +1,6 @@
 import { Check, Copy, ExternalLink, Link2, WifiOff } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import { formatLocalDate, getDefaultRoomName } from "../lib/defaultRoomName";
 import { getDefaultParticipantName, getNextAvailableParticipantId, isValidParticipantId, normalizeParticipantId } from "../lib/participantDefaults";
 import { cn } from "../lib/utils";
@@ -220,7 +221,14 @@ export function HomePage() {
 			重試
 		</Button>
 	);
+	// Phones held sideways have no spare line below the field; the message then uses the empty link area.
+	const isShort = useMediaQuery("(max-height: 480px)");
 	const errorMessage = !isParticipantIdValid ? "請輸入整數編號" : conflict ? `編號 ${participantId} 已有人使用。` : "";
+	const joinError = errorMessage && (
+		<span role="alert" id="join-error">
+			{errorMessage}
+		</span>
+	);
 	return (
 		<main className="grid min-h-dvh content-start bg-muted/40 px-3 py-2 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-1 motion-reduce:[&_*]:transition-none">
 			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-2 sm:space-y-4 [@media(max-height:480px)]:space-y-1">
@@ -244,7 +252,7 @@ export function HomePage() {
 							<span className="hidden [@media(max-height:480px)]:inline">建立會議連結 · </span>任務範本
 							{templatesUnavailable && (
 								<span role="status" className="ml-2 font-normal text-amber-900">
-									任務清單無法載入 · 內建範本
+									載入失敗，目前顯示內建範本
 								</span>
 							)}
 						</legend>
@@ -317,6 +325,8 @@ export function HomePage() {
 									placeholder="使用者顯示名稱"
 								/>
 							</label>
+							{/* Keeps its height, so that an error moves nothing below it. */}
+							{!isShort && <p className="col-span-full -mt-2 min-h-5 text-sm leading-5 text-red-800">{joinError}</p>}
 						</fieldset>
 						<section className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-2 sm:p-4 [@media(max-height:480px)]:p-1 [@media(max-height:480px)]:gap-1" aria-labelledby="meeting-link">
 							<div className="flex items-center justify-between gap-1 max-[360px]:min-h-12">
@@ -352,7 +362,7 @@ export function HomePage() {
 									"min-h-[82px] rounded-md text-sm leading-5 text-slate-700 [@media(max-height:480px)]:min-h-[70px] focus-visible:ring-2 focus-visible:ring-ring",
 									canUseLink
 										? "select-all overflow-x-auto p-2.5 [@media(max-height:480px)]:py-1 border bg-background font-mono max-[360px]:text-[13px]"
-										: "flex flex-wrap items-center justify-between gap-1 bg-red-50 px-2 py-1"
+										: "flex flex-wrap items-center justify-between gap-1 bg-muted px-2 py-1"
 								)}
 							>
 								{canUseLink ? (
@@ -364,12 +374,10 @@ export function HomePage() {
 									))
 								) : (
 									<>
-										<div>
-											<p role="alert" id="join-error" className="font-medium text-red-800">
-												{errorMessage}
-											</p>
-											{!conflict && <p>請先填寫可用的參與者編號。</p>}
-										</div>
+										<p>
+											{isShort && <span className="block text-red-800">{joinError}</span>}
+											{conflict ? "這個編號不能重複使用。" : "填好編號後，連結會出現在這裡。"}
+										</p>
 										{conflict && (
 											<Button type="button" variant="outline" className="h-11 px-2" onClick={() => chooseId(suggestion)}>
 												改用 {suggestion} 號

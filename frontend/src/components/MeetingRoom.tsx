@@ -401,17 +401,17 @@ function MicStatusIndicator({
 		>
 			<p className="flex min-w-0 items-center gap-1.5" role="status">
 				{ownTone === "active" ? (
-					<OwnModeIcon className="-mx-[3px] h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+					<OwnModeIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
 				) : (
-					<span className={cn("h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
+					<span className={cn("mx-[3px] h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
 				)}
 				<span className={cn("min-w-0 truncate text-sm font-semibold rail:whitespace-normal", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
 			</p>
 			<p className="flex min-w-0 items-center gap-1.5">
-				<Volume2 className={cn("-mx-0.5 h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
+				<Volume2 className={cn("mx-px h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
 				<span className="min-w-0 truncate rail:whitespace-normal">
 					{statusLabel}
-					{snapshot.connected && !isCallDown && ` · 全場開麥 ${openMics.length} 人`}
+					{snapshot.connected && !isCallDown && ` · 開麥 ${openMics.length} 人`}
 				</span>
 			</p>
 		</div>
@@ -890,13 +890,12 @@ function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scop
 			<div
 				ref={setNodeRef}
 				className={cn(
-					"mt-1 grid shrink-0 gap-0.5 rounded-lg border border-dashed border-muted-foreground/50 px-3 py-2 xl:py-1 text-[13px] leading-5 text-muted-foreground transition-colors",
-					isOver && "border-primary bg-primary/5 text-primary"
+					"mr-1 mt-1 grid shrink-0 rounded-lg xl:mt-0 border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors xl:py-0.5",
+					isOver && "border-primary text-primary"
 				)}
 			>
-				<p className="font-medium text-foreground xl:hidden">不改動（0 項）</p>
-				<p className="xl:truncate" title="拖到這裡，或在名次選單選「不改動」，就不列入改善排序">
-					<span className="font-medium text-foreground max-xl:hidden">不改動（0 項）：</span>拖到這裡，或在名次選單選「不改動」。最多列入 {limit} 項。
+				<p className="xl:truncate short:truncate" title="拖到這裡，或在名次選單選「不改動」，就不列入改善排序">
+					<span className="font-medium text-foreground">不改動（0 項）：</span>拖到這裡，或在名次選單選「不改動」。最多列入 {limit} 項。
 				</p>
 			</div>
 		);
@@ -982,8 +981,10 @@ function SortableLostAtSeaItem({
 			ref={setNodeRef}
 			className={cn(
 				"grid min-h-10 w-full shrink-0 cursor-grab xl:min-h-9 select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 xl:py-px short:py-0 [-webkit-touch-callout:none]",
-				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]",
+				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto]",
+				typeof rankDelta === "number" && (showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]"),
 				!showImage && "xl:min-h-8",
+				showImage && "[@media(min-width:1280px)_and_(min-height:880px)]:min-h-10",
 				isLocked && "cursor-default bg-muted/20",
 				isRankConflict && "border-muted-foreground/30",
 				isBeyondRankingLimit && "bg-muted/35 text-muted-foreground",
@@ -1023,7 +1024,12 @@ function SortableLostAtSeaItem({
 					{isBeyondRankingLimit ? "不改" : item.rank}
 				</span>
 			) : (
-				<span className="relative grid h-8 xl:h-7 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
+				<span
+					className={cn(
+						"relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9",
+						!showImage && "xl:h-7"
+					)}
+				>
 					<span className={cn("text-center", !isBeyondRankingLimit && "min-w-4")}>{isBeyondRankingLimit ? "不改" : item.rank}</span>
 					<ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
 					<select
@@ -1090,7 +1096,10 @@ function SortableLostAtSeaItem({
 				<button
 					ref={setActivatorNodeRef}
 					type="button"
-					className="grid h-8 w-8 xl:h-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-11 short:touch:h-9"
+					className={cn(
+						"grid h-8 w-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-11 short:touch:h-9",
+						!showImage && "xl:h-7"
+					)}
 					{...attributes}
 					aria-label={`調整順序：${itemAriaLabel}`}
 				>
@@ -1104,13 +1113,18 @@ function SortableLostAtSeaItem({
 /** On phones: how many items are still below the visible part of a list. */
 function ItemsBelowHint({ containerRef, itemCount }: { containerRef: RefObject<HTMLDivElement | null>; itemCount: number }) {
 	const [countBelow, setCountBelow] = useState(0);
+	const hintRef = useRef<HTMLParagraphElement | null>(null);
 	useEffect(() => {
 		const container = containerRef.current;
 		if (!container) return;
 		const update = () => {
 			const bottom = container.getBoundingClientRect().bottom;
 			const rows = container.querySelectorAll("[data-ranking-row]");
-			setCountBelow([...rows].filter(row => row.getBoundingClientRect().top > bottom - 24).length);
+			const countFrom = (edge: number) => [...rows].filter(row => row.getBoundingClientRect().top > edge - 24).length;
+			// On desktop the hint takes room only while it is shown. If everything fits without it, it must go,
+			// or it would keep hiding the very item it counts.
+			const ownHeight = window.matchMedia("(min-width: 1280px)").matches ? (hintRef.current?.offsetHeight ?? 0) : 0;
+			setCountBelow(countFrom(bottom + ownHeight) === 0 ? 0 : countFrom(bottom));
 		};
 		update();
 		container.addEventListener("scroll", update, { passive: true });
@@ -1122,10 +1136,11 @@ function ItemsBelowHint({ containerRef, itemCount }: { containerRef: RefObject<H
 		};
 	}, [containerRef, itemCount]);
 
-	// The line keeps its height, so the list does not jump when the last item comes into view.
+	// On phones the strip keeps its height, so the list does not jump when the last item comes into view.
 	return (
-		<p className="-mt-1 h-4 shrink-0 text-center text-xs leading-4 text-muted-foreground xl:hidden" aria-hidden="true">
-			{countBelow > 0 && `↓ 還有 ${countBelow} 項`}
+		<p ref={hintRef} className={cn("h-6 shrink-0 border-t text-center text-xs leading-6 text-muted-foreground", countBelow === 0 && "border-transparent xl:hidden")}>
+			<span className="hidden short:inline">第 1 名最優先{countBelow > 0 && " · "}</span>
+			{countBelow > 0 && <span aria-hidden="true">↓ 還有 {countBelow} 項</span>}
 		</p>
 	);
 }
@@ -1185,7 +1200,7 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={listRef} className="scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1">
+		<div ref={listRef} className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-1 pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1", !showImages && "xl:gap-0.5")}>
 			{readOnly && (
 				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1241,9 +1256,6 @@ function LostAtSeaRankingPanel({
 					/>
 				</Fragment>
 			))}
-			{!readOnly && rankingLimit !== undefined && changeCount !== undefined && changeCount >= items.length && (
-				<RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} itemCount={items.length} />
-			)}
 		</div>
 	);
 
@@ -1261,6 +1273,10 @@ function LostAtSeaRankingPanel({
 				<SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
 					{itemList}
 				</SortableContext>
+				{/* Outside the scrolling part, so that this place to drop an item is always in view. */}
+				{!readOnly && rankingLimit !== undefined && changeCount !== undefined && changeCount >= items.length && (
+					<RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} itemCount={items.length} />
+				)}
 			</DndContext>
 			<ItemsBelowHint containerRef={listRef} itemCount={items.length} />
 		</section>
@@ -3152,7 +3168,7 @@ export default function MeetingRoom() {
 							<Button
 								type="button"
 								className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed text-muted-foreground disabled:opacity-70")}
-								variant={isWhisperRecording ? "default" : "outline"}
+								variant={isWhisperRecording ? "current" : "outline"}
 								aria-pressed={micMode === "private" && !isMicBlocked}
 								disabled={isMicBlocked || (micMode === "private" && participantTranscriptionEnabled !== true)}
 								onClick={() => void handleMic("private")}
@@ -3160,7 +3176,7 @@ export default function MeetingRoom() {
 								{isWhisperLost || (micMode === "private" && !isWhisperRecording) ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
 								悄悄話
 								{isWhisperRecording && (
-									<span className="rounded bg-primary-foreground/20 px-1.5 text-[11px] font-medium leading-4" aria-hidden="true">
+									<span className="rounded bg-primary px-1.5 text-primary-foreground text-xs font-medium leading-4" aria-hidden="true">
 										目前
 									</span>
 								)}

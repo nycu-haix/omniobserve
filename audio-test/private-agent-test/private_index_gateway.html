@@ -241,6 +241,28 @@
         font-size: 18px;
         line-height: 1.4;
       }
+      /* One result pattern on all four pages: the heading and the top edge carry the verdict. */
+      .test[data-state="idle"] {
+        border-top-color: #94a3b8;
+      }
+      .test[data-state="fail"] {
+        border-top-color: #b91c1c;
+      }
+      .test[data-state="fail"] #testResult {
+        color: #991b1b;
+      }
+      .test[data-state="warn"] {
+        border-top-color: #b45309;
+      }
+      .test[data-state="warn"] #testResult {
+        color: #92400e;
+      }
+      .test[data-state="pass"] {
+        border-top-color: #047857;
+      }
+      .test[data-state="pass"] #testResult {
+        color: #065f46;
+      }
       .events {
         grid-column: 1 / -1;
       }
@@ -329,6 +351,19 @@
         </section>
       </div>
     </main>
+    <script>
+      // Colours the result card from its verdict; the wording stays the only source of truth.
+      (() => {
+        const result = document.getElementById("testResult");
+        const card = result.closest(".test");
+        const update = () => {
+          const text = result.textContent;
+          card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
+        };
+        new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
+        update();
+      })();
+    </script>
     <script>
       // Display the existing PCM peak only while samples are arriving.
       const levelBar = document.getElementById("level");

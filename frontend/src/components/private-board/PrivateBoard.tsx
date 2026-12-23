@@ -1326,7 +1326,7 @@ function EmptyBoardState({ title, detail }: { title: string; detail: string }) {
 	return (
 		<div className="grid min-h-40 place-content-center gap-1 rounded-lg border border-dashed p-4 text-center">
 			<p className="text-sm font-medium">{title}</p>
-			<p className="text-sm leading-6 text-muted-foreground">{detail}</p>
+			<p className="text-balance text-sm leading-6 text-muted-foreground">{detail}</p>
 		</div>
 	);
 }
@@ -3347,7 +3347,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (transcriptViewport && shouldAutoScrollRef.current.transcript) {
 				transcriptViewport.scrollTop = transcriptViewport.scrollHeight;
 			}
-			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock) {
+			// An opened idea is being read or edited; new ones announce themselves with the unread badge instead.
+			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock && !ideaBlocks.some(block => block.expanded && !block.isDeleted)) {
 				ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
 			}
 			return;
@@ -3378,10 +3379,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	const toggleBlock = (id: string) => {
 		setIdeaBlocks(prev => prev.map(block => (block.id === id && !block.isDeleted ? { ...block, expanded: !block.expanded, isUnread: false } : block)));
-		if (isCompactLayout) {
-			// Keep the title of the opened idea in view together with its content.
-			window.requestAnimationFrame(() => blockRefs.current[id]?.scrollIntoView({ block: "start" }));
-		}
+		// Keep the title of the opened idea in view together with its content.
+		window.requestAnimationFrame(() => blockRefs.current[id]?.scrollIntoView({ block: isCompactLayout ? "start" : "nearest" }));
 	};
 
 	const saveIdeaBlock = async (id: string, values: { summary: string; aiSummary: string; transcript: string; updateTitle?: boolean }) => {
@@ -3819,11 +3818,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 							<Button
 								aria-pressed={visibleActiveTab === "transcript"}
 								size="sm"
-								className={cn(
-									"min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "transcript" && "bg-primary text-primary-foreground shadow-inner hover:bg-primary/90"
-								)}
-								variant={visibleActiveTab === "transcript" ? "default" : "ghost"}
+								className={cn("min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]")}
+								variant={visibleActiveTab === "transcript" ? "current" : "ghost"}
 								onClick={() => selectBoardTab("transcript")}
 							>
 								逐字稿
@@ -3831,11 +3827,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 							<Button
 								aria-pressed={visibleActiveTab === "ideablock"}
 								size="sm"
-								className={cn(
-									"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "ideablock" && "bg-primary text-primary-foreground shadow-inner hover:bg-primary/90"
-								)}
-								variant={visibleActiveTab === "ideablock" ? "default" : "ghost"}
+								className={cn("relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]")}
+								variant={visibleActiveTab === "ideablock" ? "current" : "ghost"}
 								onClick={() => {
 									if (unreadIdeaBlockCount > 0) {
 										openLatestUnreadIdeaBlock();
@@ -3858,11 +3851,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								<Button
 									aria-pressed={visibleActiveTab === "public-chat"}
 									size="sm"
-									className={cn(
-										"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-										visibleActiveTab === "public-chat" && "bg-primary text-primary-foreground shadow-inner hover:bg-primary/90"
-									)}
-									variant={visibleActiveTab === "public-chat" ? "default" : "ghost"}
+									className={cn("relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]")}
+									variant={visibleActiveTab === "public-chat" ? "current" : "ghost"}
 									onClick={() => selectBoardTab("public-chat")}
 								>
 									聊天室
@@ -3910,8 +3900,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea className="min-h-0 flex-1 py-1 pl-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
-								<div className="grid gap-2 pb-2 pr-3">
+							<ScrollArea className="-mx-2 min-h-0 flex-1 py-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
+								<div className="grid gap-2 px-2 pb-2">
 									{ideaBlocks.length === 0 && (
 										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
 									)}
@@ -3921,6 +3911,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 											ref={node => {
 												blockRefs.current[block.id] = node;
 											}}
+											className="scroll-mt-2"
+											style={{ scrollMarginBottom: cueOverlap + 8 }}
 										>
 											<IdeaBlockItem
 												block={block}
