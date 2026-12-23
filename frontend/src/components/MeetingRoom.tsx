@@ -1251,7 +1251,11 @@ function LostAtSeaRankingPanel({
 						)}
 					</span>
 					{!pausedReason && <span className="short:hidden">第 1 名最優先</span>}
-					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">與 Public 相比：▲ 較前 ▼ 較後</span>}
+					{hasRankDeltas && (
+						<span className={cn(pausedReason && "md:max-[1439px]:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
+							與 Public 相比：▲ 較前 ▼ 較後
+						</span>
+					)}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
