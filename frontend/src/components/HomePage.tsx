@@ -366,7 +366,7 @@ export function HomePage() {
 										chooseId(nextFreeId(occupied, participantId));
 									}}
 								>
-									下一位
+									下一位的連結
 								</Button>
 							</div>
 

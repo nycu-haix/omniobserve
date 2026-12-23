@@ -2,6 +2,7 @@ import {
 	AlertCircle,
 	ArrowRight,
 	Check,
+	CircleHelp,
 	ClipboardList,
 	Clock,
 	Copy,
@@ -846,9 +847,9 @@ function isMicrophoneUnreported(person: ParticipantPresence) {
 }
 
 function describeMicrophone(participant: ParticipantPresence) {
-	if (!participant.transcription_enabled) return { Icon: MicOff, text: "此角色不收音" };
-	if (isMicrophoneUnreported(participant)) return { Icon: Mic, text: UNREPORTED_MIC_LABEL };
-	return { Icon: Mic, text: participant.mic_mode === "public" ? "已連線：公開發言" : participant.mic_mode === "private" ? "已連線：悄悄話" : "音訊已連線" };
+	if (!participant.transcription_enabled) return { Icon: MicOff, text: "此角色不收音", className: "text-slate-600" };
+	if (isMicrophoneUnreported(participant)) return { Icon: CircleHelp, text: UNREPORTED_MIC_LABEL, className: "text-amber-800" };
+	return { Icon: Mic, text: participant.mic_mode === "public" ? "已連線：公開發言" : participant.mic_mode === "private" ? "已連線：悄悄話" : "音訊已連線", className: "text-emerald-800" };
 }
 
 function SyncNote({ updatedAt, live }: { updatedAt: number | null; live: boolean }) {
@@ -2203,7 +2204,7 @@ export function AdminPage() {
 							{roomName}
 						</p>
 					</div>
-					<span className="flex shrink-0 items-center gap-1 text-sm font-medium max-md:ml-auto max-md:text-[13px]" role="status" aria-label="在場人員摘要">
+					<span className="rail:sr-only flex shrink-0 items-center gap-1 text-sm font-medium max-md:ml-auto max-md:text-[13px]" role="status" aria-label="在場人員摘要">
 						<Users className="size-4 max-md:hidden rail:hidden" />
 						{presenceUpdatedAt ? `${presenceConnected ? "" : "上次 "}${participants.length} 人` : "— 人"}
 					</span>
@@ -2257,7 +2258,7 @@ export function AdminPage() {
 								<span className={cn("md:ml-auto shrink-0 max-md:order-first", !nowLive || isPublicNowStateStale ? "text-amber-900" : "text-slate-600")}>
 									{!nowLive ? "上次 · " : isPublicNowStateStale && "過期 · "}
 									{!!publicNowDeliveredCount && nowLive && <Check className="size-3.5 !inline md:!hidden" aria-hidden="true" />}
-									<span className="max-md:sr-only rail:sr-only">{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : "尚未傳送"}</span>
+									<span className="max-md:sr-only rail:sr-only">{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : publicNowTargetCount > 0 ? "尚未傳送" : ""}</span>
 								</span>
 							</>
 						)}
@@ -2265,7 +2266,7 @@ export function AdminPage() {
 					<ArrowRight className="size-4 shrink-0 rail:hidden" />
 				</Button>
 				<nav
-					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-white max-md:px-1.5 max-md:py-0 max-md:pb-[env(safe-area-inset-bottom)] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto"
+					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-muted max-md:px-1.5 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto"
 					aria-label="管理頁面"
 				>
 					<span className="self-center border-r px-2 text-[13px] font-medium text-slate-600 md:hidden">{conditionName || "—"}</span>
@@ -2281,7 +2282,7 @@ export function AdminPage() {
 							data-admin-view={id}
 							aria-pressed={shownView === id}
 							className={cn("gap-1 px-1 text-sm max-[360px]:[&_svg]:hidden rail:[&_svg]:hidden", id === "controls" && "split:hidden")}
-							variant={shownView === id ? "current" : "ghost"}
+							variant={shownView === id ? "tab" : "ghost"}
 							onClick={() => setView(id)}
 						>
 							{id === "controls" ? <SlidersHorizontal className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4" />}
@@ -2419,7 +2420,7 @@ export function AdminPage() {
 									<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
 									{allMicsUnreported && (
 										<span className="ml-auto flex items-center gap-1 text-sm text-slate-600">
-											<Mic className="size-4" aria-hidden="true" />
+											<CircleHelp className="size-4" aria-hidden="true" />
 											{UNREPORTED_MIC_LABEL}
 											<span className="-ml-1 hidden md:inline rail:hidden">，請口頭確認</span>
 										</span>
@@ -2432,13 +2433,13 @@ export function AdminPage() {
 										{participants.map(participant => {
 											const participantRole = normalizeParticipantRole(participant.participant_role);
 											const name = getParticipantLabel(participant.id);
-											const { Icon: MicIcon, text: microphone } = describeMicrophone(participant);
+											const { Icon: MicIcon, text: microphone, className: microphoneClassName } = describeMicrophone(participant);
 											return (
 												<div
 													key={participant.id}
 													className={cn(
 														"flex items-center gap-1.5 py-0.5 text-sm",
-														!allMicsUnreported && "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 [&_select]:col-start-2 [&_select]:row-span-2 [&_select]:row-start-1"
+														!allMicsUnreported && "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 py-1 [&_select]:col-start-2 [&_select]:row-span-2 [&_select]:row-start-1"
 													)}
 												>
 													<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
@@ -2446,7 +2447,7 @@ export function AdminPage() {
 														<span className="shrink-0 font-normal text-slate-600">#{participant.id}</span>
 													</p>
 													{!allMicsUnreported && (
-														<span className="flex items-center gap-1 text-slate-600">
+														<span className={cn("flex items-center gap-1", microphoneClassName)}>
 															<MicIcon className="size-4" aria-hidden="true" />
 															{microphone}
 														</span>
@@ -3016,13 +3017,13 @@ export function AdminPage() {
 					<div className="flex h-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
 						<header className="flex items-center justify-between gap-3 border-b p-3 max-md:p-1 short:p-0">
 							<div className="grid w-full grid-cols-3 rounded-lg bg-muted p-1">
-								<Button aria-pressed={activeTab === "ranking"} className="px-1" variant={activeTab === "ranking" ? "current" : "ghost"} onClick={() => setActiveTab("ranking")}>
+								<Button aria-pressed={activeTab === "ranking"} className="px-1" variant={activeTab === "ranking" ? "tab" : "ghost"} onClick={() => setActiveTab("ranking")}>
 									排序
 								</Button>
-								<Button aria-pressed={activeTab === "transcript"} className="px-1" variant={activeTab === "transcript" ? "current" : "ghost"} onClick={() => setActiveTab("transcript")}>
+								<Button aria-pressed={activeTab === "transcript"} className="px-1" variant={activeTab === "transcript" ? "tab" : "ghost"} onClick={() => setActiveTab("transcript")}>
 									逐字稿
 								</Button>
-								<Button aria-pressed={activeTab === "chat"} className="gap-1 px-1" variant={activeTab === "chat" ? "current" : "ghost"} onClick={() => setActiveTab("chat")}>
+								<Button aria-pressed={activeTab === "chat"} className="gap-1 px-1" variant={activeTab === "chat" ? "tab" : "ghost"} onClick={() => setActiveTab("chat")}>
 									聊天室{unreadIndicator}
 								</Button>
 							</div>

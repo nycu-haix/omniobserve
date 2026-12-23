@@ -2,15 +2,26 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { cn } from "../../lib/utils";
 
 /** On phones: how many items are still below the visible part of a list. */
-export function ItemsBelowHint({ containerRef, itemCount, isCompact = false }: { containerRef: RefObject<HTMLDivElement | null>; itemCount: number; isCompact?: boolean }) {
+export function ItemsBelowHint({
+	containerRef,
+	itemCount,
+	rowSelector = "[data-ranking-row]",
+	isCompact = false
+}: {
+	containerRef: RefObject<HTMLDivElement | null>;
+	itemCount: number;
+	rowSelector?: string;
+	isCompact?: boolean;
+}) {
 	const [countBelow, setCountBelow] = useState(0);
 	const hintRef = useRef<HTMLParagraphElement | null>(null);
 	useEffect(() => {
 		const container = containerRef.current;
 		if (!container) return;
 		const update = () => {
-			const bottom = container.getBoundingClientRect().bottom;
-			const rows = container.querySelectorAll("[data-ranking-row]");
+			// The padding at the end is where the list fades out, so a row there cannot be read.
+			const bottom = container.getBoundingClientRect().bottom - parseFloat(getComputedStyle(container).paddingBottom);
+			const rows = container.querySelectorAll(rowSelector);
 			// A row counts as seen once most of it is in view, so a half cut last row is announced as well.
 			const countFrom = (edge: number) =>
 				[...rows].filter(row => {
@@ -26,11 +37,13 @@ export function ItemsBelowHint({ containerRef, itemCount, isCompact = false }: {
 		container.addEventListener("scroll", update, { passive: true });
 		const observer = new ResizeObserver(update);
 		observer.observe(container);
+		// An opened item makes the content longer without resizing the container.
+		if (container.firstElementChild) observer.observe(container.firstElementChild);
 		return () => {
 			container.removeEventListener("scroll", update);
 			observer.disconnect();
 		};
-	}, [containerRef, isCompact, itemCount]);
+	}, [containerRef, isCompact, itemCount, rowSelector]);
 
 	// On phones the strip keeps its height, so the list does not jump when the last item comes into view.
 	return (

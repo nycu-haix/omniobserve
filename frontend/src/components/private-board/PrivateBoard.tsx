@@ -30,6 +30,7 @@ import { cn } from "../../lib/utils";
 import { ENABLE_PRIVATE_BOARD_MOCK_DATA, MOCK_IDEA_BLOCKS, MOCK_SIMILARITY_CUES, MOCK_TRANSCRIPT_LINES } from "../../mock/privateBoard";
 import { apiUrl } from "../../services/api";
 import type { BoardTab, IdeaBlock, MicMode, PublicChatMessage, SimilarityCueData, SimilarityPairCueData, SimilarityReasonSharedData, TranscriptLine as TranscriptLineType } from "../../types";
+import { ItemsBelowHint } from "../meeting/ItemsBelowHint";
 import { Button } from "../ui/Button";
 import { ScrollArea } from "../ui/ScrollArea";
 import { IdeaBlockItem } from "./IdeaBlockItem";
@@ -3830,7 +3831,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								aria-pressed={visibleActiveTab === "transcript"}
 								size="sm"
 								className={cn("min-w-0 px-2 text-xs md:text-sm transition-all active:translate-y-px active:scale-[0.98]")}
-								variant={visibleActiveTab === "transcript" ? "current" : "ghost"}
+								variant={visibleActiveTab === "transcript" ? "tab" : "ghost"}
 								onClick={() => selectBoardTab("transcript")}
 							>
 								逐字稿
@@ -3839,7 +3840,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								aria-pressed={visibleActiveTab === "ideablock"}
 								size="sm"
 								className={cn("relative min-w-0 px-2 text-xs md:text-sm transition-all active:translate-y-px active:scale-[0.98]")}
-								variant={visibleActiveTab === "ideablock" ? "current" : "ghost"}
+								variant={visibleActiveTab === "ideablock" ? "tab" : "ghost"}
 								onClick={() => {
 									if (unreadIdeaBlockCount > 0) {
 										openLatestUnreadIdeaBlock();
@@ -3863,7 +3864,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									aria-pressed={visibleActiveTab === "public-chat"}
 									size="sm"
 									className={cn("relative min-w-0 px-2 text-xs md:text-sm transition-all active:translate-y-px active:scale-[0.98]")}
-									variant={visibleActiveTab === "public-chat" ? "current" : "ghost"}
+									variant={visibleActiveTab === "public-chat" ? "tab" : "ghost"}
 									onClick={() => selectBoardTab("public-chat")}
 								>
 									聊天室
@@ -3928,6 +3929,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 											ref={node => {
 												blockRefs.current[block.id] = node;
 											}}
+											data-idea-row
 											className="scroll-mt-2"
 											style={{ scrollMarginBottom: cueOverlap + 8 }}
 										>
@@ -3957,6 +3959,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								</div>
 								{cueOverlap > 0 && <div style={{ height: Math.max(0, cueOverlap - SCROLL_FADE_HEIGHT) }} />}
 							</ScrollArea>
+							{/* Sideways phones need every line for the opened idea itself. */}
+							{isCompactLayout && (
+								<div className="short:hidden">
+									<ItemsBelowHint containerRef={ideaBlocksScrollViewportRef} itemCount={displayedIdeaBlocks.length} rowSelector="[data-idea-row]" isCompact />
+								</div>
+							)}
 						</section>
 					</div>
 				)}

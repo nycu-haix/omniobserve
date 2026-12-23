@@ -1250,8 +1250,8 @@ function LostAtSeaRankingPanel({
 							</>
 						)}
 					</span>
-					{!pausedReason && <span className={cn("short:hidden", hasRankDeltas && "md:hidden")}>第 1 名最優先</span>}
-					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">▲ 你排得較前，▼ 較後</span>}
+					{!pausedReason && <span className="short:hidden">第 1 名最優先</span>}
+					{hasRankDeltas && <span title="數字是與 Public 排序的名次差，差 4 名以上會上色">與 Public 相比：▲ 較前 ▼ 較後</span>}
 				</p>
 			)}
 			{items.length === 0 && <div className="grid min-h-32 place-items-center rounded-md border border-dashed bg-muted/30 p-4 text-center text-sm leading-6 text-muted-foreground">{emptyMessage}</div>}
@@ -1377,7 +1377,11 @@ function CapstoneUploadButton({ onUpload, isPrimary = false, isReplacing = false
 			title={isReplacing ? "會換掉所有人的題目，並重設排序" : undefined}
 			className={cn(
 				"inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-sm font-medium shadow-sm transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 touch:min-h-11",
-				isPrimary ? "h-9 border-primary bg-primary px-4 text-primary-foreground hover:bg-primary/90" : "bg-background hover:bg-accent hover:text-accent-foreground"
+				isPrimary
+					? "h-9 border-primary bg-primary px-4 text-primary-foreground hover:bg-primary/90"
+					: isReplacing
+						? "border-transparent text-muted-foreground shadow-none hover:bg-accent hover:text-accent-foreground"
+						: "bg-background hover:bg-accent hover:text-accent-foreground"
 			)}
 		>
 			<Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1725,7 +1729,7 @@ function TaskWorkspace({
 							</StatusBanner>
 						)}
 						{paneContents.map(content => (
-							<div key={content} className={cn("min-h-0 overflow-hidden", content !== activeNarrowPane && "hidden")}>
+							<div key={content} className={cn("min-h-0 overflow-hidden px-[3px] pb-[3px]", content !== activeNarrowPane && "hidden")}>
 								{renderPaneContent(content)}
 							</div>
 						))}
@@ -2948,7 +2952,7 @@ export default function MeetingRoom() {
 										<CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
 										{isRankingCompleteVoted ? "已送出完成" : "我排好了"}
 									</Button>
-									<span className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+									<span className="whitespace-nowrap text-sm font-medium tabular-nums">
 										{rankingCompletionCount}/{rankingCompletionTotal} 人完成
 									</span>
 								</div>
@@ -3079,7 +3083,7 @@ export default function MeetingRoom() {
 									}}
 								>
 									<PanelTopClose className="h-4 w-4" aria-hidden="true" />
-									收合
+									<span className="xl:[@media(max-height:799px)]:sr-only">收合</span>
 								</Button>
 							)}
 							{isJitsiFocused && (
@@ -3099,7 +3103,7 @@ export default function MeetingRoom() {
 									onClick={handleJitsiFocusToggle}
 								>
 									{isJitsiFocused ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
-									{isJitsiFocused ? "退出放大" : "放大"}
+									<span className={cn(!isJitsiFocused && "xl:[@media(max-height:799px)]:sr-only")}>{isJitsiFocused ? "退出放大" : "放大"}</span>
 								</Button>
 							)}
 						</>
