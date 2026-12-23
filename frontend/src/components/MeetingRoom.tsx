@@ -413,7 +413,12 @@ function MicStatusIndicator({
 				<Volume2 className={cn("mx-px h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
 				<span className="min-w-0 truncate rail:whitespace-normal">
 					{statusLabel}
-					{snapshot.connected && !isCallDown && ` · 開麥 ${openMics.length} 人`}
+					{snapshot.connected && !isCallDown && (
+						<>
+							{" "}
+							· <span className="whitespace-nowrap">開麥 {openMics.length} 人</span>
+						</>
+					)}
 				</span>
 			</p>
 		</div>
@@ -902,7 +907,7 @@ function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scop
 				ref={setNodeRef}
 				data-unchanged-place
 				className={cn(
-					"mr-1 mt-2 grid shrink-0 rounded-lg border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors short:py-0 short:text-xs short:leading-5 xl:py-0",
+					"unchanged-place mr-1 mt-2 grid shrink-0 content-center rounded-lg border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors short:py-0 short:text-xs short:leading-5 xl:py-0",
 					isOver && "border-primary text-primary"
 				)}
 			>
@@ -995,7 +1000,7 @@ function SortableLostAtSeaItem({
 				"grid min-h-10 w-full shrink-0 cursor-grab xl:min-h-9 select-none items-center gap-2 max-sm:gap-1.5 rounded-lg border bg-background py-1 max-sm:py-px pl-3 max-sm:pl-1.5 pr-1.5 max-sm:pr-0.5 transition-colors short:min-h-9 xl:py-px short:py-0 [-webkit-touch-callout:none]",
 				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto]",
 				typeof rankDelta === "number" && (showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]"),
-				!showImage && "xl:min-h-8",
+				!showImage && "ranking-row xl:min-h-8",
 				showImage && "[@media(min-width:1280px)_and_(min-height:880px)]:min-h-10",
 				isLocked && "cursor-default bg-muted/20",
 				isRankConflict && "border-muted-foreground/30",
@@ -1203,12 +1208,13 @@ function LostAtSeaRankingPanel({
 			ref={listRef}
 			className={cn(
 				showImages ? "scroll-fade" : "max-xl:scroll-fade pb-1",
-				"flex min-h-0 flex-1 flex-col gap-2 max-sm:gap-1 overflow-y-auto pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1",
-				!showImages && "xl:gap-0.5"
+				"flex min-h-0 flex-col gap-2 max-sm:gap-1 overflow-y-auto pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1",
+				// Without photos the list is only as high as its items, so the place for unchanged ones follows directly.
+				showImages ? "flex-1" : "xl:gap-0.5"
 			)}
 		>
 			{readOnly && (
-				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5">
+				<p className={cn("flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5", showImages && "xl:mb-1")}>
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 					僅供參考，不能調整
 				</p>
@@ -1272,7 +1278,7 @@ function LostAtSeaRankingPanel({
 	);
 
 	return (
-		<section ref={panelRef} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden" aria-label={title}>
+		<section ref={panelRef} className={cn("flex h-full min-h-0 min-w-0 flex-col overflow-hidden", !showImages && "ranking-panel")} aria-label={title}>
 			<div className="sr-only">{status}</div>
 			<DndContext
 				sensors={sensors}
@@ -1571,7 +1577,7 @@ function TaskWorkspace({
 	return (
 		<section
 			className={cn(
-				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 [@media(max-height:759px)]:gap-2 [@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
+				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 max-sm:border-0 max-sm:p-0 xl:border-0 xl:!p-0 [@media(max-height:759px)]:gap-2 sm:[@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
 				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
 					? "grid-rows-[auto_auto_minmax(0,1fr)]"
 					: "grid-rows-[auto_minmax(0,1fr)]"
@@ -3312,7 +3318,7 @@ export default function MeetingRoom() {
 					</button>
 				)}
 				{isPrivateBoardCollapsed && !isCompactLayout && (
-					<div className={cn("z-20 gap-2", isVideoCollapsed ? "absolute -right-2 top-3 grid justify-items-end" : "flex h-full items-end justify-end")}>
+					<div className={cn("z-20 gap-2", isVideoCollapsed ? "absolute -right-2 top-3 grid justify-items-end" : "flex h-full items-end justify-end pb-1.5")}>
 						<Button
 							type="button"
 							variant="outline"

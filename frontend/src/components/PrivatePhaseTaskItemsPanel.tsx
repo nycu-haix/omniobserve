@@ -571,9 +571,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					</div>
 					{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
 					{!isLoading && items.length === 0 && (
-						<p className="rounded-lg border border-dashed px-3 py-2 text-sm leading-6 text-muted-foreground">
-							{selectedComponent ? "尚無項目。選好改善動作後，按下方的「新增」。" : "尚無項目。先選海報元件，再選改善動作。"}
-						</p>
+						<p className="rounded-lg border border-dashed px-3 py-2 text-sm leading-6 text-muted-foreground">{selectedComponent ? "尚無項目。選好改善動作後，按下方的「新增」。" : "尚無項目"}</p>
 					)}
 					{!isLoading && (
 						<DndContext
@@ -633,16 +631,14 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							</div>
 						</div>
 						<div className="grid gap-2">
-							<h4 className="text-sm font-semibold">2. 改善動作</h4>
-							{selectedComponent ? (
+							<h4 className={cn("text-sm font-semibold", !selectedComponent && "text-muted-foreground")}>2. 改善動作</h4>
+							{selectedComponent && (
 								<div className="flex flex-wrap gap-2">
 									{availableActions.map(action => (
 										<KeywordChip key={action.id} kind="action" option={action} isSelected={action.id === form.actionId} onSelect={() => selectKeyword("action", action.id)} />
 									))}
 									{availableActions.length === 0 && <div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">此元件目前沒有可用動作</div>}
 								</div>
-							) : (
-								<div className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">先選擇海報元件</div>
 							)}
 							{selectedActionRequiresDetail && selectedActionUsesLibraryNumber && (
 								<label className="grid max-w-56 gap-1.5">

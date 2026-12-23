@@ -3899,7 +3899,13 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 				{isIdeaBlocksTabActive && (
 					<div className="flex min-h-0 flex-1 flex-col gap-1 p-2 pb-1">
-						{showPublicSubtitlePanel && isCompactLayout && !captionSlot && latestCaption && <CaptionStrip captions={[latestCaption]} onOpen={() => selectBoardTab("transcript")} />}
+						{showPublicSubtitlePanel && isCompactLayout && !captionSlot && latestCaption && (
+							<CaptionStrip
+								captions={[latestCaption]}
+								className="max-sm:min-h-8 max-sm:border-transparent max-sm:bg-transparent max-sm:py-0 max-sm:[&_.line-clamp-2]:line-clamp-1"
+								onOpen={() => selectBoardTab("transcript")}
+							/>
+						)}
 						{/* While cues float over the list, the older caption line gives its room to the ideas. */}
 						{showPublicSubtitlePanel && !isCompactLayout && (
 							<CaptionStrip captions={cueOverlap > 0 ? publicSubtitleLines.slice(-1) : publicSubtitleLines} onOpen={() => selectBoardTab("transcript")} />

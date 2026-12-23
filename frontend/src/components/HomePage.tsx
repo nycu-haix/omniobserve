@@ -384,7 +384,7 @@ export function HomePage() {
 									meetingUrl.split(/(?=[?&])/).map((part, i) => (
 										<Fragment key={i}>
 											{i > 0 && <wbr />}
-											<span className="whitespace-nowrap">{part}</span>
+											<span className="whitespace-nowrap max-[360px]:whitespace-normal max-[360px]:break-all">{part}</span>
 										</Fragment>
 									))
 								) : (

@@ -283,7 +283,9 @@
       }
       .service:has(.primary) {
         background: #f8fafc;
-        padding-inline: 6px;
+        /* The mark sits outside the column, so the texts and buttons of all rows stay aligned. */
+        margin-inline: -9px;
+        padding-inline: 6px 9px;
         border-left: 3px solid #0f172a;
       }
       .service button {
@@ -321,6 +323,10 @@
       }
       .service p:empty {
         display: none;
+      }
+      .modes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
       }
       .modes button[aria-pressed="true"] {
         background: #e7e8ea;

@@ -1795,7 +1795,7 @@ export function AdminPage() {
 		ageMs: publicNowAgeMs,
 		staleBudgetMs: PUBLIC_NOW_STALE_BUDGET_MS
 	});
-	const publicNowStatusLabel = !nowLive || isPublicNowStateStale ? "已過期" : "最新";
+	const publicNowStatusLabel = !nowLive || isPublicNowStateStale ? "已過期" : "";
 	const publicNowLatencyParts = [
 		publicNowAgeMs !== null ? (publicNowAgeMs < 1000 ? "剛剛更新" : `${Math.floor(publicNowAgeMs / 1000)} 秒前更新`) : null,
 		publicNowDiagnostics.displayLatencyMs !== null ? `顯示 ${formatPublicNowLatency(publicNowDiagnostics.displayLatencyMs)}` : null,
@@ -2219,12 +2219,12 @@ export function AdminPage() {
 						<span>{connected ? "已連線" : !interrupted ? "同步中" : !adminConnected && !boardConnected && !presenceConnected ? "未連線" : "部分中斷"}</span>
 					</span>
 				</div>
-				<div className="flex items-center justify-between gap-2 text-sm max-md:gap-1 max-md:text-[13px] max-md:[&_svg]:hidden md:w-auto md:gap-4 xl:text-base short:!gap-1 short:!text-[13px] rail:[&_svg]:hidden">
+				<div className="flex items-center justify-between gap-2 text-sm max-md:gap-1 max-md:text-[13px] max-md:[&_svg]:hidden md:w-auto md:gap-4 xl:text-xl short:!gap-1 short:!text-[13px] rail:[&_svg]:hidden">
 					<span className="flex min-w-0 items-center gap-2 font-semibold">
 						<Milestone className="size-4 shrink-0 text-slate-600" />
 						{currentPhase ? getSessionPhaseLabel(currentPhase, taskPhases) : <span className="text-slate-600 font-normal">會議階段 —</span>}
 					</span>
-					<span className="flex items-center gap-2 rounded-md bg-muted px-2 py-1">
+					<span className="flex items-center gap-2 rounded-md bg-muted px-2 py-1 xl:px-3 xl:text-2xl xl:leading-8">
 						<Clock className="size-4" />
 						<Countdown seconds={timerSeconds} />
 					</span>
@@ -2256,6 +2256,7 @@ export function AdminPage() {
 								</span>
 								<span className={cn("md:ml-auto shrink-0 max-md:order-first", !nowLive || isPublicNowStateStale ? "text-amber-900" : "text-slate-600")}>
 									{!nowLive ? "上次 · " : isPublicNowStateStale && "過期 · "}
+									{!!publicNowDeliveredCount && nowLive && <Check className="size-3.5 !inline md:!hidden" aria-hidden="true" />}
 									<span className="max-md:sr-only rail:sr-only">{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : "尚未傳送"}</span>
 								</span>
 							</>
@@ -2384,21 +2385,6 @@ export function AdminPage() {
 										<label htmlFor="countdown-duration" className="font-semibold">
 											新的倒數（分鐘）
 										</label>
-										<span className="flex items-center gap-1 text-slate-700">
-											<Clock className="size-4" />
-											{timerSeconds === null ? (
-												phaseUpdatedAt ? (
-													"未計時"
-												) : (
-													"—"
-												)
-											) : (
-												<>
-													<span>{timerSeconds > 0 ? "剩餘" : ""}</span>
-													<Countdown seconds={timerSeconds} />
-												</>
-											)}
-										</span>
 									</div>
 									{adminConnected && timerSeconds === 0 && <p className="text-sm text-slate-700">可依討論進度切換階段。</p>}
 									<div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] gap-2">
@@ -2435,6 +2421,7 @@ export function AdminPage() {
 										<span className="ml-auto flex items-center gap-1 text-sm text-slate-600">
 											<Mic className="size-4" aria-hidden="true" />
 											{UNREPORTED_MIC_LABEL}
+											<span className="-ml-1 hidden md:inline rail:hidden">，請口頭確認</span>
 										</span>
 									)}
 									{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
@@ -2451,8 +2438,7 @@ export function AdminPage() {
 													key={participant.id}
 													className={cn(
 														"flex items-center gap-1.5 py-0.5 text-sm",
-														!allMicsUnreported &&
-															"max-[410px]:grid max-[410px]:grid-cols-[minmax(0,1fr)_auto] max-[410px]:gap-y-0 max-[410px]:[&_select]:col-start-2 max-[410px]:[&_select]:row-start-1 max-[410px]:[&_select]:row-span-2"
+														!allMicsUnreported && "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 [&_select]:col-start-2 [&_select]:row-span-2 [&_select]:row-start-1"
 													)}
 												>
 													<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
@@ -2556,21 +2542,18 @@ export function AdminPage() {
 												<div className="flex flex-wrap items-baseline gap-x-2">
 													<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
 													<div className={cn("text-sm leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
-														{publicNowLatencyParts.join(" · ")}
-														{publicNowScaleParts.length > 0 && <> · {publicNowScaleParts.join(" · ")}</>}
+														{publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 份筆記` : "尚未傳送"}
+														{publicNowLatencyParts.length > 0 && <> · {publicNowLatencyParts[0]}</>}
 													</div>
 												</div>
 												<div className="text-sm leading-5 text-muted-foreground">
-													{publicNowSourceLabel} · {publicNowMatchCount} 則想法 · {publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 份筆記` : "尚未傳送"}
+													{[publicNowSourceLabel, `${publicNowMatchCount} 則想法`, ...publicNowLatencyParts.slice(1), ...publicNowScaleParts].join(" · ")}
 												</div>
 											</div>
-											{publicNowTargetCount > 0 && (
+											{(!nowLive || isPublicNowStateStale) && (
 												<Badge
 													variant="outline"
-													className={cn(
-														"shrink-0 font-normal",
-														isPublicNowStateStale ? "border-amber-300 bg-amber-50 text-amber-900" : "border-transparent bg-transparent px-0 text-slate-600 shadow-none"
-													)}
+													className={cn("shrink-0 font-normal", "border-amber-300 bg-amber-50 text-amber-900")}
 													title={`超過 ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)} 未更新即標示過期`}
 												>
 													{publicNowStatusLabel}
@@ -2694,11 +2677,14 @@ export function AdminPage() {
 							</section>
 							<section className="grid gap-2 border-t bg-slate-50 px-3 py-2.5">
 								<div className="flex flex-wrap items-center justify-between gap-2">
-									<div className="grid gap-0.5 text-sm text-slate-600">
-										<span className="font-medium text-foreground">任務資料包 · ZIP</span>
-										<span>{conditionName}</span>
-									</div>
-									<Button variant="outline" className="gap-2" onClick={() => void downloadTaskPackage()} disabled={isExportingTaskPackage || !cueCondition}>
+									<span className="text-sm text-slate-600">任務資料包 · ZIP</span>
+									<Button
+										variant="outline"
+										className="gap-2 font-normal"
+										title={conditionName ? `${conditionName}的任務資料包` : undefined}
+										onClick={() => void downloadTaskPackage()}
+										disabled={isExportingTaskPackage || !cueCondition}
+									>
 										<Download className="size-4" />
 										{isExportingTaskPackage ? (
 											"匯出中…"
@@ -2717,7 +2703,7 @@ export function AdminPage() {
 								{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗。</ErrorNotice>}
 							</section>
 							<details className="rounded-b-lg border-t bg-slate-50 px-3 py-2 text-sm xl:py-1.5">
-								<summary className="cursor-pointer font-semibold">連線與同步</summary>
+								<summary className="cursor-pointer text-slate-600">連線與同步</summary>
 								<div className="mt-2 grid gap-2">
 									<p className="text-sm text-slate-600">
 										{roomName} · <span title={adminClientId}>{ADMIN_PARTICIPANT_ID}</span>

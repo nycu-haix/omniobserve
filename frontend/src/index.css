@@ -9,6 +9,24 @@
 		mask-image: linear-gradient(to bottom, black calc(100% - 0.75rem), transparent);
 	}
 
+	/* Items without photos get roomy rows and a full size drop place wherever their panel is high enough. */
+	/* Only in the desktop layout: a size container without a definite height, as in the tabs below it, would collapse. */
+	@media (min-width: 1280px) and (min-height: 501px) {
+		.ranking-panel {
+			container: ranking / size;
+		}
+	}
+
+	@container ranking (min-height: 372px) {
+		.ranking-panel .ranking-row {
+			min-height: 2.5rem;
+		}
+
+		.ranking-panel .unchanged-place {
+			min-height: 2.75rem;
+		}
+	}
+
 	.private-board-header {
 		container-type: inline-size;
 	}
