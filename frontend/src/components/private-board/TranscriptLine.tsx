@@ -40,7 +40,7 @@ export function TranscriptLine({ line, onJumpToBlock, ideaBlockStatus = "raw", i
 					</div>
 				</div>
 				{canJumpToIdeaBlock && (
-					<Button className={cn("shrink-0", alignRight ? "self-end" : "self-start")} variant="ghost" size="sm" onClick={() => onJumpToBlock(ideaBlockTargetId)}>
+					<Button className={cn("shrink-0 gap-1.5", alignRight ? "self-end" : "self-start")} variant="ghost" size="sm" onClick={() => onJumpToBlock(ideaBlockTargetId)}>
 						<CornerDownRight className="h-4 w-4" />
 						跳至想法
 					</Button>

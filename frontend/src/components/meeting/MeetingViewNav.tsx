@@ -43,7 +43,7 @@ export function MeetingViewNav({ activeView, unreadCounts, onSelect, status }: M
 							<span className="whitespace-nowrap">{label}</span>
 							{unread > 0 && (
 								<span
-									className="grid min-h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 max-sm:absolute max-sm:left-1/2 max-sm:top-0 max-sm:ml-1.5 rail:absolute rail:left-1/2 rail:top-0.5 rail:ml-1.5 text-[11px] font-semibold leading-none text-destructive-foreground"
+									className="grid min-h-5 min-w-5 place-items-center rounded-full bg-primary px-1 max-sm:absolute max-sm:left-1/2 max-sm:top-0 max-sm:ml-1.5 rail:absolute rail:left-1/2 rail:top-0.5 rail:ml-1.5 text-[11px] font-semibold leading-none text-primary-foreground"
 									aria-hidden="true"
 								>
 									{unread > 99 ? "99+" : unread}

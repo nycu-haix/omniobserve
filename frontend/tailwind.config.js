@@ -57,6 +57,8 @@ export default {
 			// Phones held sideways: navigation and speech controls move beside the task.
 			// `:root` lets these win over the `sm:` and `md:` styles that also match there.
 			addVariant("rail", "@media (max-height: 500px) and (min-width: 640px) and (max-width: 1279px) { :root & }");
+			// Tablets held sideways: the host sees the controls next to the ideas or the records.
+			addVariant("split", "@media (min-width: 1000px) and (max-width: 1279px) and (min-height: 501px) { :root & }");
 		})
 	]
 };

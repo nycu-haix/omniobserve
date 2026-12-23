@@ -366,13 +366,13 @@
     document.getElementById("jitsiFailure").hidden = !state.joinFailed;
 
     let verdict = tested ? "已停止，未收到逐字稿" : "尚未測試";
+    if (!tested && state.joining) verdict = "準備中，正在加入會議";
     if (agent.running) verdict = "測試中，等待逐字稿";
     if (recognized) verdict = "通過，已收到逐字稿";
     if (failed) {
       const summary = failures.size === 1 ? [...failures.keys()][0] : failures.size + " 項需檢查";
       verdict = (recognized ? "辨識成功，但" : "") + "未通過：" + summary;
     }
-    result.hidden = !tested && !failed;
     result.dataset.failed = String(failed);
     const outcome = document.createElement("span");
     outcome.textContent = verdict;
@@ -396,7 +396,7 @@
       label.textContent = cause ? "失敗" : status[name];
       label.classList.toggle("failed", Boolean(cause));
       row.querySelector("p").textContent = cause || (interrupted ? "麥克風啟動失敗，連線已停止。" : "");
-      row.querySelector("button").hidden = !cause && !interrupted;
+      row.querySelector("button").hidden = !cause;
     }
     // Independent private tests can recover without first joining Jitsi.
     const priority = (testedMode || selectedMode) === "private"
@@ -619,6 +619,8 @@
     ui.startModeBtn.textContent = pending ? "等待加入會議" : switching
       ? next === "private" ? "切換至悄悄話並開始測試" : state.jitsiJoined ? "切換至公開發言並開啟麥克風" : "切換至公開發言並停止傳送"
       : "開始測試（" + modeLabel(next) + "）";
+    // Waiting is a state, not something to press; the result line and the notice already say it.
+    ui.startModeBtn.hidden = pending;
     ui.startModeBtn.disabled = pending || state.applyingRoute || (!switching && (agentStatus.running || failures.has("麥克風") || (next === "public" && state.jitsiMicMuted)));
     ui.stopAgentBtn.disabled = !agentStatus.running;
     updateRecovery();

@@ -229,6 +229,16 @@ export function HomePage() {
 			{errorMessage}
 		</span>
 	);
+	// The padding outside the text gives a full touch target without making the line higher.
+	const suggestButton = (
+		<button
+			type="button"
+			className="relative rounded-sm font-semibold text-foreground underline underline-offset-4 before:absolute before:-inset-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			onClick={() => chooseId(suggestion)}
+		>
+			改用 {suggestion} 號
+		</button>
+	);
 	return (
 		<main className="grid min-h-dvh content-start bg-muted/40 px-3 py-2 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-1 motion-reduce:[&_*]:transition-none">
 			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-2 sm:space-y-4 [@media(max-height:480px)]:space-y-1">
@@ -326,7 +336,12 @@ export function HomePage() {
 								/>
 							</label>
 							{/* Keeps its height, so that an error moves nothing below it. */}
-							{!isShort && <p className="col-span-full -mt-2 min-h-5 text-sm leading-5 text-red-800">{joinError}</p>}
+							{!isShort && (
+								<div className="col-span-full -mt-2 flex min-h-5 flex-wrap items-center gap-x-3 text-sm leading-5 text-red-800">
+									{joinError}
+									{conflict && suggestButton}
+								</div>
+							)}
 						</fieldset>
 						<section className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-2 sm:p-4 [@media(max-height:480px)]:p-1 [@media(max-height:480px)]:gap-1" aria-labelledby="meeting-link">
 							<div className="flex items-center justify-between gap-1 max-[360px]:min-h-12">
@@ -378,11 +393,7 @@ export function HomePage() {
 											{isShort && <span className="block text-red-800">{joinError}</span>}
 											{conflict ? "這個編號不能重複使用。" : "填好編號後，連結會出現在這裡。"}
 										</p>
-										{conflict && (
-											<Button type="button" variant="outline" className="h-11 px-2" onClick={() => chooseId(suggestion)}>
-												改用 {suggestion} 號
-											</Button>
-										)}
+										{conflict && isShort && suggestButton}
 									</>
 								)}
 							</div>

@@ -7,7 +7,6 @@ import {
 	Bell,
 	CheckCircle2,
 	ChevronDown,
-	ChevronLeft,
 	ChevronUp,
 	GripVertical,
 	Info,
@@ -21,6 +20,8 @@ import {
 	MicOff,
 	Minimize,
 	Minimize2,
+	PanelRightOpen,
+	PanelTopClose,
 	Radio,
 	Upload,
 	UserRound,
@@ -396,18 +397,18 @@ function MicStatusIndicator({
 
 	return (
 		<div
-			className="grid min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground"
+			className="grid min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5"
 			title={openMics.length > 0 ? `${statusLabel}。已開麥：${openMics.map(participant => participant.displayName).join("、")}` : statusLabel}
 		>
 			<p className="flex min-w-0 items-center gap-1.5" role="status">
 				{ownTone === "active" ? (
-					<OwnModeIcon className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+					<OwnModeIcon className={cn("h-3.5 w-3.5 shrink-0", isPublic ? "text-destructive" : "text-emerald-700")} aria-hidden="true" />
 				) : (
 					<span className={cn("mx-[3px] h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
 				)}
 				<span className={cn("min-w-0 truncate text-sm font-semibold rail:whitespace-normal", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
 			</p>
-			<p className="flex min-w-0 items-center gap-1.5">
+			<p className={cn("flex min-w-0 items-center gap-1.5", isSessionDown && "rail:hidden")}>
 				<Volume2 className={cn("mx-px h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
 				<span className="min-w-0 truncate rail:whitespace-normal">
 					{statusLabel}
@@ -900,7 +901,7 @@ function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scop
 				ref={setNodeRef}
 				data-unchanged-place
 				className={cn(
-					"mr-1 mt-1 grid shrink-0 rounded-lg xl:mt-0 border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors xl:py-0.5",
+					"mr-1 mt-1 grid shrink-0 rounded-lg xl:mt-0 border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors short:py-0 short:text-xs short:leading-5 xl:py-0.5",
 					isOver && "border-primary text-primary"
 				)}
 			>
@@ -990,7 +991,7 @@ function SortableLostAtSeaItem({
 		<div
 			ref={setNodeRef}
 			className={cn(
-				"grid min-h-10 w-full shrink-0 cursor-grab xl:min-h-9 select-none items-center gap-2 rounded-lg border bg-background py-1 pl-3 pr-1.5 transition-colors short:min-h-9 xl:py-px short:py-0 [-webkit-touch-callout:none]",
+				"grid min-h-10 w-full shrink-0 cursor-grab xl:min-h-9 select-none items-center gap-2 max-sm:gap-1.5 rounded-lg border bg-background py-1 max-sm:py-px pl-3 max-sm:pl-1.5 pr-1.5 max-sm:pr-0.5 transition-colors short:min-h-9 xl:py-px short:py-0 [-webkit-touch-callout:none]",
 				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto]",
 				typeof rankDelta === "number" && (showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]"),
 				!showImage && "xl:min-h-8",
@@ -1069,7 +1070,7 @@ function SortableLostAtSeaItem({
 				<span className={cn("min-w-0 whitespace-normal break-words max-sm:order-first max-sm:basis-full", item.componentLabel && "max-sm:text-sm")}>{item.label}</span>
 				{showActionLabel && <span className="shrink-0 text-xs font-medium leading-4 text-muted-foreground">{item.actionLabel}</span>}
 				{isOwnItem && (
-					<span className="shrink-0 text-xs leading-4 text-muted-foreground" aria-label={`此項目由 ${ownerLabel} 提出`}>
+					<span className="shrink-0 text-xs leading-4 text-muted-foreground md:text-[13px]" aria-label={`此項目由 ${ownerLabel} 提出`}>
 						{ownerLabel}
 					</span>
 				)}
@@ -1231,9 +1232,9 @@ function LostAtSeaRankingPanel({
 		}))
 	);
 	const itemList = (
-		<div ref={listRef} className={cn("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pb-1 pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1", !showImages && "xl:gap-0.5")}>
+		<div ref={listRef} className={cn("flex min-h-0 flex-1 flex-col gap-2 max-sm:gap-1 overflow-y-auto pb-1 pr-1 xl:gap-1 [@media(max-height:759px)]:gap-1", !showImages && "xl:gap-0.5")}>
 			{readOnly && (
-				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground">
+				<p className="flex shrink-0 items-center gap-1.5 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5">
 					<Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
 					僅供參考，不能調整
 				</p>
@@ -1250,7 +1251,7 @@ function LostAtSeaRankingPanel({
 				</div>
 			)}
 			{items.length > 0 && !readOnly && (
-				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:text-xs short:leading-4")}>
+				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5", !pausedReason && "short:text-xs short:leading-4")}>
 					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden")}>
 						{pausedReason && <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}
@@ -1544,7 +1545,7 @@ function TaskWorkspace({
 
 		return (
 			<section className="flex h-full min-h-0 flex-col overflow-hidden" aria-label="任務說明">
-				<div className="scroll-fade grid min-h-0 flex-1 content-start gap-3 overflow-auto rounded-md bg-muted/40 p-3 text-sm leading-6 text-foreground/90">
+				<div className="scroll-fade grid min-h-0 content-start gap-3 overflow-auto rounded-md bg-muted/40 p-3 text-sm leading-6 text-foreground/90">
 					{referenceImageDisplaySrc && !isReferenceImageFailed && (
 						<button
 							type="button"
@@ -1576,7 +1577,7 @@ function TaskWorkspace({
 								<AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
 								<div className="grid gap-1">
 									<div className="font-medium">海報圖片沒有載入</div>
-									<p className="text-[13px] leading-5 text-muted-foreground">下方文字說明仍可閱讀。</p>
+									<p className="text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5">下方文字說明仍可閱讀。</p>
 								</div>
 							</div>
 							<Button type="button" variant="outline" size="sm" className="w-fit border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={retryReferenceImage}>
@@ -1590,6 +1591,9 @@ function TaskWorkspace({
 		);
 	};
 
+	// On phones the task name shares the line with the tabs, which leaves more of the list visible.
+	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !notice;
+
 	return (
 		<section
 			className={cn(
@@ -1600,11 +1604,11 @@ function TaskWorkspace({
 			)}
 			aria-label="任務"
 		>
-			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !phase1BuilderEnabled && !isCapstoneTask && !notice && "short:sr-only")}>
+			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !notice && "short:sr-only", isTitleInTabs && "sr-only")}>
 				<div className="grid min-w-[min(12rem,50%)] flex-1 gap-1">
 					<h1 className="text-base font-semibold leading-6 max-sm:leading-5">{taskTitle}</h1>
 				</div>
-				<div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !notice && "short:hidden")}>
 					{phase1BuilderEnabled && (
 						<Button
 							type="button"
@@ -1689,6 +1693,11 @@ function TaskWorkspace({
 						)}
 					>
 						<div className="flex min-w-0 border-b" role="group" aria-label="切換任務區塊">
+							{isTitleInTabs && (
+								<span className="self-center whitespace-nowrap pl-1 pr-2 text-sm font-semibold short:hidden" aria-hidden="true">
+									{taskTitle}
+								</span>
+							)}
 							{paneContents.map(content => (
 								<button
 									key={content}
@@ -1701,22 +1710,26 @@ function TaskWorkspace({
 									onClick={() => setNarrowPaneContent(content)}
 								>
 									{TASK_PANE_CONTENT_LABELS[content]}
-									{content === "public-ranking" && getRankingInteractionState("public", currentPhase, phase1BuilderEnabled) === "readonly" && "（參考）"}
-									{TASK_PANE_OWNERSHIP[content] && capstoneItemCount > 0 && (
+									{content === "public-ranking" && getRankingInteractionState("public", currentPhase, phase1BuilderEnabled) === "readonly" && (
+										<>
+											<Lock className="ml-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
+											<span className="sr-only">（參考）</span>
+										</>
+									)}
+									{TASK_PANE_OWNERSHIP[content] && capstoneItemCount > 0 && paneContents.length < 3 && (
 										<span className="hidden whitespace-nowrap text-xs font-normal short:inline">
 											{" "}
-											· {TASK_PANE_OWNERSHIP[content]}
-											{paneContents.length < 3 && `，${capstoneItemCount} 項`}
-										</span>
-									)}
-									{content === "task-instructions" && isReferenceImageFailed && (
-										<span className="ml-1 inline-flex items-center gap-0.5 align-middle text-xs text-destructive">
-											<AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-											圖片未載入
+											· {TASK_PANE_OWNERSHIP[content]}，{capstoneItemCount} 項
 										</span>
 									)}
 								</button>
 							))}
+							{phase1BuilderEnabled && !notice && (
+								<Button type="button" variant="outline" size="sm" className="hidden h-8 shrink-0 gap-1.5 self-center px-2 short:inline-flex" onClick={() => setIsTaskReferenceOpen(true)}>
+									<Info className="h-3.5 w-3.5" aria-hidden="true" />
+									看海報與元件
+								</Button>
+							)}
 						</div>
 						{isReferenceImageFailed && activeNarrowPane !== "task-instructions" && (
 							<StatusBanner tone="error" title="海報圖片沒有載入" detail="已選的內容不受影響。">
@@ -3067,8 +3080,8 @@ export default function MeetingRoom() {
 								<Button
 									type="button"
 									variant="outline"
-									size="icon"
-									className="absolute left-2 top-2 z-40 h-8 w-8 bg-background/90 shadow-sm backdrop-blur"
+									size="sm"
+									className="absolute left-2 top-2 z-40 h-8 gap-1.5 bg-background/90 shadow-sm backdrop-blur"
 									aria-label="收合視訊"
 									title="收合視訊"
 									aria-expanded="true"
@@ -3077,7 +3090,8 @@ export default function MeetingRoom() {
 										setIsJitsiCollapsed(true);
 									}}
 								>
-									<ChevronUp className="h-4 w-4" />
+									<PanelTopClose className="h-4 w-4" aria-hidden="true" />
+									收合
 								</Button>
 							)}
 							{isJitsiFocused && (
@@ -3123,7 +3137,7 @@ export default function MeetingRoom() {
 							</Button>
 						</StatusBanner>
 					)}
-					{audioErrorDescription && !isConnectionStopped && (
+					{audioErrorDescription && !isMicDisabledForRole && !isConnectionStopped && (
 						<StatusBanner tone={audioErrorDescription.tone} title={audioErrorDescription.title} detail={audioErrorDescription.detail}>
 							{audioErrorDescription.canRetry && (
 								<>
@@ -3167,52 +3181,56 @@ export default function MeetingRoom() {
 								ownTone={isMicDisabledForRole ? "idle" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
 						</div>
-						<div
-							className="order-last col-span-2 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:order-none sm:col-span-1 sm:flex sm:justify-center rail:grid rail:grid-cols-1 rail:touch:[&_button]:min-h-11"
-							id="speech-controls"
-							role="group"
-							aria-label="發言方式"
-						>
-							<Button
-								type="button"
-								variant={micMode === "public" ? "destructive" : "outline"}
-								className={cn(
-									"h-9 gap-2 px-4 text-sm",
-									isPublicSpeechLocked
-										? "border-dashed text-muted-foreground disabled:opacity-70"
-										: micMode !== "public" && (isCallDown ? "border-dashed text-muted-foreground" : "border-destructive text-destructive hover:bg-destructive/10 hover:text-destructive")
-								)}
-								aria-pressed={micMode === "public"}
-								aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : isPublicSpeechLocked ? `公開發言，${publicSpeechLockReason}` : "公開發言"}
-								title={isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}
-								disabled={isPublicSpeechLocked}
-								onClick={handlePublicMicActivation}
+						{isMicDisabledForRole ? (
+							<p className="order-last col-span-2 rounded-lg bg-muted px-3 py-2 text-center text-sm sm:order-none sm:col-span-1 rail:text-left">不會收音，也不會產生逐字稿</p>
+						) : (
+							<div
+								className="order-last col-span-2 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:order-none sm:col-span-1 sm:flex sm:justify-center rail:grid rail:grid-cols-1 rail:touch:[&_button]:min-h-11"
+								id="speech-controls"
+								role="group"
+								aria-label="發言方式"
 							>
-								{isPublicSpeechLocked || isCallDown ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-								{micMode === "public" ? "結束公開發言" : "公開發言"}
-								{!isPublicSpeechLocked && (
-									<span className="touch:hidden">
-										<ShortcutKey label="Space" />
-									</span>
-								)}
-							</Button>
-							<Button
-								type="button"
-								className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed text-muted-foreground disabled:opacity-70")}
-								variant={isWhisperRecording ? "current" : "outline"}
-								aria-pressed={micMode === "private" && !isMicBlocked}
-								disabled={isMicBlocked || (micMode === "private" && participantTranscriptionEnabled !== true)}
-								onClick={() => void handleMic("private")}
-							>
-								{isWhisperLost || (micMode === "private" && !isWhisperRecording) ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
-								悄悄話
-								{isWhisperRecording && (
-									<span className="rounded bg-primary px-1.5 text-primary-foreground text-xs font-medium leading-4" aria-hidden="true">
-										目前
-									</span>
-								)}
-							</Button>
-						</div>
+								<Button
+									type="button"
+									variant={micMode === "public" ? "destructive" : "outline"}
+									className={cn(
+										"h-9 gap-2 px-4 text-sm",
+										isPublicSpeechLocked
+											? "border-dashed text-muted-foreground disabled:opacity-70"
+											: micMode !== "public" && (isCallDown ? "border-dashed text-muted-foreground" : "border-primary/60")
+									)}
+									aria-pressed={micMode === "public"}
+									aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : isPublicSpeechLocked ? `公開發言，${publicSpeechLockReason}` : "公開發言"}
+									title={isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}
+									disabled={isPublicSpeechLocked}
+									onClick={handlePublicMicActivation}
+								>
+									{isPublicSpeechLocked || isCallDown ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+									{micMode === "public" ? "結束公開發言" : "公開發言"}
+									{!isPublicSpeechLocked && (
+										<span className="touch:hidden">
+											<ShortcutKey label="Space" />
+										</span>
+									)}
+								</Button>
+								<Button
+									type="button"
+									className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed text-muted-foreground disabled:opacity-70")}
+									variant={isWhisperRecording ? "current" : "outline"}
+									aria-pressed={micMode === "private" && !isMicBlocked}
+									disabled={isMicBlocked || (micMode === "private" && participantTranscriptionEnabled !== true)}
+									onClick={() => void handleMic("private")}
+								>
+									{isWhisperLost || (micMode === "private" && !isWhisperRecording) ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
+									悄悄話
+									{isWhisperRecording && (
+										<span className="rounded bg-primary px-1.5 text-primary-foreground text-xs font-medium leading-4" aria-hidden="true">
+											目前
+										</span>
+									)}
+								</Button>
+							</div>
+						)}
 						<div className="flex min-w-0 items-center justify-end gap-1">
 							<div className="relative hidden xl:block" data-shortcut-help="true">
 								<Button
@@ -3323,13 +3341,12 @@ export default function MeetingRoom() {
 							aria-expanded="false"
 							onClick={openPrivateBoard}
 						>
-							{!isVideoCollapsed && "想法與聊天室"}
-							{isVideoCollapsed ? <ChevronLeft className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
+							{!isVideoCollapsed && "筆記與聊天室"}
+							<PanelRightOpen className="h-4 w-4" aria-hidden="true" />
 						</Button>
 						{privateBoardUnreadCount > 0 && (
 							<Button
 								type="button"
-								variant="destructive"
 								size="sm"
 								className="h-8 min-w-8 gap-1 rounded-full px-2 text-xs font-semibold shadow-sm"
 								aria-label={`${privateBoardUnreadCount} 個新的 Idea Blocks，開啟最新項目`}
@@ -3343,7 +3360,6 @@ export default function MeetingRoom() {
 						{privateBoardPublicChatUnreadCount > 0 && (
 							<Button
 								type="button"
-								variant="destructive"
 								size="sm"
 								className="h-8 min-w-8 gap-1 rounded-full px-2 text-xs font-semibold shadow-sm"
 								aria-label={`${privateBoardPublicChatUnreadCount} 則未讀聊天室訊息，開啟聊天室`}

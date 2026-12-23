@@ -51,6 +51,7 @@ export function IdeaBlockItem({
 	const [isRestoring, setIsRestoring] = useState(false);
 	const [isEditingTitle, setIsEditingTitle] = useState(false);
 	const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+	const shouldRefocusDeleteRef = useRef(false);
 	const itemRootRef = useRef<HTMLDivElement | null>(null);
 	const aiSummaryTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -137,6 +138,7 @@ export function IdeaBlockItem({
 
 		const closeDeleteConfirmOnEscape = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
+				shouldRefocusDeleteRef.current = true;
 				setShowDeleteConfirm(false);
 			}
 		};
@@ -288,7 +290,6 @@ export function IdeaBlockItem({
 
 	const row = (
 		<div
-			ref={itemRootRef}
 			className={cn(
 				"relative flex min-h-8 w-full flex-wrap items-center gap-x-2 rounded-lg border bg-background px-2.5 py-1.5 touch:py-0.5 text-left transition-colors",
 				shouldShowCue && "border-primary bg-accent",
@@ -305,7 +306,7 @@ export function IdeaBlockItem({
 				}
 			}}
 		>
-			{block.isUnread && !isDeleted && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-background" role="img" aria-label="未讀想法" />}
+			{block.isUnread && !isDeleted && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-background" role="img" aria-label="未讀想法" />}
 			{shouldShowPublicContext && (
 				<span
 					className="pointer-events-none absolute left-3 top-1.5 z-10 rounded-sm border border-neutral-900/70 bg-background px-1.5 py-0.5 text-[11px] font-semibold leading-none text-neutral-900 shadow-sm"
@@ -406,46 +407,17 @@ export function IdeaBlockItem({
 									{similarityReasonTag.label}
 								</Badge>
 							)}
-							{showDeleteConfirm ? (
-								<>
-									<Button
-										className="h-7 px-2.5 text-xs"
-										variant="ghost"
-										onClick={event => {
-											event.stopPropagation();
-											setShowDeleteConfirm(false);
-										}}
-									>
-										取消
-									</Button>
-									<Button
-										className="h-7 px-2.5 text-xs"
-										variant="destructive"
-										autoFocus
-										onClick={event => {
-											event.stopPropagation();
-											void confirmDelete();
-										}}
-										disabled={isDeleting}
-									>
-										確認刪除
-									</Button>
-								</>
-							) : (
-								<>
-									{isDeleted && (
-										<Button aria-label={`復原想法：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" size="sm" variant="outline" onClick={restoreBlock} disabled={isRestoring}>
-											<RotateCcw className={cn("h-3.5 w-3.5", isRestoring && "animate-spin")} aria-hidden="true" />
-											復原
-										</Button>
-									)}
-									{!isDeleted && canShareCurrentBlock && (
-										<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" title={shareButtonTitle} size="sm" variant="ghost" onClick={shareBlockToChat}>
-											<MessageSquareShare className="h-3.5 w-3.5" aria-hidden="true" />
-											傳到聊天
-										</Button>
-									)}
-								</>
+							{isDeleted && (
+								<Button aria-label={`復原想法：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" size="sm" variant="outline" onClick={restoreBlock} disabled={isRestoring}>
+									<RotateCcw className={cn("h-3.5 w-3.5", isRestoring && "animate-spin")} aria-hidden="true" />
+									復原
+								</Button>
+							)}
+							{!isDeleted && canShareCurrentBlock && (
+								<Button aria-label={`${shareButtonTitle}：${rowLabel}`} className="h-7 gap-1.5 px-2 text-xs" title={shareButtonTitle} size="sm" variant="ghost" onClick={shareBlockToChat}>
+									<MessageSquareShare className="h-3.5 w-3.5" aria-hidden="true" />
+									傳到聊天
+								</Button>
 							)}
 						</>
 					)}
@@ -457,7 +429,10 @@ export function IdeaBlockItem({
 	const isExpanded = !!block.expanded && !isGenerating && !isDeleted;
 
 	return (
-		<div className={cn(isExpanded ? "rounded-lg border bg-background" : "grid gap-2", isExpanded && shouldShowCue && "border-primary", isExpanded && isHighlighted && "ring-2 ring-primary")}>
+		<div
+			ref={itemRootRef}
+			className={cn(isExpanded ? "rounded-lg border bg-background" : "grid gap-2", isExpanded && shouldShowCue && "border-primary", isExpanded && isHighlighted && "ring-2 ring-primary")}
+		>
 			{shouldShowCue && block.cueText ? (
 				<TooltipProvider>
 					<Tooltip>
@@ -544,31 +519,57 @@ export function IdeaBlockItem({
 						</div>
 					)}
 
-					<div className="flex flex-wrap gap-x-1 gap-y-0.5">
-						{!block.isDraft && (
-							<Button aria-label={`編輯標題：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={startTitleEditing} disabled={isSaving || isEditingTitle}>
-								<Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-								編輯標題
+					{showDeleteConfirm ? (
+						<div key="confirm" className="flex flex-wrap items-center justify-end gap-1">
+							<p className="mr-auto px-2 text-xs text-muted-foreground">刪除後仍可復原</p>
+							<Button
+								className="h-8 px-3 text-xs"
+								size="sm"
+								variant="ghost"
+								onClick={() => {
+									setShowDeleteConfirm(false);
+									shouldRefocusDeleteRef.current = true;
+								}}
+							>
+								取消
 							</Button>
-						)}
-						{hasLinkedTranscript && (
-							<Button aria-label={`查看逐字稿：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={() => onJumpToTranscript?.(block)}>
-								<FileText className="h-3.5 w-3.5" aria-hidden="true" />
-								查看逐字稿
+							<Button className="h-8 px-3 text-xs" size="sm" variant="destructive" autoFocus onClick={() => void confirmDelete()} disabled={isDeleting}>
+								確認刪除
 							</Button>
-						)}
-						<Button
-							aria-label={`刪除想法：${rowLabel}`}
-							className="ml-auto h-8 gap-1.5 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-							size="sm"
-							variant="ghost"
-							onClick={deleteBlock}
-							disabled={isDeleting || showDeleteConfirm}
-						>
-							<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-							刪除
-						</Button>
-					</div>
+						</div>
+					) : (
+						<div key="actions" className="flex flex-wrap gap-x-1 gap-y-0.5">
+							{!block.isDraft && (
+								<Button aria-label={`編輯標題：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={startTitleEditing} disabled={isSaving || isEditingTitle}>
+									<Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+									編輯標題
+								</Button>
+							)}
+							{hasLinkedTranscript && (
+								<Button aria-label={`查看逐字稿：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs" size="sm" variant="ghost" onClick={() => onJumpToTranscript?.(block)}>
+									<FileText className="h-3.5 w-3.5" aria-hidden="true" />
+									查看逐字稿
+								</Button>
+							)}
+							<Button
+								ref={node => {
+									// After cancelling, focus returns here once; reopening the card later must not move it.
+									if (!node || !shouldRefocusDeleteRef.current) return;
+									shouldRefocusDeleteRef.current = false;
+									node.focus();
+								}}
+								aria-label={`刪除想法：${rowLabel}`}
+								className="ml-auto h-8 gap-1.5 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
+								size="sm"
+								variant="ghost"
+								onClick={deleteBlock}
+								disabled={isDeleting}
+							>
+								<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+								刪除
+							</Button>
+						</div>
+					)}
 				</div>
 			)}
 		</div>

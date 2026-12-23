@@ -1,4 +1,4 @@
-import { AlertTriangle, Captions, CheckCircle2, ChevronRight, Eye, Loader2, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, Captions, CheckCircle2, ChevronRight, Eye, Loader2, PanelRightClose, RotateCcw, X } from "lucide-react";
 import type { UIEvent } from "react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -3822,7 +3822,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					<div className="private-board-toolbar">
 						{onCollapse && (
 							<Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="收合筆記" title="收合筆記" onClick={onCollapse}>
-								<ChevronRight className="h-4 w-4" />
+								<PanelRightClose className="h-4 w-4" aria-hidden="true" />
 							</Button>
 						)}
 						<div className={cn("grid min-w-0 rounded-lg bg-muted p-1 rail:p-0.5 rail:touch:[&>button]:min-h-9", onCollapse ? "grid-cols-3" : "col-span-full grid-cols-2")}>
@@ -3851,7 +3851,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								Idea Blocks
 								{unreadIdeaBlockCount > 0 && (
 									<span
-										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
+										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground shadow-sm"
 										aria-label={`${unreadIdeaBlockCount} 個未讀想法`}
 									>
 										{unreadIdeaBlockCountLabel}
@@ -3869,7 +3869,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									聊天室
 									{unreadPublicChatCount > 0 && (
 										<span
-											className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
+											className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground shadow-sm"
 											aria-label={`${unreadPublicChatCount} 則未讀訊息`}
 										>
 											{unreadPublicChatCountLabel}

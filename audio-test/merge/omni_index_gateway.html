@@ -295,12 +295,6 @@
       .service p {
         font-size: 13px;
       }
-      .service:not(:has(.primary)) button {
-        border-color: transparent;
-        text-decoration: underline;
-        text-underline-offset: 3px;
-        color: #334155;
-      }
       /* While the checklist is shown it already says all of this once. */
       .test:has(#recovery:not([hidden])) #jitsiStatus,
       .test:has(#recovery:not([hidden])) .row:has(#agentStatus.stopped) {
@@ -328,9 +322,8 @@
         display: none;
       }
       .modes button[aria-pressed="true"] {
-        background: #f1f5f9;
+        background: #e7e8ea;
         border-color: #0f172a;
-        box-shadow: inset 0 0 0 1px #0f172a;
       }
       @media (max-width: 365px) {
         .service p {

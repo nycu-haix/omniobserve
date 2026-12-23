@@ -1,5 +1,6 @@
 import { AlertCircle, ArrowRight, Check, ClipboardList, Clock, Copy, Download, FileText, Lightbulb, Link2, MessageSquare, Mic, MicOff, Radio, RefreshCw, Search, Undo2, Users, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import {
 	getInitialLatestTranscriptIdeaBlockStatus,
 	getLatestTranscriptIdeaBlockStatusAfterUpdate,
@@ -885,6 +886,9 @@ export function AdminPage() {
 	const [roomNameStart, roomNameEnd] = splitRoomName(roomName);
 	const adminClientId = useMemo(() => createAdminClientId(), []);
 	const [view, setView] = useState<"controls" | "ideas" | "records">("controls");
+	// Same condition as the `split:` variant in tailwind.config.js.
+	const isSplit = useMediaQuery("(min-width: 1000px) and (max-width: 1279px) and (min-height: 501px)");
+	const shownView = isSplit && view === "controls" ? "ideas" : view;
 	const [commandStatus, setCommandStatus] = useState("");
 	const [commandError, setCommandError] = useState("");
 	const pendingCommand = useRef<{ command: AdminCommand; success: string } | null>(null);
@@ -2151,7 +2155,7 @@ export function AdminPage() {
 			</dialog>
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
 
-			<header className="flex max-md:px-2 max-md:py-0 max-md:gap-x-1 max-md:gap-y-0 md:max-xl:grid md:max-xl:grid-cols-[minmax(0,1fr)_20rem] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3 short:gap-x-2 short:gap-y-0 short:px-2 short:py-0">
+			<header className="flex max-md:px-2 max-md:py-0 max-md:gap-x-1 max-md:gap-y-0 md:max-xl:grid md:max-xl:grid-cols-[minmax(0,1fr)_20rem] shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b bg-card px-3 py-2 sm:px-4 xl:gap-6 xl:py-3 short:gap-x-2 short:gap-y-0 short:px-2 short:py-0 rail:grid-cols-[minmax(0,1fr)_auto_minmax(0,8.5rem)_12rem]">
 				<div className="flex w-full min-w-0 items-center gap-2 md:w-auto md:flex-1 max-md:gap-1.5">
 					<h1 className="flex min-w-0 items-baseline text-sm font-semibold max-md:tracking-tight md:text-base xl:text-lg short:!text-[13px]" title={roomName}>
 						<span className="mr-2 shrink-0 text-sm font-medium text-slate-600 max-md:hidden short:hidden">Admin</span>
@@ -2202,7 +2206,7 @@ export function AdminPage() {
 						<Clock className="size-4" />
 						<Countdown seconds={timerSeconds} />
 					</span>
-					<span className="hidden md:inline shrink-0 text-sm font-medium">{conditionName}</span>
+					<span className="hidden md:inline rail:hidden shrink-0 text-sm font-medium">{conditionName}</span>
 				</div>
 				<Button
 					variant="outline"
@@ -2210,7 +2214,7 @@ export function AdminPage() {
 					aria-describedby="now-summary"
 					className="min-w-0 max-md:flex-1 gap-2 px-2 max-md:gap-1 max-md:border-0 max-[360px]:[&_svg]:hidden max-md:bg-slate-100 max-md:shadow-none max-md:px-1.5 md:w-auto xl:max-w-[28rem] text-sm"
 					onClick={() => {
-						setView("controls");
+						if (!isSplit) setView("controls");
 						requestAnimationFrame(() => {
 							nowPanel.current?.focus({ preventScroll: true });
 							nowPanel.current?.scrollIntoView({ block: "start" });
@@ -2218,7 +2222,7 @@ export function AdminPage() {
 					}}
 				>
 					<span className="shrink-0">
-						<span className="max-[375px]:sr-only">Public </span>NOW
+						<span className="max-[375px]:sr-only rail:sr-only">Public </span>NOW
 					</span>
 					<span id="now-summary" className="flex min-w-0 flex-1 items-center gap-2 max-md:gap-1">
 						{publicNowDiagnostics.receivedAtMs === null ? (
@@ -2230,15 +2234,15 @@ export function AdminPage() {
 								</span>
 								<span className={cn("md:ml-auto shrink-0 max-md:order-first", !nowLive || isPublicNowStateStale ? "text-amber-900" : "text-slate-600")}>
 									{!nowLive ? "上次 · " : isPublicNowStateStale && "過期 · "}
-									<span className="max-md:sr-only">{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : "尚未傳送"}</span>
+									<span className="max-md:sr-only rail:sr-only">{publicNowDeliveredCount ? `已傳送 ${publicNowDeliveredCount} 份` : "尚未傳送"}</span>
 								</span>
 							</>
 						)}
 					</span>
-					<ArrowRight className="size-4 shrink-0" />
+					<ArrowRight className="size-4 shrink-0 rail:hidden" />
 				</Button>
 				<nav
-					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1.25fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-white max-md:p-0 max-md:pb-[env(safe-area-inset-bottom)] md:w-80 xl:hidden short:p-0 short:text-[13px]"
+					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1.25fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-white max-md:p-0 max-md:pb-[env(safe-area-inset-bottom)] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto"
 					aria-label="管理頁面"
 				>
 					<span className="self-center border-r px-2 text-[13px] font-medium text-slate-600 md:hidden">{conditionName || "—"}</span>
@@ -2252,9 +2256,9 @@ export function AdminPage() {
 						<Button
 							key={id}
 							data-admin-view={id}
-							aria-pressed={view === id}
-							className="gap-1 px-1 text-sm max-[360px]:[&_svg]:hidden"
-							variant={view === id ? "current" : "ghost"}
+							aria-pressed={shownView === id}
+							className={cn("gap-1 px-1 text-sm max-[360px]:[&_svg]:hidden rail:[&_svg]:hidden", id === "controls" && "split:hidden")}
+							variant={shownView === id ? "current" : "ghost"}
 							onClick={() => setView(id)}
 						>
 							{id === "controls" ? <Radio className="size-4" /> : id === "ideas" ? <Lightbulb className="size-4" /> : <ClipboardList className="size-4" />}
@@ -2281,7 +2285,7 @@ export function AdminPage() {
 				</p>
 			</div>
 			{outage && (
-				<div role="alert" className="mx-2 mt-1 flex shrink-0 items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1 text-sm text-destructive">
+				<div role="alert" className="mx-2 mt-1 flex shrink-0 items-center gap-2 rounded-md border border-destructive/40 bg-red-50 px-2 py-1 text-sm text-destructive">
 					<AlertCircle className="size-4 shrink-0" aria-hidden="true" />
 					<div className="min-w-0 flex-1">
 						<p className="font-medium leading-6 [word-break:keep-all]">
@@ -2307,8 +2311,8 @@ export function AdminPage() {
 					</Button>
 				</div>
 			)}
-			<div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-6 p-2 md:p-4 short:!p-1 xl:grid-cols-[var(--admin-left-sidebar-width)_minmax(0,1fr)_var(--admin-right-sidebar-width)]">
-				<aside aria-label="會議控制" className={cn("relative min-h-0 min-w-0", view !== "controls" && "max-xl:hidden")}>
+			<div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 gap-6 p-2 md:p-4 short:!p-1 split:grid-cols-[22.5rem_minmax(0,1fr)] split:gap-3 split:p-3 xl:grid-cols-[var(--admin-left-sidebar-width)_minmax(0,1fr)_var(--admin-right-sidebar-width)]">
+				<aside aria-label="會議控制" className={cn("relative min-h-0 min-w-0", view !== "controls" && !isSplit && "max-xl:hidden")}>
 					<button
 						type="button"
 						className="absolute -right-6 top-1/2 z-10 hidden h-24 w-6 -translate-y-1/2 cursor-col-resize touch-none rounded-md after:mx-auto after:block after:h-16 after:w-1.5 after:rounded-full after:bg-slate-300 hover:after:bg-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
@@ -2322,8 +2326,8 @@ export function AdminPage() {
 						onKeyDown={handleLeftSidebarResizeKeyDown}
 					/>
 
-					<div className="relative scroll-fade grid h-full grid-cols-1 content-start items-start overflow-y-auto md:max-xl:grid-cols-2 md:max-xl:gap-x-2 xl:scroll-pt-64">
-						<div className="contents md:max-xl:grid">
+					<div className="relative scroll-fade grid h-full grid-cols-1 content-start items-start overflow-y-auto split:grid-cols-1 md:max-xl:grid-cols-2 md:max-xl:gap-x-2 xl:scroll-pt-64">
+						<div className="contents md:max-xl:grid split:contents">
 							<section className="grid gap-1.5 rounded-t-lg border-b bg-card px-3 py-2.5 xl:sticky xl:top-0 xl:z-10 short:!static">
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -2462,7 +2466,7 @@ export function AdminPage() {
 										})}
 									</div>
 								) : (
-									<p className="mt-2 text-sm text-slate-600">{presenceUpdatedAt ? "目前沒有人在線上" : "連線後顯示"}</p>
+									<p className="mt-2 text-sm text-slate-600">{presenceUpdatedAt ? "目前沒有人在線上" : "—"}</p>
 								)}
 								{participants.some(person => ["test", "facilitator"].includes(person.participant_role)) && <p className="text-sm text-amber-900">Test、Facilitator 為非實驗角色。</p>}
 								{participants.some(person => latestTranscripts[person.id]) && (
@@ -2492,7 +2496,7 @@ export function AdminPage() {
 								)}
 							</section>
 						</div>
-						<div className="contents md:max-xl:grid">
+						<div className="contents md:max-xl:grid split:contents">
 							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-b-lg md:max-xl:rounded-t-lg bg-card px-3 py-2.5 text-card-foreground short:py-1">
 								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
 									<Radio className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -2523,7 +2527,7 @@ export function AdminPage() {
 										</p>
 									)}
 									{publicNowDiagnostics.receivedAtMs === null ? (
-										<p className="text-sm text-slate-600">連線後顯示</p>
+										<p className="text-sm text-slate-600">—</p>
 									) : publicNowTargetCount === 0 ? null : (
 										<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-1 text-sm short:py-0.5">
 											<div className="min-w-0">
@@ -2614,7 +2618,7 @@ export function AdminPage() {
 										</h2>
 										<span className="ml-auto text-sm text-slate-600">
 											{!phaseUpdatedAt ? (
-												"連線後顯示"
+												"—"
 											) : !adminConnected ? (
 												<SyncNote updatedAt={phaseUpdatedAt} live={false} />
 											) : !cueCondition ? (
@@ -2735,10 +2739,10 @@ export function AdminPage() {
 				<section
 					className={cn(
 						"max-md:scroll-fade max-md:scroll-pt-28 flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-lg border bg-card md:max-xl:grid-cols-[22rem_minmax(0,1fr)] md:max-xl:grid-rows-1",
-						view === "ideas" ? "md:max-xl:grid" : "max-xl:hidden"
+						shownView === "ideas" ? "md:max-xl:grid split:flex" : "max-xl:hidden"
 					)}
 				>
-					<div className="max-md:contents grid grid-cols-1 auto-rows-max content-start shrink-0 gap-3 border-b p-3 md:max-xl:pb-5 md:max-xl:scroll-fade md:max-xl:overflow-y-auto md:max-xl:border-b-0 md:max-xl:border-r">
+					<div className="max-md:contents grid grid-cols-1 auto-rows-max content-start shrink-0 gap-3 border-b p-3 md:max-xl:pb-5 md:max-xl:scroll-fade md:max-xl:overflow-y-auto md:max-xl:border-b-0 md:max-xl:border-r split:overflow-visible split:border-b split:border-r-0 split:pb-3 split:[mask-image:none]">
 						<header className="flex items-center gap-2 max-md:px-2 max-md:pt-1">
 							<Lightbulb className="size-4 text-slate-600" />
 							<h2 className="text-base font-semibold">
@@ -2918,7 +2922,7 @@ export function AdminPage() {
 													<Button
 														type="button"
 														size="sm"
-														variant={isCueSourceBlock ? "current" : isSelectedForCue ? "secondary" : "outline"}
+														variant={isSelectedForCue ? "current" : "outline"}
 														aria-pressed={isSelectedForCue}
 														className="gap-1 text-sm"
 														onClick={() => toggleCueBlockSelection(block.id)}
@@ -2980,7 +2984,7 @@ export function AdminPage() {
 					</div>
 				</section>
 
-				<aside aria-label="排序與紀錄" className={cn("relative min-h-0 min-w-0", view !== "records" && "max-xl:hidden")}>
+				<aside aria-label="排序與紀錄" className={cn("relative min-h-0 min-w-0", shownView !== "records" && "max-xl:hidden")}>
 					<button
 						type="button"
 						className="absolute -left-6 top-1/2 z-10 hidden h-24 w-6 -translate-y-1/2 cursor-col-resize touch-none rounded-md after:mx-auto after:block after:h-16 after:w-1.5 after:rounded-full after:bg-slate-300 hover:after:bg-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:block"
