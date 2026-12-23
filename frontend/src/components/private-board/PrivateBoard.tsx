@@ -3354,7 +3354,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock) {
 				if (ideaBlocks.some(block => block.expanded && !block.isDeleted)) {
 					// Only make room for cues that now float over the end of the list.
-					ideaBlocksViewport.scrollTop += Math.max(0, cueOverlap - previousCueOverlap);
+					// Opening an idea lengthens the list without a scroll event, so check again that this is still its end.
+					const addedRoom = Math.max(0, cueOverlap - previousCueOverlap);
+					const distanceToEnd = ideaBlocksViewport.scrollHeight - ideaBlocksViewport.scrollTop - ideaBlocksViewport.clientHeight - addedRoom;
+					if (distanceToEnd <= AUTO_SCROLL_BOTTOM_THRESHOLD) ideaBlocksViewport.scrollTop += addedRoom;
 				} else {
 					ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
 				}
