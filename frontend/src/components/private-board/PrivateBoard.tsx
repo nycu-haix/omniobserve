@@ -63,6 +63,8 @@ interface PrivateBoardProps {
 	cueSlot?: HTMLElement | null;
 	isCueSlotVisible?: boolean;
 	showCaptionStrip?: boolean;
+	/** Where the latest caption goes on phones held sideways, outside the task and the notes. */
+	captionSlot?: HTMLElement | null;
 	isVoiceAvailable?: boolean;
 	onActiveTabChange?: (tab: BoardTab) => void;
 	onRequestOpen?: () => void;
@@ -1445,6 +1447,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		cueSlot = null,
 		isCueSlotVisible = true,
 		showCaptionStrip = false,
+		captionSlot,
 		isVoiceAvailable = true,
 		onActiveTabChange,
 		onRequestOpen,
@@ -3814,7 +3817,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 				{isIdeaBlocksTabActive && (
 					<div className="flex min-h-0 flex-1 flex-col gap-2 p-2 xl:gap-3 xl:p-3">
-						{showPublicSubtitlePanel && isCompactLayout && latestCaption && <CaptionStrip caption={latestCaption} onOpen={() => selectBoardTab("transcript")} />}
+						{showPublicSubtitlePanel && isCompactLayout && !captionSlot && latestCaption && <CaptionStrip caption={latestCaption} onOpen={() => selectBoardTab("transcript")} />}
 						{showPublicSubtitlePanel && !isCompactLayout && (
 							<section className="shrink-0 overflow-hidden rounded-lg border bg-muted/35 px-3 py-2" aria-label="公開討論字幕">
 								<div className="mb-1 flex items-center justify-between gap-3">
@@ -3840,7 +3843,11 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea className="min-h-0 flex-1 p-3 max-xl:py-2 max-xl:pl-1 max-xl:pr-0" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
+							<ScrollArea
+								className="min-h-0 flex-1 p-3 max-xl:py-2 max-xl:pl-1 max-xl:pr-0 rail:py-1"
+								viewportRef={ideaBlocksScrollViewportRef}
+								viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}
+							>
 								<div className={cn("grid gap-2 pb-3 max-xl:pr-3", hasFloatingCues && "pb-60")}>
 									{ideaBlocks.length === 0 && (
 										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
@@ -3898,9 +3905,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									<textarea
 										ref={manualIdeaTextareaRef}
 										id="manual-idea-input"
-										aria-label="手動輸入 idea block"
+										aria-label="手動輸入 Idea Block"
 										className="block h-11 w-full resize-none overflow-hidden rounded-md border border-input bg-background px-3 py-2.5 pr-24 text-sm leading-6 outline-none touch:pr-3 touch:text-base transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
-										placeholder="手動輸入 idea block"
+										placeholder="手動輸入 Idea Block"
 										value={manualIdeaText}
 										onChange={event => {
 											updateManualIdeaText(event.target.value);
@@ -3960,7 +3967,22 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 			</section>
 
+			{captionSlot &&
+				latestCaption &&
+				(showCaptionStrip || (!isCollapsed && isIdeaBlocksTabActive)) &&
+				createPortal(
+					<CaptionStrip
+						caption={latestCaption}
+						className="items-start px-2 [&>span]:line-clamp-3 short:[&>span]:line-clamp-3"
+						onOpen={() => {
+							onRequestOpen?.();
+							selectBoardTab("transcript");
+						}}
+					/>,
+					captionSlot
+				)}
 			{cueSlot &&
+				!captionSlot &&
 				showCaptionStrip &&
 				latestCaption &&
 				createPortal(

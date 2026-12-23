@@ -353,7 +353,7 @@ export function IdeaBlockItem({
 					}}
 				>
 					{icon}
-					<span className={cn("min-w-0 flex-1 whitespace-pre-wrap break-words", isDeleted && "line-through")}>{isGenerating ? generatingLabel : rowLabel}</span>
+					<span className={cn("min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]", isDeleted && "line-through")}>{isGenerating ? generatingLabel : rowLabel}</span>
 				</button>
 			)}
 			{!isGenerating && (
@@ -515,7 +515,7 @@ export function IdeaBlockItem({
 										</Badge>
 										<span>{reason.title}</span>
 									</div>
-									<p className="whitespace-pre-wrap break-words leading-5 text-yellow-950">{reason.summary}</p>
+									<p className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-5 text-yellow-950">{reason.summary}</p>
 								</div>
 							))}
 						</div>

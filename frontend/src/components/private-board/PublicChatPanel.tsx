@@ -32,12 +32,12 @@ export function IdeaBlockChatCard({ parsedMessage, compact = false, className }:
 			<div className={cn("grid gap-2 px-3 py-2.5", compact ? "text-xs" : "text-sm")}>
 				<div className="grid gap-1">
 					<div className="text-xs font-medium leading-4 text-muted-foreground">主題</div>
-					<div className={cn("break-words font-medium", compact ? "leading-5" : "leading-6")}>{parsedMessage.title}</div>
+					<div className={cn("[overflow-wrap:anywhere] font-medium", compact ? "leading-5" : "leading-6")}>{parsedMessage.title}</div>
 				</div>
 				{hasDistinctContent && (
 					<div className="grid gap-1 border-t pt-2">
 						<div className="text-xs font-medium leading-4 text-muted-foreground">內容</div>
-						<div className={cn("whitespace-pre-wrap break-words text-muted-foreground", compact ? "leading-5" : "leading-6")}>{parsedMessage.content}</div>
+						<div className={cn("whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground", compact ? "leading-5" : "leading-6")}>{parsedMessage.content}</div>
 					</div>
 				)}
 			</div>
@@ -71,14 +71,18 @@ export function PublicChatMessages({ messages }: { messages: PublicChatMessage[]
 							</div>
 						) : (
 							<div
-								className={cn("grid max-w-[86%] gap-1 rounded-lg border px-3 py-2 text-sm", message.isOwn ? "bg-primary text-primary-foreground" : "bg-background", message.isPending && "opacity-80")}
+								className={cn(
+									"grid min-w-0 max-w-[86%] gap-1 rounded-lg border px-3 py-2 text-sm",
+									message.isOwn ? "bg-primary text-primary-foreground" : "bg-background",
+									message.isPending && "opacity-80"
+								)}
 							>
 								<div className={cn("flex items-center gap-2 text-xs", message.isOwn ? "text-primary-foreground/85" : "text-muted-foreground")}>
 									<span className="min-w-0 truncate">{participantLabel}</span>
 									{message.time && <span className="shrink-0">{message.time}</span>}
 									{statusLabel && <span className="shrink-0 rounded-full bg-background/20 px-1.5 py-0.5 text-[11px] font-medium leading-none">{statusLabel}</span>}
 								</div>
-								<div className="whitespace-pre-wrap break-words leading-5">{message.message}</div>
+								<div className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-5">{message.message}</div>
 							</div>
 						)}
 					</div>

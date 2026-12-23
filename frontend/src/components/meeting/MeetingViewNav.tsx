@@ -8,7 +8,7 @@ const VIEWS: Array<{ id: MeetingView; label: string; Icon: LucideIcon }> = [
 	{ id: "task", label: "任務", Icon: ClipboardList },
 	{ id: "video", label: "視訊", Icon: Video },
 	{ id: "board", label: "想法", Icon: Lightbulb },
-	{ id: "chat", label: "聊天", Icon: MessageSquare }
+	{ id: "chat", label: "聊天室", Icon: MessageSquare }
 ];
 
 interface MeetingViewNavProps {

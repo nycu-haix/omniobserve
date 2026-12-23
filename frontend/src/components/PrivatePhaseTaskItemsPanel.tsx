@@ -173,6 +173,7 @@ function PrivatePhaseTaskItemRow({
 	const downLabel = getPrivatePhaseTaskItemActionLabel("降低優先順序：", item, index);
 	const editLabel = getPrivatePhaseTaskItemActionLabel("編輯", item, index);
 	const deleteLabel = getPrivatePhaseTaskItemActionLabel("刪除", item, index);
+	const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 	// The statement usually names both already, e.g. 放大「主標題」.
 	const extraLabel = [item.component_label, item.action_label].filter(label => ![...label].every(character => item.statement.includes(character))).join(" / ");
 
@@ -187,27 +188,67 @@ function PrivatePhaseTaskItemRow({
 			<div className="min-w-0 break-words text-sm font-medium leading-6 ">{item.statement}</div>
 			{extraLabel && <div className="col-span-2 col-start-2 min-w-0 text-xs leading-5 text-muted-foreground">{extraLabel}</div>}
 			<div className="col-start-3 row-start-1 flex shrink-0 items-center md:gap-1">
-				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={upLabel} aria-label={upLabel} disabled={isFirst || isMoving || isDeleting} onClick={() => onMove(item.id, -1)}>
-					<ArrowUp className="h-4 w-4" />
-				</Button>
-				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={downLabel} aria-label={downLabel} disabled={isLast || isMoving || isDeleting} onClick={() => onMove(item.id, 1)}>
-					<ArrowDown className="h-4 w-4" />
-				</Button>
-				<Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={editLabel} aria-label={editLabel} disabled={isMoving || isDeleting} onClick={() => onEdit(item)}>
-					<Pencil className="h-4 w-4" />
-				</Button>
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon"
-					className="h-7 w-7 touch:hidden"
-					title={deleteLabel}
-					aria-label={deleteLabel}
-					disabled={isMoving || isDeleting}
-					onClick={() => onDelete(item.id)}
-				>
-					<Trash2 className="h-4 w-4" />
-				</Button>
+				{isConfirmingDelete ? (
+					<>
+						<Button type="button" variant="ghost" size="sm" className="px-2.5" onClick={() => setIsConfirmingDelete(false)}>
+							取消
+						</Button>
+						<Button type="button" variant="destructive" size="sm" className="px-2.5" aria-label={`確認${deleteLabel}`} autoFocus disabled={isMoving || isDeleting} onClick={() => onDelete(item.id)}>
+							確認刪除
+						</Button>
+					</>
+				) : (
+					<>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							className="h-7 w-7 touch:min-w-9 touch:w-9"
+							title={upLabel}
+							aria-label={upLabel}
+							disabled={isFirst || isMoving || isDeleting}
+							onClick={() => onMove(item.id, -1)}
+						>
+							<ArrowUp className="h-4 w-4" />
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							className="h-7 w-7 touch:min-w-9 touch:w-9"
+							title={downLabel}
+							aria-label={downLabel}
+							disabled={isLast || isMoving || isDeleting}
+							onClick={() => onMove(item.id, 1)}
+						>
+							<ArrowDown className="h-4 w-4" />
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							className="h-7 w-7 touch:min-w-9 touch:w-9"
+							title={editLabel}
+							aria-label={editLabel}
+							disabled={isMoving || isDeleting}
+							onClick={() => onEdit(item)}
+						>
+							<Pencil className="h-4 w-4" />
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							className="h-7 w-7 touch:min-w-9 touch:w-9"
+							title={deleteLabel}
+							aria-label={deleteLabel}
+							disabled={isMoving || isDeleting}
+							onClick={() => setIsConfirmingDelete(true)}
+						>
+							<Trash2 className="h-4 w-4" />
+						</Button>
+					</>
+				)}
 			</div>
 		</div>
 	);

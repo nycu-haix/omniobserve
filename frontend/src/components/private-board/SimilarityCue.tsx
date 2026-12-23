@@ -101,9 +101,9 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 						>
 							<div className="flex min-w-0 flex-1 items-start gap-2 text-sm">
 								<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-								<div className="grid gap-1.5 rail:flex rail:flex-wrap rail:items-center rail:gap-x-3 rail:gap-y-0">
+								<div className="grid gap-1.5 max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:gap-x-3 max-xl:gap-y-0.5">
 									<span>相似想法摘要</span>
-									<div className="grid gap-1 text-muted-foreground rail:flex rail:gap-3">
+									<div className="grid gap-1 text-muted-foreground max-xl:flex max-xl:flex-wrap max-xl:gap-x-3 max-xl:gap-y-0">
 										<span>Same reason：{cue.sameReasonCount} 個</span>
 										<span>Different reason：{cue.differentReasonCount} 個</span>
 									</div>

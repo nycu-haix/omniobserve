@@ -374,16 +374,20 @@ function MicStatusIndicator({
 	ownStatus,
 	ownTone,
 	isCallDown,
-	isSessionDown
+	isSessionDown,
+	isPublic
 }: {
 	snapshot: JitsiAudioSnapshot;
 	ownStatus: string;
 	isCallDown: boolean;
 	isSessionDown: boolean;
+	isPublic: boolean;
 	ownTone: "active" | "idle" | "error";
 }) {
 	const activeSpeaker = snapshot.participants.find(participant => participant.isDominant && !participant.isMuted) ?? snapshot.participants.find(participant => participant.isDominant);
 	const openMics = snapshot.participants.filter(participant => !participant.isMuted);
+	// The same shapes as on the two speech buttons, so the current mode does not rest on wording alone.
+	const OwnModeIcon = isPublic ? Mic : Radio;
 	const statusLabel = isCallDown
 		? "視訊未連線，其他人聽不到你"
 		: !snapshot.connected
@@ -398,7 +402,11 @@ function MicStatusIndicator({
 			title={openMics.length > 0 ? `${statusLabel}。已開麥：${openMics.map(participant => participant.displayName).join("、")}` : statusLabel}
 		>
 			<p className="flex min-w-0 items-center gap-1.5" role="status">
-				<span className={cn("h-2 w-2 shrink-0 rounded-full", ownTone === "active" ? "bg-emerald-600" : ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
+				{ownTone === "active" ? (
+					<OwnModeIcon className="-mx-[3px] h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+				) : (
+					<span className={cn("h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
+				)}
 				<span className={cn("min-w-0 truncate text-sm font-semibold rail:whitespace-normal", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
 			</p>
 			<p className="flex min-w-0 items-center gap-1.5">
@@ -1178,8 +1186,8 @@ function LostAtSeaRankingPanel({
 			)}
 			{items.length > 0 && !readOnly && (
 				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground", !pausedReason && "short:text-xs short:leading-4")}>
-					<span className={cn(pausedReason ? "flex items-center gap-1.5 font-medium text-foreground" : "short:hidden")}>
-						{pausedReason && <Lock className="h-3.5 w-3.5" aria-hidden="true" />}
+					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden")}>
+						{pausedReason && <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}
 						<span className={cn(hasRankDeltas && "md:max-2xl:hidden")}>共 {items.length} 項，</span>
 						{pausedReason ?? (
@@ -1678,7 +1686,7 @@ function TaskLoadState({ status, onRetry }: { status: Exclude<TaskLoadStatus, "r
 			<AlertCircle className="h-5 w-5 text-destructive" aria-hidden="true" />
 			<div className="grid gap-1">
 				<p className="text-sm font-semibold">任務內容載入失敗</p>
-				<p className="text-sm leading-6 text-muted-foreground">請確認網路連線後重新載入。</p>
+				<p className="text-sm leading-6 text-muted-foreground">請確認網路連線後重新載入。如果還是失敗，請告訴主持人。</p>
 			</div>
 			<Button type="button" variant="outline" onClick={onRetry}>
 				重新載入任務
@@ -1972,6 +1980,7 @@ export default function MeetingRoom() {
 	});
 	const [boardTab, setBoardTab] = useState<BoardTab>("ideablock");
 	const [cueSlot, setCueSlot] = useState<HTMLDivElement | null>(null);
+	const [captionSlot, setCaptionSlot] = useState<HTMLDivElement | null>(null);
 	const [activeView, setActiveView] = useState<MeetingView>("task");
 	const [taskLoadStatus, setTaskLoadStatus] = useState<TaskLoadStatus>("loading");
 	const [taskLoadAttempt, setTaskLoadAttempt] = useState(0);
@@ -2028,6 +2037,8 @@ export default function MeetingRoom() {
 	const publicSpeechLockReason = isMicBlocked ? "麥克風無法使用" : isMicDisabledForRole ? "這個連線不使用麥克風" : "連線恢復後才能公開發言";
 	const isPublicSpeechLocked = micMode !== "public" && !canStartPublicSpeech;
 	const isCompactLayout = useMediaQuery("(max-width: 1279px)");
+	// Same condition as the `rail:` variant in tailwind.config.js.
+	const isRailLayout = useMediaQuery("(max-height: 500px) and (min-width: 640px) and (max-width: 1279px)");
 	const isBoardHidden = isCompactLayout ? activeView !== "board" : isPrivateBoardCollapsed;
 	const isVideoCollapsed = isJitsiCollapsed && !isCompactLayout;
 	const isConnectionStopped = hasGivenUp && !isConnected;
@@ -2786,13 +2797,14 @@ export default function MeetingRoom() {
 					<div className="grid gap-1 text-sm leading-6 text-muted-foreground">
 						<p>參與者編號 {participantId} 正在這場會議中使用，同一個編號不能重複進入。</p>
 						<p>如果你剛重新整理頁面，請稍等幾秒再試一次；若已在其他分頁開啟，請回到那個分頁。</p>
+						<p>如果你沒有開啟其他分頁，請向主持人索取新的會議連結。</p>
 					</div>
 					<div className="flex flex-wrap gap-2">
 						<Button type="button" className="flex-1" onClick={() => window.location.reload()}>
 							再試一次
 						</Button>
 						<Button type="button" variant="outline" className="flex-1" onClick={() => window.location.assign(window.location.pathname)}>
-							我是主持人
+							我是主持人，重新產生連結
 						</Button>
 					</div>
 				</section>
@@ -2857,7 +2869,7 @@ export default function MeetingRoom() {
 										type="button"
 										variant={isRankingCompleteVoted ? "secondary" : "default"}
 										size="sm"
-										className="gap-1.5"
+										className="gap-1.5 text-sm"
 										aria-pressed={isRankingCompleteVoted}
 										disabled={!isConnected || isRankingCompleteVoted || rankingCompletionTotal <= 0}
 										onClick={handleRankingComplete}
@@ -3003,19 +3015,21 @@ export default function MeetingRoom() {
 									<CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} isInline />
 								</div>
 							)}
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								className="absolute right-2 top-2 z-40 h-8 gap-1.5 bg-background/90 shadow-sm backdrop-blur"
-								aria-label={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
-								title={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
-								aria-pressed={isJitsiFocused}
-								onClick={handleJitsiFocusToggle}
-							>
-								{isJitsiFocused ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
-								{isJitsiFocused ? "退出放大" : "放大"}
-							</Button>
+							{(isJitsiFocused || jitsiStatus !== "unavailable") && (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									className="absolute right-2 top-2 z-40 h-8 gap-1.5 bg-background/90 shadow-sm backdrop-blur"
+									aria-label={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
+									title={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
+									aria-pressed={isJitsiFocused}
+									onClick={handleJitsiFocusToggle}
+								>
+									{isJitsiFocused ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
+									{isJitsiFocused ? "退出放大" : "放大"}
+								</Button>
+							)}
 						</>
 					)}
 				</div>
@@ -3078,6 +3092,7 @@ export default function MeetingRoom() {
 								snapshot={displayedJitsiAudioSnapshot}
 								isCallDown={isCallDown}
 								isSessionDown={isConnectionLost || isConnectionStopped}
+								isPublic={micMode === "public"}
 								ownStatus={ownMicStatus}
 								ownTone={isMicDisabledForRole ? "idle" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
@@ -3168,6 +3183,7 @@ export default function MeetingRoom() {
 							)}
 						</div>
 					</div>
+					{isRailLayout && <div ref={setCaptionSlot} className="min-w-0" />}
 				</div>
 			</div>
 
@@ -3272,6 +3288,7 @@ export default function MeetingRoom() {
 						isCollapsed={isBoardHidden}
 						isCompactLayout={isCompactLayout}
 						cueSlot={cueSlot}
+						captionSlot={captionSlot}
 						isCueSlotVisible={!isJitsiFocused}
 						isVoiceAvailable={!isMicDisabledForRole && micCapture === "ok"}
 						showCaptionStrip={isCompactLayout && activeView === "task"}
