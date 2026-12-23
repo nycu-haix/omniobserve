@@ -605,7 +605,8 @@
     updateRecovery();
 
     ui.currentInfo.textContent =
-      `${config.roomName} · ${config.displayName} (${config.userId})`;
+      `已選${modeLabel(selectedMode)} · ${config.roomName} · ${config.displayName} (${config.userId})`;
+    document.getElementById("meetingDestination").textContent = config.jitsiUrl;
 
     ui.computedWsUrl.textContent = config.apiWsUrl;
   }

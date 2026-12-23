@@ -162,28 +162,18 @@
         border-radius: 6px;
         padding: 14px;
         font:
-          13px/1.65 ui-monospace,
+          13px/22px ui-monospace,
           monospace;
       }
+      /* Keep the inset outside the scrolling text so auto-scroll shows whole lines. */
       pre:not(:empty) {
+        box-sizing: content-box;
         padding-block: 0;
+        border-block: 14px solid #0f172a;
+        max-height: 16lh;
+        max-height: round(down, calc(42vh - 28px), 1lh);
       }
-      pre:not(:empty)::before,
-      pre:not(:empty)::after {
-        content: "";
-        display: block;
-        position: sticky;
-        height: 16px;
-        pointer-events: none;
-      }
-      pre:not(:empty)::before {
-        top: 0;
-        background: linear-gradient(#0f172a, transparent);
-      }
-      pre:not(:empty)::after {
-        bottom: 0;
-        background: linear-gradient(transparent, #0f172a);
-      }
+
       .actions[hidden] {
         display: none;
       }
@@ -227,8 +217,9 @@
         header {
           margin-bottom: 12px;
         }
-        pre {
-          max-height: 60vh;
+        pre:not(:empty) {
+          max-height: 9lh;
+          max-height: round(down, calc(60vh - 28px), 1lh);
         }
       }
     </style>

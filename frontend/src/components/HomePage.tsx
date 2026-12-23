@@ -215,17 +215,24 @@ export function HomePage() {
 		setParticipantId(id);
 		if (!displayNameEditedRef.current) setDisplayName(getDefaultParticipantName(id || "1"));
 	};
+	const retryButton = (
+		<Button type="button" className="h-11 px-2" onClick={() => setRetry(n => n + 1)}>
+			重試
+		</Button>
+	);
 	const errorMessage = !isParticipantIdValid ? "請輸入整數編號" : conflict ? `編號 ${participantId} 已有人使用。` : "";
 	return (
-		<main className="grid min-h-dvh content-start bg-muted/40 px-4 py-4 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-1 motion-reduce:[&_*]:transition-none">
-			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-4 [@media(max-height:480px)]:space-y-1">
-				<header className="space-y-1.5 [@media(max-height:480px)]:sr-only">
+		<main className="grid min-h-dvh content-start bg-muted/40 px-3 py-2 text-foreground sm:px-8 sm:py-10 [@media(max-height:480px)]:py-1 motion-reduce:[&_*]:transition-none">
+			<div className="mx-auto w-full min-w-0 max-w-4xl space-y-2 sm:space-y-4 [@media(max-height:480px)]:space-y-1">
+				<header className="space-y-1 sm:space-y-1.5 [@media(max-height:480px)]:sr-only">
 					<p className="text-sm font-medium text-slate-600">OmniObserve</p>
 					<h1 className="text-2xl font-semibold sm:text-3xl">建立會議連結</h1>
-					<p className="text-sm leading-6 text-slate-600">選擇任務並填寫參與者資料。每位參與者都需要專屬的編號與連結。</p>
+					<p className="text-sm leading-6 text-slate-600">
+						<span className="hidden sm:inline">選擇任務並填寫參與者資料。</span>每位參與者都需要專屬的編號與連結。
+					</p>
 				</header>
 				<form
-					className="grid grid-cols-1 gap-4 rounded-lg border bg-card p-4 shadow-sm sm:p-6 [@media(min-width:768px)_and_(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:p-2"
+					className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-3 shadow-sm sm:gap-4 sm:p-6 [@media(min-width:768px)_and_(max-height:480px)]:grid-cols-2 [@media(max-height:480px)]:p-2"
 					noValidate
 					onSubmit={e => {
 						e.preventDefault();
@@ -236,7 +243,13 @@ export function HomePage() {
 						<legend className="mb-2 text-sm font-semibold">
 							<span className="hidden [@media(max-height:480px)]:inline">建立會議連結 · </span>任務範本
 						</legend>
-						<div className={formGrid}>
+						{templatesUnavailable && (
+							<div role="status" className="mb-2 flex items-center justify-between gap-2 text-sm text-amber-900">
+								<span>任務清單無法載入，改用內建範本。</span>
+								{!presenceUnavailable && retryButton}
+							</div>
+						)}
+						<div className={cn(formGrid, "max-sm:gap-2")}>
 							{taskTemplates.map(template => {
 								const isSelected = template.task_id === selectedTemplateId;
 								return (
@@ -244,7 +257,7 @@ export function HomePage() {
 										key={template.task_id}
 										type="button"
 										className={cn(
-											"relative grid min-w-0 content-start gap-1 [overflow-wrap:anywhere] rounded-lg border bg-background px-3 py-2.5 sm:p-4 text-left hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+											"relative grid min-w-0 content-start sm:gap-1 [overflow-wrap:anywhere] rounded-lg border bg-background px-3 py-1.5 sm:p-4 text-left hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 											isSelected && "border-primary bg-primary/5"
 										)}
 										aria-pressed={isSelected}
@@ -293,7 +306,7 @@ export function HomePage() {
 										aria-describedby={errorMessage ? "join-error" : undefined}
 									/>
 								</label>
-								<div className="min-h-5">
+								<div className="sm:min-h-5 empty:max-sm:hidden [@media(max-height:480px)]:empty:hidden">
 									{errorMessage && (
 										<p role="alert" id="join-error" className="text-sm leading-5 text-red-800">
 											{errorMessage}
@@ -321,7 +334,7 @@ export function HomePage() {
 							</label>
 						</fieldset>
 						<section
-							className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-3 sm:p-4 [@media(max-height:480px)]:p-1.5 [@media(max-height:480px)]:gap-1"
+							className="grid min-w-0 grid-cols-1 gap-2 rounded-lg border bg-muted/40 p-2 sm:p-4 [@media(max-height:480px)]:p-1.5 [@media(max-height:480px)]:gap-1"
 							aria-labelledby="meeting-link"
 						>
 							<div className="flex items-center justify-between gap-1">
@@ -350,24 +363,15 @@ export function HomePage() {
 								</Button>
 							</div>
 
-							{(presenceUnavailable || templatesUnavailable) && (
-								<div role="status" className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm leading-6 text-amber-950">
-									<WifiOff className="size-4 shrink-0 self-start mt-1" />
+							{presenceUnavailable && (
+								<div role="status" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-2 py-1.5 text-sm leading-5 text-amber-950">
+									<WifiOff className="mt-0.5 size-4 shrink-0" />
 									<p>
-										{presenceUnavailable && (
-											<>
-												<strong className="block">目前無法進入會議</strong>無法確認參與者編號。{canUseLink && "仍可複製連結。"}
-											</>
-										)}
-										{templatesUnavailable && <span className="block">任務清單無法載入，改用內建範本。</span>}
+										無法確認參與者編號，<strong>目前無法進入會議</strong>。
 									</p>
-									<Button type="button" className="ml-auto h-11 shrink-0" variant="outline" onClick={() => setRetry(n => n + 1)}>
-										重試
-									</Button>
 								</div>
 							)}
-
-							{canUseLink && (presenceUnavailable || presence?.session !== session) && (
+							{canUseLink && !presenceUnavailable && presence?.session !== session && (
 								<span className="justify-self-start rounded bg-amber-100 px-2 py-0.5 text-sm font-medium text-amber-950">未驗證</span>
 							)}
 							<div
@@ -392,8 +396,21 @@ export function HomePage() {
 									無法存取剪貼簿，請長按上方連結或使用鍵盤手動複製。
 								</p>
 							)}
-							<div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
-								<Button type="button" className="h-11 gap-1 px-1" aria-describedby={canUseLink ? "link-recipient" : undefined} onClick={copyUrl} disabled={!canUseLink}>
+							<div
+								className={cn(
+									"grid gap-2",
+									presenceUnavailable ? "grid-cols-[1fr_auto_1.2fr] max-md:[&_svg]:hidden sm:max-md:gap-1 sm:max-md:[&_button]:px-1" : "grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
+								)}
+							>
+								{presenceUnavailable && retryButton}
+								<Button
+									type="button"
+									variant={presenceUnavailable ? "outline" : "default"}
+									className="h-11 gap-1 px-2"
+									aria-describedby={canUseLink ? "link-recipient" : undefined}
+									onClick={copyUrl}
+									disabled={!canUseLink}
+								>
 									{copied ? <Check className="size-4" /> : <Copy className="size-4" />}
 									<span aria-live="polite">{copied ? "已複製" : presenceUnavailable ? "複製未驗證連結" : "複製連結"}</span>
 								</Button>
