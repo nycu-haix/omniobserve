@@ -891,7 +891,7 @@ function EmptyState({ title, detail }: { title: string; detail: string }) {
 
 function Countdown({ seconds }: { seconds: number | null }) {
 	return (
-		<span className="font-mono text-base font-semibold tabular-nums">
+		<span className="font-mono text-base font-semibold tabular-nums xl:text-2xl xl:leading-8 short:!text-base">
 			<span role="status" className="font-sans text-amber-900">
 				{seconds === 0 ? "時間到" : ""}
 			</span>

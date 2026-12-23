@@ -1174,6 +1174,8 @@ function LostAtSeaRankingPanel({
 	const ownContainerRef = useRef<HTMLDivElement | null>(null);
 	const listRef = scrollContainerRef ?? ownContainerRef;
 	const panelRef = useRef<HTMLElement | null>(null);
+	// A dragged row lengthens a list that fits exactly; scrolling along with it would push the other rows away.
+	const [isScrollable, setIsScrollable] = useState(false);
 	const releasePointRef = useRef<{ x: number; y: number } | null>(null);
 	useEffect(() => {
 		const rememberRelease = (event: MouseEvent | TouchEvent) => {
@@ -1284,7 +1286,11 @@ function LostAtSeaRankingPanel({
 				sensors={sensors}
 				accessibility={{ announcements: createRankingAnnouncements(items), screenReaderInstructions: RANKING_INSTRUCTIONS }}
 				collisionDetection={changeCount !== undefined && changeCount >= items.length ? closestVisibleTarget : closestCenter}
-				onDragStart={onDragStart}
+				autoScroll={isScrollable}
+				onDragStart={() => {
+					setIsScrollable(!!listRef.current && listRef.current.scrollHeight > listRef.current.clientHeight);
+					onDragStart();
+				}}
 				onDragCancel={onDragCancel}
 				onDragEnd={handleDragEnd}
 			>
@@ -1577,7 +1583,7 @@ function TaskWorkspace({
 	return (
 		<section
 			className={cn(
-				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 max-sm:border-0 max-sm:p-0 xl:border-0 xl:!p-0 [@media(max-height:759px)]:gap-2 sm:[@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
+				"grid h-full min-h-0 gap-3 overflow-hidden rounded-lg border p-3 max-sm:border-0 max-sm:p-[3px] xl:border-0 xl:!p-[3px] [@media(max-height:759px)]:gap-2 sm:[@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
 				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
 					? "grid-rows-[auto_auto_minmax(0,1fr)]"
 					: "grid-rows-[auto_minmax(0,1fr)]"
