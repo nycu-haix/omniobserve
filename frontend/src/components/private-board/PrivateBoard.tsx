@@ -12,6 +12,7 @@ import {
 	matchingDraftCompletionTargetKeys
 } from "../../lib/audioCompletionTargets";
 import { buildIdeaBlockChatMessage, MAX_PUBLIC_CHAT_MESSAGE_LENGTH, parseIdeaBlockChatMessage } from "../../lib/chatMessages";
+import { placeFloatingCues } from "../../lib/cuePlacement";
 import { getDisplayedIdeaBlocks } from "../../lib/ideaBlockDisplay";
 import { hasIdeaBlockJumpTarget } from "../../lib/ideaBlockJumpTargets";
 import { NOTIFICATION_AUTO_DISMISS_MS } from "../../lib/notificationTiming";
@@ -304,9 +305,6 @@ type AudioTranscriptMessage =
 type AudioDraftTargetMessage = AudioTranscriptMessage | AudioTranscriptBoundaryMessage;
 
 const AUTO_SCROLL_BOTTOM_THRESHOLD = 48;
-const MIN_VISIBLE_IDEA_LIST_HEIGHT = 56;
-// Two similarity cues are always shown in full, as they were before the list shared its column with the video.
-const TWO_CUES_HEIGHT = 224;
 const AUDIO_FINAL_DUPLICATE_WINDOW_MS = 5000;
 const MAX_SPEECH_TRANSCRIPT_REASON = "max_speech_ms";
 const LIVE_TRANSCRIPT_REASON = "sliding_window";
@@ -330,8 +328,9 @@ interface PhaseTransitionCueBatch {
 
 function getCueOverlap(viewport: HTMLElement, cueStack: HTMLElement | null): number {
 	const cueRect = cueStack?.getBoundingClientRect();
-	if (!cueRect || cueRect.height === 0) return 0;
-	return Math.max(0, Math.round(viewport.getBoundingClientRect().bottom - cueRect.top));
+	const listRect = viewport.getBoundingClientRect();
+	if (!cueRect || cueRect.height === 0 || cueRect.right <= listRect.left) return 0;
+	return Math.max(0, Math.round(listRect.bottom - cueRect.top));
 }
 
 interface WhisperTransient {
@@ -1519,7 +1518,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [cueStack, setCueStack] = useState<HTMLDivElement | null>(null);
 	// How far floating cues reach over the idea list on desktop. The list keeps this much room below its last item.
 	const [cueOverlap, setCueOverlap] = useState(0);
-	const [maxCueStackHeight, setMaxCueStackHeight] = useState<number>();
+	const [maxCuesHeight, setMaxCuesHeight] = useState<number>();
+	const [cueBesideOffset, setCueBesideOffset] = useState<number>();
 	const publicChatScrollViewportRef = useRef<HTMLDivElement | null>(null);
 	const previousVisiblePhaseRef = useRef<SessionPhase>(visiblePhase);
 	const phaseTransitionCueBatchRef = useRef<PhaseTransitionCueBatch | null>(null);
@@ -3200,10 +3200,21 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		// Resizing the panel or a new cue changes what can be seen without any scrolling.
 		const update = () => {
 			const floatingCues = isCompactLayout ? null : cueStack;
-			setCueOverlap(Math.min(getCueOverlap(viewport, floatingCues), Math.max(0, viewport.clientHeight - MIN_VISIBLE_IDEA_LIST_HEIGHT)));
-			if (floatingCues) {
-				const available = Math.max(TWO_CUES_HEIGHT, floatingCues.getBoundingClientRect().bottom - viewport.getBoundingClientRect().top - MIN_VISIBLE_IDEA_LIST_HEIGHT);
-				setMaxCueStackHeight(floatingCues.scrollHeight > available + 1 ? Math.round(available) : undefined);
+			const cueList = floatingCues?.querySelector<HTMLElement>("[data-cue-list]");
+			if (!floatingCues || !cueList) {
+				setCueOverlap(0);
+				setMaxCuesHeight(undefined);
+				setCueBesideOffset(undefined);
+			} else {
+				const listRect = viewport.getBoundingClientRect();
+				const noticesHeight = floatingCues.querySelector<HTMLElement>("[data-cue-notices]")?.offsetHeight ?? 0;
+				const cuesHeight = cueList.scrollHeight;
+				const { isBeside, maxCuesHeight: nextMaxCuesHeight } = placeFloatingCues({ windowHeight: window.innerHeight, listTop: listRect.top, noticesHeight, cuesHeight });
+				const columnLeft = viewport.closest("aside")?.getBoundingClientRect().left ?? listRect.left;
+				setMaxCuesHeight(cuesHeight > nextMaxCuesHeight + 1 ? Math.round(nextMaxCuesHeight) : undefined);
+				setCueBesideOffset(isBeside ? Math.round(document.documentElement.clientWidth - columnLeft + 16) : undefined);
+				// Only the height matters: the cues may still stand beside the list until this update is rendered.
+				setCueOverlap(isBeside ? 0 : Math.max(0, Math.round(listRect.bottom - floatingCues.getBoundingClientRect().top)));
 			}
 			markVisibleUnreadIdeaBlocksRead();
 		};
@@ -4028,7 +4039,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				cueSlot={cueSlot}
 				isCueSlotVisible={isCueSlotVisible}
 				onStackChange={setCueStack}
-				maxStackHeight={maxCueStackHeight}
+				maxCuesHeight={maxCuesHeight}
+				besideOffset={cueBesideOffset}
 			/>
 		</>
 	);

@@ -19,8 +19,10 @@ interface SimilarityCueProps {
 	isCueSlotVisible?: boolean;
 	/** Receives the element that holds the cues, so that the list behind it can keep clear of it. */
 	onStackChange?: (element: HTMLDivElement | null) => void;
-	/** Desktop only: above this height the cues scroll, so that they never cover the whole list. */
-	maxStackHeight?: number;
+	/** Desktop only: above this height the similarity cues scroll, so that they never cover the whole list. */
+	maxCuesHeight?: number;
+	/** Desktop only: distance from the right edge when the cues stand beside the notes instead of over them. */
+	besideOffset?: number;
 }
 
 export function SimilarityCue({
@@ -34,7 +36,8 @@ export function SimilarityCue({
 	cueSlot = null,
 	isCueSlotVisible = true,
 	onStackChange,
-	maxStackHeight
+	maxCuesHeight,
+	besideOffset
 }: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
 	const [selection, setSelection] = useState<{ cueId: string; summaryId: string | null } | null>(null);
@@ -67,11 +70,12 @@ export function SimilarityCue({
 		stackRef.current?.scrollTo({ top: 0 });
 	}, [summaryId]);
 
+	const cueListRef = useRef<HTMLDivElement | null>(null);
 	const newestCueId = cues[cues.length - 1]?.id;
 	useEffect(() => {
 		// The newest cue is the last one and must be seen as soon as it arrives.
-		if (!isCompactLayout) stackRef.current?.scrollTo({ top: stackRef.current.scrollHeight });
-	}, [isCompactLayout, maxStackHeight, newestCueId]);
+		if (!isCompactLayout) cueListRef.current?.scrollTo({ top: cueListRef.current.scrollHeight });
+	}, [isCompactLayout, maxCuesHeight, newestCueId]);
 
 	useEffect(() => {
 		onDismissRef.current = onDismiss;
@@ -114,80 +118,90 @@ export function SimilarityCue({
 	const cueStack = (
 		<div
 			ref={setStackRef}
-			style={isCompactLayout ? undefined : { maxHeight: maxStackHeight }}
+			style={isCompactLayout ? undefined : { right: besideOffset }}
 			className={cn(
-				"flex flex-col gap-2 [&>*]:shrink-0",
-				!isCompactLayout && maxStackHeight !== undefined && "overflow-y-auto",
+				"flex flex-col gap-2",
 				isCompactLayout ? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:touch:[&_button]:min-h-9" : "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
 			)}
 		>
-			{!isCompactLayout && topContent}
-			{visibleCues.map(cue => {
-				if (cue.kind === "phase-transition-summary") {
+			{!isCompactLayout && topContent && (
+				<div className="grid shrink-0 gap-2" data-cue-notices>
+					{topContent}
+				</div>
+			)}
+			<div
+				ref={cueListRef}
+				data-cue-list
+				style={isCompactLayout ? undefined : { maxHeight: maxCuesHeight }}
+				className={cn("flex flex-col gap-2 empty:hidden [&>*]:shrink-0", !isCompactLayout && maxCuesHeight !== undefined && "overflow-y-auto")}
+			>
+				{visibleCues.map(cue => {
+					if (cue.kind === "phase-transition-summary") {
+						return (
+							<div
+								className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm rail:items-center rail:py-1"
+								key={cue.id}
+								role="status"
+							>
+								<div className="flex min-w-0 flex-1 items-start gap-2 text-sm">
+									<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+									<div className="grid gap-1.5 max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:gap-x-3 max-xl:gap-y-0.5">
+										<span>相似想法摘要</span>
+										<div className="grid gap-1 text-muted-foreground max-xl:flex max-xl:flex-wrap max-xl:gap-x-3 max-xl:gap-y-0">
+											<span>Same reason：{cue.sameReasonCount} 個</span>
+											<span>Different reason：{cue.differentReasonCount} 個</span>
+										</div>
+										{cuePager}
+									</div>
+								</div>
+								<Button aria-label="關閉相似想法摘要" className="-mr-1.5 -mt-1.5 h-8 w-8 shrink-0 rail:mt-0" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
+									<X className="h-4 w-4" />
+								</Button>
+							</div>
+						);
+					}
+
+					const isDifferentReason = cue.isSameReason === false;
+					const canJump = canJumpToBlock ? canJumpToBlock(cue.blockId) : true;
+					const message = isDifferentReason ? "有人和你有相似的想法但原因略有不同。" : "有人和你想法一樣，要不要試著發表？";
 					return (
 						<div
-							className="flex animate-in items-start gap-2 slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 max-xl:shadow-sm rail:items-center rail:py-1"
+							className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 short:p-1.5 max-xl:shadow-sm max-sm:relative max-sm:pr-11 max-sm:[&>div:last-child]:-mr-8 sm:max-xl:flex sm:max-xl:items-center sm:max-xl:gap-3"
 							key={cue.id}
 							role="status"
 						>
-							<div className="flex min-w-0 flex-1 items-start gap-2 text-sm">
-								<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-								<div className="grid gap-1.5 max-xl:flex max-xl:flex-wrap max-xl:items-center max-xl:gap-x-3 max-xl:gap-y-0.5">
-									<span>相似想法摘要</span>
-									<div className="grid gap-1 text-muted-foreground max-xl:flex max-xl:flex-wrap max-xl:gap-x-3 max-xl:gap-y-0">
-										<span>Same reason：{cue.sameReasonCount} 個</span>
-										<span>Different reason：{cue.differentReasonCount} 個</span>
-									</div>
-									{cuePager}
+							<div className="mb-3 flex items-start gap-2 text-sm max-xl:mb-1.5 sm:max-xl:mb-0 sm:max-xl:flex-1">
+								<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />
+								<div className="grid gap-1">
+									<span>{message}</span>
+									{isDifferentReason && <span className="text-muted-foreground">AI：你想不想讓別人知道你的理由？</span>}
 								</div>
 							</div>
-							<Button aria-label="關閉相似想法摘要" className="-mr-1.5 -mt-1.5 h-8 w-8 shrink-0 rail:mt-0" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
-								<X className="h-4 w-4" />
-							</Button>
-						</div>
-					);
-				}
-
-				const isDifferentReason = cue.isSameReason === false;
-				const canJump = canJumpToBlock ? canJumpToBlock(cue.blockId) : true;
-				const message = isDifferentReason ? "有人和你有相似的想法但原因略有不同。" : "有人和你想法一樣，要不要試著發表？";
-				return (
-					<div
-						className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg max-xl:p-2.5 short:p-1.5 max-xl:shadow-sm max-sm:relative max-sm:pr-11 max-sm:[&>div:last-child]:-mr-8 sm:max-xl:flex sm:max-xl:items-center sm:max-xl:gap-3"
-						key={cue.id}
-						role="status"
-					>
-						<div className="mb-3 flex items-start gap-2 text-sm max-xl:mb-1.5 sm:max-xl:mb-0 sm:max-xl:flex-1">
-							<Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />
-							<div className="grid gap-1">
-								<span>{message}</span>
-								{isDifferentReason && <span className="text-muted-foreground">AI：你想不想讓別人知道你的理由？</span>}
+							<div className="flex flex-wrap items-center justify-end gap-2 max-sm:gap-1">
+								{cuePager}
+								<Button className="gap-1.5" size="sm" title="分享給相似想法對象" onClick={() => onShareReason(cue)}>
+									<UserRound className="h-3.5 w-3.5" />
+									分享我的理由
+								</Button>
+								<Button
+									className="gap-1.5"
+									size="sm"
+									variant={isDifferentReason ? "outline" : "default"}
+									onClick={() => canJump && onJump(cue)}
+									disabled={!canJump}
+									title={canJump ? "查看相關想法" : "找不到可跳轉的 idea block"}
+								>
+									<Eye className="h-3.5 w-3.5" />
+									查看想法
+								</Button>
+								<Button aria-label="關閉相似想法提示" className="max-sm:absolute max-sm:right-0.5 max-sm:top-0.5" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
+									<X className="h-4 w-4" />
+								</Button>
 							</div>
 						</div>
-						<div className="flex flex-wrap items-center justify-end gap-2 max-sm:gap-1">
-							{cuePager}
-							<Button className="gap-1.5" size="sm" title="分享給相似想法對象" onClick={() => onShareReason(cue)}>
-								<UserRound className="h-3.5 w-3.5" />
-								分享我的理由
-							</Button>
-							<Button
-								className="gap-1.5"
-								size="sm"
-								variant={isDifferentReason ? "outline" : "default"}
-								onClick={() => canJump && onJump(cue)}
-								disabled={!canJump}
-								title={canJump ? "查看相關想法" : "找不到可跳轉的 idea block"}
-							>
-								<Eye className="h-3.5 w-3.5" />
-								查看想法
-							</Button>
-							<Button aria-label="關閉相似想法提示" className="max-sm:absolute max-sm:right-0.5 max-sm:top-0.5" size="icon" variant="ghost" onClick={() => onDismiss(cue, "dismissed")}>
-								<X className="h-4 w-4" />
-							</Button>
-						</div>
-					</div>
-				);
-			})}
+					);
+				})}
+			</div>
 			{isCompactLayout && topContent}
 		</div>
 	);
