@@ -358,6 +358,8 @@
     const agent = localMicAgent;
     const failed = failures.size > 0;
     recovery.hidden = !failed;
+    // After a failure the target belongs next to the settings that would change it.
+    document.getElementById(failed ? "settingsTitle" : "meetingNotice").after(document.getElementById("testTarget"));
     ui.joinBtn.hidden = state.joinFailed;
     ui.applyConfigBtn.textContent = shouldRetryAudio() ? "套用設定並重試音訊" : "套用設定";
     document.getElementById("jitsiContainer").hidden = state.joinFailed;

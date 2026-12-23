@@ -1,5 +1,5 @@
 import type { DragEndEvent, UniqueIdentifier } from "@dnd-kit/core";
-import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
+import { closestCenter, DndContext, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor, useDroppable, useSensor, useSensors, type CollisionDetection } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
@@ -881,6 +881,15 @@ function isJoinRejectedMessage(message: object | null): message is {
 	return !!message && "type" in message && message.type === "join_rejected";
 }
 
+/**
+ * The place for unchanged items covers rows that are scrolled out of sight. Those still have a position and may be
+ * closer than the place itself, so a pointer over it always means the place, never a hidden row.
+ */
+const closestVisibleTarget: CollisionDetection = args => {
+	const cutoff = pointerWithin(args).filter(({ id }) => id === getRankingCutoffDropId("public") || id === getRankingCutoffDropId("private"));
+	return cutoff.length > 0 ? cutoff : closestCenter(args);
+};
+
 function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scope: RankingScope; limit: number; changeCount: number; itemCount: number }) {
 	const { setNodeRef, isOver } = useDroppable({
 		id: getRankingCutoffDropId(scope)
@@ -889,6 +898,7 @@ function RankingCutoffSeparator({ scope, limit, changeCount, itemCount }: { scop
 		return (
 			<div
 				ref={setNodeRef}
+				data-unchanged-place
 				className={cn(
 					"mr-1 mt-1 grid shrink-0 rounded-lg xl:mt-0 border border-dashed border-muted-foreground/50 bg-card px-3 py-1.5 text-[13px] leading-5 text-muted-foreground transition-colors xl:py-0.5",
 					isOver && "border-primary text-primary"
@@ -1190,6 +1200,27 @@ function LostAtSeaRankingPanel({
 }) {
 	const ownContainerRef = useRef<HTMLDivElement | null>(null);
 	const listRef = scrollContainerRef ?? ownContainerRef;
+	const panelRef = useRef<HTMLElement | null>(null);
+	const releasePointRef = useRef<{ x: number; y: number } | null>(null);
+	useEffect(() => {
+		const rememberRelease = (event: MouseEvent | TouchEvent) => {
+			const point = "changedTouches" in event ? event.changedTouches[0] : event;
+			releasePointRef.current = point ? { x: point.clientX, y: point.clientY } : null;
+		};
+		window.addEventListener("mouseup", rememberRelease, true);
+		window.addEventListener("touchend", rememberRelease, true);
+		return () => {
+			window.removeEventListener("mouseup", rememberRelease, true);
+			window.removeEventListener("touchend", rememberRelease, true);
+		};
+	}, []);
+	// After a quick drag the library still reports what was below the pointer one step earlier.
+	const handleDragEnd = (event: DragEndEvent) => {
+		const place = panelRef.current?.querySelector("[data-unchanged-place]")?.getBoundingClientRect();
+		const point = event.activatorEvent instanceof KeyboardEvent ? null : releasePointRef.current;
+		const isOnPlace = !!place && !!point && point.x >= place.left && point.x <= place.right && point.y >= place.top && point.y <= place.bottom;
+		onDragEnd(isOnPlace ? { ...event, over: { id: getRankingCutoffDropId(scope), rect: place, disabled: false, data: { current: undefined } } } : event);
+	};
 	const ownerLabel = getRankingOwnerLabel(participantDisplayName, participantId);
 	const hasRankDeltas = items.some(item => (getRankDelta?.(item) ?? 0) !== 0);
 	const componentGroups = getRankingComponentGroups(
@@ -1260,15 +1291,15 @@ function LostAtSeaRankingPanel({
 	);
 
 	return (
-		<section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden" aria-label={title}>
+		<section ref={panelRef} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden" aria-label={title}>
 			<div className="sr-only">{status}</div>
 			<DndContext
 				sensors={sensors}
 				accessibility={{ announcements: createRankingAnnouncements(items), screenReaderInstructions: RANKING_INSTRUCTIONS }}
-				collisionDetection={closestCenter}
+				collisionDetection={changeCount !== undefined && changeCount >= items.length ? closestVisibleTarget : closestCenter}
 				onDragStart={onDragStart}
 				onDragCancel={onDragCancel}
-				onDragEnd={onDragEnd}
+				onDragEnd={handleDragEnd}
 			>
 				<SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
 					{itemList}

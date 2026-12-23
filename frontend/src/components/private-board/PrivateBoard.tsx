@@ -1520,6 +1520,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [cueStack, setCueStack] = useState<HTMLDivElement | null>(null);
 	// How far floating cues reach over the idea list on desktop. The list keeps this much room below its last item.
 	const [cueOverlap, setCueOverlap] = useState(0);
+	const previousCueOverlapRef = useRef(0);
 	const [maxCuesHeight, setMaxCuesHeight] = useState<number>();
 	const [maxCueNoticesHeight, setMaxCueNoticesHeight] = useState<number>();
 	const [cueBesideOffset, setCueBesideOffset] = useState<number>();
@@ -3330,6 +3331,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		const didEnterTranscript = lastVisibleActiveTabRef.current !== "transcript" && visibleActiveTab === "transcript";
 		const didEnterPublicChat = lastVisibleActiveTabRef.current !== "public-chat" && visibleActiveTab === "public-chat";
 		lastVisibleActiveTabRef.current = visibleActiveTab;
+		const previousCueOverlap = previousCueOverlapRef.current;
+		previousCueOverlapRef.current = cueOverlap;
 
 		if (didEnterIdeaBlocks) {
 			shouldAutoScrollRef.current.transcript = true;
@@ -3348,8 +3351,13 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				transcriptViewport.scrollTop = transcriptViewport.scrollHeight;
 			}
 			// An opened idea is being read or edited; new ones announce themselves with the unread badge instead.
-			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock && !ideaBlocks.some(block => block.expanded && !block.isDeleted)) {
-				ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
+			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock) {
+				if (ideaBlocks.some(block => block.expanded && !block.isDeleted)) {
+					// Only make room for cues that now float over the end of the list.
+					ideaBlocksViewport.scrollTop += Math.max(0, cueOverlap - previousCueOverlap);
+				} else {
+					ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
+				}
 			}
 			return;
 		}
@@ -3893,14 +3901,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 						{showPublicSubtitlePanel && !isCompactLayout && (
 							<CaptionStrip captions={cueOverlap > 0 ? publicSubtitleLines.slice(-1) : publicSubtitleLines} onOpen={() => selectBoardTab("transcript")} />
 						)}
-						<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
-							<div className={cn("flex items-center justify-end px-1", whisperStatusLabel && "pt-1")}>
+						<section className="-mx-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+							<div className={cn("flex items-center justify-end px-3", whisperStatusLabel && "pt-1")}>
 								<h2 className="sr-only">Idea Blocks</h2>
 								{whisperStatusLabel && (
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea className="-mx-2 min-h-0 flex-1 py-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
+							<ScrollArea className="min-h-0 flex-1 py-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
 								<div className="grid gap-2 px-2 pb-2">
 									{ideaBlocks.length === 0 && (
 										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
