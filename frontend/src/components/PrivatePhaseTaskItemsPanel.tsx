@@ -217,7 +217,7 @@ function PrivatePhaseTaskItemRow({
 					))}
 				</select>
 			</span>
-			<div className="min-w-0 break-words text-sm font-medium leading-6 ">{item.statement}</div>
+			<div className="min-w-0 break-words text-sm font-medium leading-6 [text-wrap:balance] [word-break:keep-all]">{item.statement}</div>
 			{extraLabel && <div className="col-span-2 col-start-2 min-w-0 text-xs leading-5 text-muted-foreground">{extraLabel}</div>}
 			<div className="col-start-3 row-start-1 flex shrink-0 items-center" onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}>
 				{/* The keys keep React from reusing buttons between the two sets, which would leave focus on the wrong one. */}

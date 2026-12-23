@@ -7,8 +7,9 @@ export const AUDIO_TRANSCRIPTION_PENDING_MESSAGE = "Waiting for participant role
  * What still works while the error lasts.
  * - `blocked`: the browser has no usable microphone, so neither whispering nor speaking publicly works.
  * - `unrecorded`: the recording service is down. Whispers are lost, but public speech may still reach the call.
+ * - `stalled`: sound arrives, but no transcript has come back for it, so nobody can say that it is recorded.
  */
-export type AudioCaptureState = "ok" | "blocked" | "unrecorded";
+export type AudioCaptureState = "ok" | "blocked" | "unrecorded" | "stalled";
 
 export interface AudioErrorDescription {
 	tone: "info" | "error";
@@ -27,7 +28,7 @@ export function describeAudioError(message: string): AudioErrorDescription {
 		return { tone: "info", title: "正在準備麥克風", detail: "連線完成後會自動開始。", canRetry: true, capture: "unrecorded" };
 	}
 	if (message === AUDIO_TRANSCRIPT_STALL_MESSAGE) {
-		return { tone: "error", title: "逐字稿暫時沒有更新", detail: "麥克風有收到聲音，請重新連線音訊。", canRetry: true, capture: "ok" };
+		return { tone: "error", title: "逐字稿暫時沒有更新", detail: "麥克風有收到聲音，請重新連線音訊。", canRetry: true, capture: "stalled" };
 	}
 	if (/permission|notallowed|denied/i.test(message)) {
 		return { tone: "error", title: "麥克風權限未開啟", detail: "請在瀏覽器網址列允許麥克風，再重新連線音訊。", canRetry: true, capture: "blocked" };
@@ -66,6 +67,9 @@ export function describeOwnMicStatus({ micMode, capture, isStreaming, isConnecte
 	}
 	if (!isStreaming) {
 		return isConnected ? "麥克風準備中" : "尚未收音，等待連線";
+	}
+	if (capture === "stalled") {
+		return micMode === "public" ? "公開發言中，逐字稿未更新" : "有收音，逐字稿未更新";
 	}
 	return micMode === "public" ? "正在公開發言" : "正在記錄悄悄話";
 }

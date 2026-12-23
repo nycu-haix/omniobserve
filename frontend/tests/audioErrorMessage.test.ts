@@ -38,3 +38,12 @@ test("public speech is still described as public when only the transcript is mis
 test("public speech without a call says that nobody can hear it", () => {
 	assert.equal(describeOwnMicStatus({ micMode: "public", capture: "ok", isStreaming: true, isConnected: true, isDisabledForRole: false, isCallConnected: false }), "視訊未連線，其他人聽不到你");
 });
+
+test("the status does not claim to record while transcripts have stalled", () => {
+	const { capture } = describeAudioError(AUDIO_TRANSCRIPT_STALL_MESSAGE);
+	const base = { capture, isStreaming: true, isConnected: true, isDisabledForRole: false, isCallConnected: true } as const;
+	assert.equal(describeOwnMicStatus({ ...base, micMode: "private" }), "有收音，逐字稿未更新");
+	assert.equal(describeOwnMicStatus({ ...base, micMode: "public" }), "公開發言中，逐字稿未更新");
+	assert.equal(describeOwnMicStatus({ ...base, micMode: "public", isCallConnected: false }), "視訊未連線，其他人聽不到你");
+	assert.equal(describeOwnMicStatus({ ...base, micMode: "private", isStreaming: false }), "麥克風準備中");
+});

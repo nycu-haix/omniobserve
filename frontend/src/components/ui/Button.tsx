@@ -9,15 +9,14 @@ const buttonVariants = cva(
 	{
 		variants: {
 			variant: {
-				// Disabled actions turn light, so they never outweigh the ones that work.
-				default: "bg-primary text-primary-foreground shadow hover:bg-primary/90 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 disabled:shadow-none",
+				// Every unavailable button is a faded white one, so none looks like a button that works.
+				default: "bg-primary text-primary-foreground shadow hover:bg-primary/90 disabled:bg-background disabled:text-foreground disabled:shadow-[inset_0_0_0_1px_hsl(var(--border))]",
 				// Marks what is selected or active now, so that solid navy always means an action.
 				current: "border border-primary bg-primary/10 font-semibold text-primary hover:bg-primary/15",
 				// The tab or page being shown, inside a grey track. `current` is for a chosen setting.
 				tab: "bg-background font-semibold text-foreground shadow-sm hover:bg-background",
 				destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
 				outline: "border bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
-				secondary: "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
 				ghost: "hover:bg-accent hover:text-accent-foreground",
 				link: "text-primary underline-offset-4 hover:underline"
 			},

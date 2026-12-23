@@ -1784,7 +1784,7 @@ export function AdminPage() {
 		taskItemIds: publicNowTaskItemIds,
 		targetCount: publicNowTargetCount
 	});
-	const publicNowSourceLabel = publicNowSource === "manual" ? "手動" : publicNowSource === "auto" ? "自動" : publicNowSource === "manual_clear" ? "已清除" : "等待討論項目";
+	const publicNowSourceLabel = publicNowSource === "manual" ? "手動選擇" : publicNowSource === "auto" ? "自動選擇" : publicNowSource === "manual_clear" ? "已清除" : "等待討論項目";
 	const publicNowAgeMs = computePublicNowAgeMs({
 		stateUpdatedAtMs: publicNowDiagnostics.stateUpdatedAtMs,
 		adminBroadcastAtMs: publicNowDiagnostics.adminBroadcastAtMs,
@@ -2410,7 +2410,7 @@ export function AdminPage() {
 										>
 											{running ? "重設為" : "開始"} {formatDurationLabel(countdownDurationMinutes)}
 										</Button>
-										<Button disabled={!adminConnected || timerSeconds === null} variant="secondary" onClick={() => changeTimer("")}>
+										<Button disabled={!adminConnected || timerSeconds === null} variant="outline" onClick={() => changeTimer("")}>
 											清除
 										</Button>
 									</div>
@@ -2518,14 +2518,7 @@ export function AdminPage() {
 										目前討論 <span className="text-sm font-normal text-slate-600">Public NOW</span>
 									</h2>
 									{publicNowDiagnostics.receivedAtMs !== null && <SyncNote updatedAt={publicNowDiagnostics.receivedAtMs} live={nowLive} />}
-									<Button
-										type="button"
-										size="sm"
-										className="ml-auto text-sm"
-										variant="secondary"
-										onClick={clearPublicNowTargets}
-										disabled={isSettingPublicNow || !nowLive || publicNowTargetCount === 0}
-									>
+									<Button type="button" size="sm" className="ml-auto text-sm" variant="outline" onClick={clearPublicNowTargets} disabled={isSettingPublicNow || !nowLive || publicNowTargetCount === 0}>
 										清除 NOW
 									</Button>
 								</header>
@@ -2553,7 +2546,9 @@ export function AdminPage() {
 													</div>
 												</div>
 												<div className="text-sm leading-5 text-muted-foreground">
-													{[publicNowSourceLabel, `${publicNowMatchCount} 則想法`, ...publicNowLatencyParts.slice(1), ...publicNowScaleParts].join(" · ")}
+													{[publicNowMatchCount ? `標示 ${publicNowMatchCount} 則相關想法` : "目前沒有相關想法", publicNowSourceLabel, ...publicNowLatencyParts.slice(1), ...publicNowScaleParts].join(
+														" · "
+													)}
 												</div>
 											</div>
 											{(!nowLive || isPublicNowStateStale) && (
@@ -2593,7 +2588,7 @@ export function AdminPage() {
 												<Button
 													size="sm"
 													className="ml-auto px-1.5 text-sm"
-													variant="secondary"
+													variant="outline"
 													disabled={isSettingPublicNow || !nowLive}
 													title={`共 ${publicNowTargets.length} 個項目`}
 													aria-expanded={showAllNow}
@@ -2653,7 +2648,7 @@ export function AdminPage() {
 										{hasSessionStarted && (
 											<Button
 												size="sm"
-												variant="secondary"
+												variant="outline"
 												className={cn("text-sm", isExperimentalCondition && !isSimilarityCueActive ? "ml-auto" : "max-[350px]:ml-auto")}
 												aria-expanded={isConditionOpen}
 												aria-label={isConditionOpen ? "收合提示條件" : "變更提示條件"}

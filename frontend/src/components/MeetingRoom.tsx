@@ -382,7 +382,7 @@ function MicStatusIndicator({
 	isCallDown: boolean;
 	isSessionDown: boolean;
 	isPublic: boolean;
-	ownTone: "active" | "idle" | "error";
+	ownTone: "active" | "idle" | "warning" | "error";
 }) {
 	const activeSpeaker = snapshot.participants.find(participant => participant.isDominant && !participant.isMuted) ?? snapshot.participants.find(participant => participant.isDominant);
 	const openMics = snapshot.participants.filter(participant => !participant.isMuted);
@@ -405,9 +405,16 @@ function MicStatusIndicator({
 				{ownTone === "active" ? (
 					<OwnModeIcon className={cn("h-3.5 w-3.5 shrink-0", isPublic ? "text-destructive" : "text-emerald-700")} aria-hidden="true" />
 				) : (
-					<span className={cn("mx-[3px] h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : "bg-destructive")} aria-hidden="true" />
+					<span className={cn("mx-[3px] h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : ownTone === "warning" ? "bg-amber-500" : "bg-destructive")} aria-hidden="true" />
 				)}
-				<span className={cn("min-w-0 truncate text-sm font-semibold rail:whitespace-normal rail:text-[13px]", ownTone === "error" ? "text-destructive" : "text-foreground")}>你：{ownStatus}</span>
+				<span
+					className={cn(
+						"min-w-0 truncate text-sm font-semibold rail:whitespace-normal rail:text-[13px]",
+						ownTone === "error" ? "text-destructive" : ownTone === "warning" ? "text-amber-800" : "text-foreground"
+					)}
+				>
+					你：{ownStatus}
+				</span>
 			</p>
 			<p className={cn("flex min-w-0 items-center gap-1.5", isSessionDown && "rail:hidden")}>
 				<Volume2 className={cn("mx-px h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
@@ -1073,7 +1080,9 @@ function SortableLostAtSeaItem({
 						{item.componentLabel}
 					</span>
 				)}
-				<span className={cn("min-w-0 whitespace-normal break-words max-sm:order-first max-sm:basis-full", item.componentLabel && "max-sm:text-sm")}>{item.label}</span>
+				<span className={cn("min-w-0 whitespace-normal break-words [text-wrap:balance] [word-break:keep-all] max-sm:order-first max-sm:basis-full", item.componentLabel && "max-sm:text-sm")}>
+					{item.label}
+				</span>
 				{showActionLabel && <span className="shrink-0 text-xs font-medium leading-4 text-muted-foreground">{item.actionLabel}</span>}
 				{isOwnItem && (
 					<span className="shrink-0 text-xs leading-4 text-muted-foreground md:text-[13px]" aria-label={`此項目由 ${ownerLabel} 提出`}>
@@ -1240,17 +1249,13 @@ function LostAtSeaRankingPanel({
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
-					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden", !pausedReason && hasRankDeltas && "md:max-[1439px]:hidden")}>
+					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden")}>
 						{pausedReason && <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}
 						<span className={cn(hasRankDeltas && "md:max-2xl:hidden")}>共 {items.length} 項，</span>
-						{pausedReason ?? (
-							<>
-								拖曳或點名次<span className={cn(hasRankDeltas && "md:hidden")}>調整</span>
-							</>
-						)}
+						{pausedReason ?? "拖曳或點名次調整"}
 					</span>
-					{!pausedReason && <span className="short:hidden">第 1 名最優先</span>}
+					{!pausedReason && <span className={cn("short:hidden", hasRankDeltas && "md:max-[1439px]:hidden")}>第 1 名最優先</span>}
 					{hasRankDeltas && (
 						<span className={cn(pausedReason && "md:max-[1439px]:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
 							與 Public 相比：▲ 較前 ▼ 較後
@@ -1585,8 +1590,13 @@ function TaskWorkspace({
 		);
 	};
 
+	// The notice comes and goes by itself, so it should move the lists as little as possible:
+	// beside the task name where there is room, and as one line under the tabs on phones.
+	const isNoticeUnderTabs = isNarrowLayout && paneContents.length > 1 && !!activeNarrowPane && loadStatus === "ready";
+	const headerNotice = isNoticeUnderTabs ? null : notice;
+
 	// On phones the task name shares the line with the tabs, which leaves more of the list visible.
-	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !notice && !headerStatus;
+	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !headerNotice && !headerStatus;
 
 	return (
 		<section
@@ -1598,11 +1608,12 @@ function TaskWorkspace({
 			)}
 			aria-label="任務"
 		>
-			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !notice && !headerStatus && "short:sr-only", isTitleInTabs && "sr-only")}>
+			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:sr-only", isTitleInTabs && "sr-only")}>
 				<div className="grid min-w-[min(12rem,50%)] flex-1 gap-1">
 					<h1 className="text-base font-semibold leading-6 max-sm:leading-5">{taskTitle}</h1>
 				</div>
-				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !notice && !headerStatus && "short:hidden")}>
+				{headerNotice && <div className={cn("min-w-0", headerStatus ? "-my-1" : "order-last basis-full")}>{headerNotice}</div>}
+				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:hidden")}>
 					{phase1BuilderEnabled && (
 						<Button
 							type="button"
@@ -1624,7 +1635,6 @@ function TaskWorkspace({
 					{completionVote}
 					{headerStatus}
 				</div>
-				{notice && <div className="basis-full">{notice}</div>}
 			</header>
 			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && !isNarrowLayout && !isReferenceInInstructions && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} />}
 			{isPosterZoomed && (
@@ -1680,13 +1690,8 @@ function TaskWorkspace({
 				{loadStatus !== "ready" ? (
 					<TaskLoadState status={loadStatus} onRetry={onRetryLoad} />
 				) : isNarrowLayout && paneContents.length > 1 && activeNarrowPane ? (
-					<div
-						className={cn(
-							"grid h-full min-h-0 gap-2 short:gap-1",
-							isReferenceImageFailed && activeNarrowPane !== "task-instructions" ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
-						)}
-					>
-						<div className="flex min-w-0 border-b" role="group" aria-label="切換任務區塊">
+					<div className="flex h-full min-h-0 flex-col gap-2 short:gap-1">
+						<div className="flex min-w-0 shrink-0 border-b" role="group" aria-label="切換任務區塊">
 							{isTitleInTabs && (
 								<span className="mr-1 self-center whitespace-nowrap border-r pr-2.5 text-xs leading-5 text-muted-foreground short:hidden" aria-hidden="true">
 									{taskTitle}
@@ -1718,13 +1723,14 @@ function TaskWorkspace({
 									)}
 								</button>
 							))}
-							{phase1BuilderEnabled && !notice && !headerStatus && (
+							{phase1BuilderEnabled && !headerNotice && !headerStatus && (
 								<Button type="button" variant="outline" size="sm" className="hidden h-8 shrink-0 gap-1.5 self-center px-2 short:inline-flex" onClick={() => setIsTaskReferenceOpen(true)}>
 									<Info className="h-3.5 w-3.5" aria-hidden="true" />
 									看海報與元件
 								</Button>
 							)}
 						</div>
+						{isNoticeUnderTabs && notice && <div className="max-sm:[&>div]:px-2 max-sm:[&>div]:py-1 max-sm:[&>div]:text-[13px] max-sm:[&_svg]:hidden">{notice}</div>}
 						{isReferenceImageFailed && activeNarrowPane !== "task-instructions" && (
 							<StatusBanner tone="error" title="海報圖片沒有載入" detail="已選的內容不受影響。">
 								<Button type="button" variant="outline" size="sm" onClick={retryReferenceImage}>
@@ -1733,7 +1739,7 @@ function TaskWorkspace({
 							</StatusBanner>
 						)}
 						{paneContents.map(content => (
-							<div key={content} className={cn("min-h-0 overflow-hidden px-[3px] pb-[3px]", content !== activeNarrowPane && "hidden")}>
+							<div key={content} className={cn("min-h-0 flex-1 overflow-hidden px-[3px] pb-[3px]", content !== activeNarrowPane && "hidden")}>
 								{renderPaneContent(content)}
 							</div>
 						))}
@@ -2095,7 +2101,6 @@ export default function MeetingRoom() {
 	const micCapture = audioErrorDescription?.capture ?? "ok";
 	const isMicDisabledForRole = audioError === AUDIO_TRANSCRIPTION_DISABLED_MESSAGE;
 	const isMicBlocked = micCapture === "blocked";
-	const isWhisperLost = micMode === "private" && micCapture !== "ok";
 	const isWhisperRecording = micMode === "private" && micCapture === "ok" && isAudioStreaming;
 	const ownMicStatus = describeOwnMicStatus({
 		micMode,
@@ -2946,7 +2951,7 @@ export default function MeetingRoom() {
 								<div className="flex items-center gap-2">
 									<Button
 										type="button"
-										variant={isRankingCompleteVoted ? "secondary" : "default"}
+										variant={isRankingCompleteVoted ? "outline" : "default"}
 										size="sm"
 										className="gap-1.5 text-sm"
 										aria-pressed={isRankingCompleteVoted}
@@ -3180,7 +3185,7 @@ export default function MeetingRoom() {
 								isSessionDown={isConnectionLost || isConnectionStopped}
 								isPublic={micMode === "public"}
 								ownStatus={ownMicStatus}
-								ownTone={isMicDisabledForRole ? "idle" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
+								ownTone={isMicDisabledForRole ? "idle" : micCapture === "stalled" && isAudioStreaming ? "warning" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 							/>
 						</div>
 						{isMicDisabledForRole ? (
@@ -3223,7 +3228,7 @@ export default function MeetingRoom() {
 									disabled={isMicBlocked || (micMode === "private" && participantTranscriptionEnabled !== true)}
 									onClick={() => void handleMic("private")}
 								>
-									{isWhisperLost || (micMode === "private" && !isWhisperRecording) ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
+									{micMode === "private" && !isWhisperRecording && micCapture !== "stalled" ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
 									悄悄話
 									{isWhisperRecording && (
 										<span className="rounded bg-primary px-1.5 text-primary-foreground text-xs font-medium leading-4" aria-hidden="true">
