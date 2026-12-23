@@ -1519,6 +1519,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	// How far floating cues reach over the idea list on desktop. The list keeps this much room below its last item.
 	const [cueOverlap, setCueOverlap] = useState(0);
 	const [maxCuesHeight, setMaxCuesHeight] = useState<number>();
+	const [maxCueNoticesHeight, setMaxCueNoticesHeight] = useState<number>();
 	const [cueBesideOffset, setCueBesideOffset] = useState<number>();
 	const publicChatScrollViewportRef = useRef<HTMLDivElement | null>(null);
 	const previousVisiblePhaseRef = useRef<SessionPhase>(visiblePhase);
@@ -3204,17 +3205,20 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (!floatingCues || !cueList) {
 				setCueOverlap(0);
 				setMaxCuesHeight(undefined);
+				setMaxCueNoticesHeight(undefined);
 				setCueBesideOffset(undefined);
 			} else {
 				const listRect = viewport.getBoundingClientRect();
-				const noticesHeight = floatingCues.querySelector<HTMLElement>("[data-cue-notices]")?.offsetHeight ?? 0;
+				const noticesHeight = floatingCues.querySelector<HTMLElement>("[data-cue-notices]")?.scrollHeight ?? 0;
+				const cardHeights = Array.from(cueList.children, card => (card as HTMLElement).offsetHeight);
 				const cuesHeight = cueList.scrollHeight;
-				const { isBeside, maxCuesHeight: nextMaxCuesHeight } = placeFloatingCues({ windowHeight: window.innerHeight, listTop: listRect.top, noticesHeight, cuesHeight });
+				const placement = placeFloatingCues({ windowHeight: window.innerHeight, listTop: listRect.top, noticesHeight, cardHeights });
 				const columnLeft = viewport.closest("aside")?.getBoundingClientRect().left ?? listRect.left;
-				setMaxCuesHeight(cuesHeight > nextMaxCuesHeight + 1 ? Math.round(nextMaxCuesHeight) : undefined);
-				setCueBesideOffset(isBeside ? Math.round(document.documentElement.clientWidth - columnLeft + 16) : undefined);
+				setMaxCuesHeight(cuesHeight > placement.maxCuesHeight + 1 ? Math.floor(placement.maxCuesHeight) : undefined);
+				setMaxCueNoticesHeight(noticesHeight > placement.maxNoticesHeight + 1 ? Math.floor(placement.maxNoticesHeight) : undefined);
+				setCueBesideOffset(placement.isBeside ? Math.round(document.documentElement.clientWidth - columnLeft + 16) : undefined);
 				// Only the height matters: the cues may still stand beside the list until this update is rendered.
-				setCueOverlap(isBeside ? 0 : Math.max(0, Math.round(listRect.bottom - floatingCues.getBoundingClientRect().top)));
+				setCueOverlap(placement.isBeside ? 0 : Math.max(0, Math.round(listRect.bottom - floatingCues.getBoundingClientRect().top)));
 			}
 			markVisibleUnreadIdeaBlocksRead();
 		};
@@ -4040,6 +4044,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				isCueSlotVisible={isCueSlotVisible}
 				onStackChange={setCueStack}
 				maxCuesHeight={maxCuesHeight}
+				maxNoticesHeight={maxCueNoticesHeight}
 				besideOffset={cueBesideOffset}
 			/>
 		</>

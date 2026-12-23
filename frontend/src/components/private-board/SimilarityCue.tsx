@@ -21,6 +21,8 @@ interface SimilarityCueProps {
 	onStackChange?: (element: HTMLDivElement | null) => void;
 	/** Desktop only: above this height the similarity cues scroll, so that they never cover the whole list. */
 	maxCuesHeight?: number;
+	/** Desktop only: above this height the notices scroll. */
+	maxNoticesHeight?: number;
 	/** Desktop only: distance from the right edge when the cues stand beside the notes instead of over them. */
 	besideOffset?: number;
 }
@@ -37,6 +39,7 @@ export function SimilarityCue({
 	isCueSlotVisible = true,
 	onStackChange,
 	maxCuesHeight,
+	maxNoticesHeight,
 	besideOffset
 }: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
@@ -125,7 +128,7 @@ export function SimilarityCue({
 			)}
 		>
 			{!isCompactLayout && topContent && (
-				<div className="grid shrink-0 gap-2" data-cue-notices>
+				<div className={cn("grid shrink-0 gap-2", maxNoticesHeight !== undefined && "overflow-y-auto")} style={{ maxHeight: maxNoticesHeight }} data-cue-notices>
 					{topContent}
 				</div>
 			)}
