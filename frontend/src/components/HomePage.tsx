@@ -357,7 +357,7 @@ export function HomePage() {
 								</h2>
 								<Button
 									type="button"
-									variant="outline"
+									variant={copied ? "default" : "outline"}
 									size="sm"
 									className="shrink-0 px-2 text-sm"
 									disabled={!canUseLink || isCheckingParticipantId}
@@ -405,7 +405,7 @@ export function HomePage() {
 							<div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2 max-[360px]:[&_svg]:hidden sm:max-md:[&_svg]:hidden">
 								<Button
 									type="button"
-									variant={presenceUnavailable ? "outline" : "default"}
+									variant={presenceUnavailable || copied ? "outline" : "default"}
 									className="h-11 gap-1 px-2"
 									aria-describedby={canUseLink ? "link-recipient" : undefined}
 									onClick={copyUrl}

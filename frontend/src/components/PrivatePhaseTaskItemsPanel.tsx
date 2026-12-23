@@ -701,7 +701,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						)}
 					</div>
 				) : isBuilderOpen ? (
-					<p className="flex min-h-10 flex-1 items-center rounded-md bg-muted px-3 text-sm text-muted-foreground">先選一個海報元件</p>
+					<p className="flex min-h-10 flex-1 items-center px-1 text-sm text-muted-foreground">先選一個海報元件</p>
 				) : (
 					<Button type="button" variant="outline" className="h-10 min-w-0 flex-1 gap-2" onClick={openBuilder}>
 						<Plus className="h-4 w-4" aria-hidden="true" />
@@ -728,7 +728,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							刪除
 						</Button>
 					)}
-					{selectedComponent && (
+					{isBuilderOpen && (
 						<Button type="button" className="h-10 gap-2 px-3" disabled={!canSave} onClick={() => void saveTaskItem()}>
 							{editingItemId !== null ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
 							{isSaving ? "儲存中" : editingItemId !== null ? "更新" : "新增"}

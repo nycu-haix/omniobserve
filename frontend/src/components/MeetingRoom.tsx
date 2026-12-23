@@ -1225,7 +1225,13 @@ function LostAtSeaRankingPanel({
 				</div>
 			)}
 			{items.length > 0 && !readOnly && (
-				<p className={cn("flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5", !pausedReason && "short:text-xs short:leading-4")}>
+				<p
+					className={cn(
+						showImages && "xl:mb-1",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5",
+						!pausedReason && "short:text-xs short:leading-4"
+					)}
+				>
 					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden")}>
 						{pausedReason && <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
 						{scope === "public" && <span className="md:hidden">全組共用，</span>}
@@ -1279,12 +1285,12 @@ function LostAtSeaRankingPanel({
 				<SortableContext items={items.map(item => item.id)} strategy={verticalListSortingStrategy}>
 					{itemList}
 				</SortableContext>
+				<ItemsBelowHint containerRef={listRef} itemCount={items.length} />
 				{/* Outside the scrolling part, so that this place to drop an item is always in view. */}
 				{!readOnly && rankingLimit !== undefined && changeCount !== undefined && changeCount >= items.length && (
 					<RankingCutoffSeparator scope={scope} limit={rankingLimit} changeCount={changeCount} itemCount={items.length} />
 				)}
 			</DndContext>
-			<ItemsBelowHint containerRef={listRef} itemCount={items.length} />
 		</section>
 	);
 }
@@ -1662,7 +1668,7 @@ function TaskWorkspace({
 					>
 						<div className="flex min-w-0 border-b" role="group" aria-label="切換任務區塊">
 							{isTitleInTabs && (
-								<span className="self-center whitespace-nowrap pl-1 pr-2 text-sm font-semibold short:hidden" aria-hidden="true">
+								<span className="mr-1 self-center whitespace-nowrap border-r pr-2.5 text-xs leading-5 text-muted-foreground short:hidden" aria-hidden="true">
 									{taskTitle}
 								</span>
 							)}
@@ -3092,7 +3098,7 @@ export default function MeetingRoom() {
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
-							shortDetail="排序、聊天暫停，想法仍可輸入"
+							shortDetail={`排序、聊天${micMode === "public" ? "" : "、公開發言"}暫停，想法仍可輸入`}
 							title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"}
 							detail={`排序、聊天${micMode === "public" ? "" : "與公開發言"}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
 						>
@@ -3221,7 +3227,7 @@ export default function MeetingRoom() {
 									快捷鍵
 								</Button>
 								{isShortcutHelpOpen && (
-									<dl className="absolute bottom-full right-0 z-30 mb-1 grid w-52 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md border bg-popover p-3 text-xs text-popover-foreground shadow-md">
+									<dl className="absolute bottom-full right-0 z-30 mb-1 grid w-56 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md border bg-popover p-3 text-[13px] text-popover-foreground shadow-md">
 										<dt>切換發言狀態</dt>
 										<dd>
 											<ShortcutKey label="Space" />
@@ -3252,7 +3258,7 @@ export default function MeetingRoom() {
 							)}
 						</div>
 					</div>
-					{isRailLayout && <div ref={setCaptionSlot} className="min-w-0" />}
+					{isRailLayout && <div ref={setCaptionSlot} className={cn("min-w-0", (isConnectionLost || isConnectionStopped) && "[&_.line-clamp-2]:!line-clamp-1")} />}
 				</div>
 			</div>
 

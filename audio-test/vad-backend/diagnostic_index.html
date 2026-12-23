@@ -405,7 +405,7 @@
               <div class="meter"><div id="meterFill"></div></div>
               <div class="zones"><span>過低</span><span>正常</span><span>過大</span></div>
             </div>
-            <details id="audioDetails" open>
+            <details id="audioDetails">
               <summary>音訊詳情</summary>
               <div class="stats">
                 <div>
@@ -475,10 +475,17 @@
       (() => {
         const result = document.getElementById("testResult");
         const card = result.closest(".test");
+        // An error can still arrive after the microphone was stopped, so remember whether it ran.
+        let heardAudio = false;
+        const volume = document.getElementById("volume");
+        new MutationObserver(() => {
+          if (!["等待音訊", "未啟動", "已停止"].includes(volume.textContent)) heardAudio = true;
+        }).observe(volume, { childList: true, characterData: true, subtree: true });
         const update = () => {
           const text = result.textContent;
           const level = document.getElementById("levelLabel") || document.getElementById("volume");
-          if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = "未啟動";
+          if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = heardAudio ? "已停止" : "未啟動";
+          if (text.includes("測試中")) heardAudio = false;
           if (text.includes("測試中") && ["未啟動", "已停止"].includes(level.textContent)) level.textContent = "等待音訊";
           card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
         };
@@ -626,13 +633,7 @@
 
       const compact = matchMedia("(max-width: 760px), (max-height: 480px)");
       const setup = document.querySelector(".setup");
-      const audioDetails = document.getElementById("audioDetails");
       const layout = document.querySelector(".layout");
-      function arrangeAudioPanels() {
-        audioDetails.open = !compact.matches;
-      }
-      compact.addEventListener("change", arrangeAudioPanels);
-      arrangeAudioPanels();
 
       function setControls(isRunning) {
         layout.classList.toggle("testing", isRunning);

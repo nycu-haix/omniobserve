@@ -11,7 +11,12 @@ export function ItemsBelowHint({ containerRef, itemCount, isCompact = false }: {
 		const update = () => {
 			const bottom = container.getBoundingClientRect().bottom;
 			const rows = container.querySelectorAll("[data-ranking-row]");
-			const countFrom = (edge: number) => [...rows].filter(row => row.getBoundingClientRect().top > edge - 24).length;
+			// A row counts as seen once most of it is in view, so a half cut last row is announced as well.
+			const countFrom = (edge: number) =>
+				[...rows].filter(row => {
+					const { top, height } = row.getBoundingClientRect();
+					return top + height * 0.7 > edge;
+				}).length;
 			// On desktop the hint takes room only while it is shown. If everything fits without it, it must go,
 			// or it would keep hiding the very item it counts.
 			const ownHeight = isCompact || window.matchMedia("(min-width: 1280px)").matches ? (hintRef.current?.offsetHeight ?? 0) : 0;
@@ -37,7 +42,11 @@ export function ItemsBelowHint({ containerRef, itemCount, isCompact = false }: {
 				isCompact && (countBelow === 0 ? "hidden" : "h-5 border-0 leading-5")
 			)}
 		>
-			{!isCompact && <span className="hidden short:inline">第 1 名最優先{countBelow > 0 && " · "}</span>}
+			{!isCompact && (
+				<span className="hidden short:inline">
+					共 {itemCount} 項 · 第 1 名最優先{countBelow > 0 && " · "}
+				</span>
+			)}
 			{countBelow > 0 && <span aria-hidden="true">↓ 還有 {countBelow} 項</span>}
 		</p>
 	);

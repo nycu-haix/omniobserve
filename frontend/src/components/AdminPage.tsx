@@ -2264,7 +2264,7 @@ export function AdminPage() {
 					<ArrowRight className="size-4 shrink-0 rail:hidden" />
 				</Button>
 				<nav
-					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1.25fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-white max-md:p-0 max-md:pb-[env(safe-area-inset-bottom)] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto"
+					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-white max-md:px-1.5 max-md:py-0 max-md:pb-[env(safe-area-inset-bottom)] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto"
 					aria-label="管理頁面"
 				>
 					<span className="self-center border-r px-2 text-[13px] font-medium text-slate-600 md:hidden">{conditionName || "—"}</span>
@@ -2635,13 +2635,18 @@ export function AdminPage() {
 							</section>
 							<section className="mt-2 grid gap-2 rounded-t-lg bg-slate-50 px-3 py-2.5">
 								<div className="grid gap-1.5">
-									<div className="flex items-center justify-between gap-2">
+									<div className="flex flex-wrap items-center gap-x-2 gap-y-1 [&>*]:whitespace-nowrap">
 										<h2 className="flex items-center gap-2 text-sm font-semibold">
 											<Lightbulb className="size-4 text-slate-600" />
 											提示條件
 											{!isConditionOpen && cueCondition && <span className="font-normal">{conditionName}</span>}
 										</h2>
-										<span className="ml-auto text-sm text-slate-600">
+										<span
+											className={cn(
+												"text-sm text-slate-600",
+												hasSessionStarted && isExperimentalCondition && !isSimilarityCueActive ? "order-last basis-full" : "ml-auto max-[350px]:order-last max-[350px]:basis-full"
+											)}
+										>
 											{!phaseUpdatedAt ? (
 												"—"
 											) : !adminConnected ? (
@@ -2660,7 +2665,7 @@ export function AdminPage() {
 											<Button
 												size="sm"
 												variant="secondary"
-												className="text-sm"
+												className={cn("text-sm", isExperimentalCondition && !isSimilarityCueActive ? "ml-auto" : "max-[350px]:ml-auto")}
 												aria-expanded={isConditionOpen}
 												aria-label={isConditionOpen ? "收合提示條件" : "變更提示條件"}
 												onClick={() => setConditionChoice(!isConditionOpen)}

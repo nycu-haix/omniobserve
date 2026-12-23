@@ -535,7 +535,7 @@ export function IdeaBlockItem({
 
 					{showDeleteConfirm ? (
 						<div key="confirm" className="flex flex-wrap items-center justify-end gap-1">
-							<p className="mr-auto px-2 text-xs text-muted-foreground">刪除後仍可復原</p>
+							<p className="mr-auto px-2 text-[13px] text-muted-foreground">刪除後仍可復原</p>
 							<Button
 								className="h-8 px-3 text-xs md:text-[13px]"
 								size="sm"
@@ -553,15 +553,8 @@ export function IdeaBlockItem({
 						</div>
 					) : (
 						<div key="actions" className="flex flex-wrap gap-x-1 gap-y-0.5">
-							{!block.isDraft && (
-								<Button
-									aria-label={`編輯標題：${rowLabel}`}
-									className="h-8 gap-1.5 px-2 text-xs md:text-[13px]"
-									size="sm"
-									variant="ghost"
-									onClick={startTitleEditing}
-									disabled={isSaving || isEditingTitle}
-								>
+							{!block.isDraft && !isEditingTitle && (
+								<Button aria-label={`編輯標題：${rowLabel}`} className="h-8 gap-1.5 px-2 text-xs md:text-[13px]" size="sm" variant="ghost" onClick={startTitleEditing} disabled={isSaving}>
 									<Pencil className="h-3.5 w-3.5" aria-hidden="true" />
 									編輯標題
 								</Button>
