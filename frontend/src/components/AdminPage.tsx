@@ -814,11 +814,12 @@ function useAdminRealtimeSocket(source: SocketSource, sessionId: string, adminCl
 }
 
 const ROOM_NAME_TAIL_LENGTH = 9;
-const graphemeSegmenter = new Intl.Segmenter();
+// Firefox has this only from version 125 on.
+const graphemeSegmenter = "Segmenter" in Intl ? new Intl.Segmenter() : null;
 
 /** Splits off the end of a room name without cutting an emoji or combined character in half. */
 function splitRoomName(roomName: string) {
-	const characters = Array.from(graphemeSegmenter.segment(roomName), part => part.segment);
+	const characters = graphemeSegmenter ? Array.from(graphemeSegmenter.segment(roomName), part => part.segment) : Array.from(roomName);
 	return [characters.slice(0, -ROOM_NAME_TAIL_LENGTH).join(""), characters.slice(-ROOM_NAME_TAIL_LENGTH).join("")];
 }
 
