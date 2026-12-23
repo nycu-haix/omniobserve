@@ -1255,7 +1255,9 @@ function LostAtSeaRankingPanel({
 				>
 					{pausedReason ? (
 						<span className="font-medium text-foreground md:min-w-0 md:truncate" title={pausedReason}>
-							<Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />共 {items.length} 項，{pausedReason}
+							<Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />
+							<span className="short:hidden">共 {items.length} 項，</span>
+							{pausedReason}
 						</span>
 					) : (
 						<span className="flex min-w-0 flex-[1_0_100%] flex-wrap gap-x-3 short:hidden [@media(min-width:768px)_and_(min-height:501px)]:h-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-1 [@media(min-width:768px)_and_(min-height:501px)]:overflow-hidden [@media(min-width:768px)_and_(min-height:501px)]:before:-mr-3 [@media(min-width:768px)_and_(min-height:501px)]:before:h-5 [@media(min-width:768px)_and_(min-height:501px)]:before:w-0 [@media(min-width:768px)_and_(min-height:501px)]:before:content-[''] [&>*]:whitespace-nowrap">
@@ -1267,8 +1269,8 @@ function LostAtSeaRankingPanel({
 						</span>
 					)}
 					{hasRankDeltas && (
-						<span className={cn("ml-auto shrink-0", pausedReason && "md:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
-							與 Public 比：▲ 較前 ▼ 較後<span className="md:[@container_(max-width:619px)]:hidden">，差 4 名以上會上色</span>
+						<span className={cn("ml-auto md:shrink-0", pausedReason && "md:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
+							與 Public 比：▲ 較前 ▼ 較後<span className="md:[@container_(max-width:439px)]:hidden">，差 4 名以上會上色</span>
 						</span>
 					)}
 				</p>
@@ -3157,7 +3159,7 @@ export default function MeetingRoom() {
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
-							shortDetail={`排序、聊天${isPublicSpeechLocked ? "、公開發言" : ""}暫停，想法仍可輸入`}
+							shortDetail={`排序、聊天${isPublicSpeechLocked ? "、公開發言" : ""}暫停。想法仍可輸入，文字會保留`}
 							title={isConnectionStopped ? "無法連上會議" : "連線中斷，正在重新連線"}
 							detail={`排序、聊天${isPublicSpeechLocked ? "與公開發言" : ""}已暫停。想法仍可輸入，沒存成功時文字會保留。`}
 						>
@@ -3286,12 +3288,12 @@ export default function MeetingRoom() {
 									快捷鍵
 								</Button>
 								{isShortcutHelpOpen && (
-									<dl className="absolute bottom-full right-0 z-30 mb-1 grid w-56 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md border bg-popover p-3 text-[13px] text-popover-foreground shadow-md">
+									<dl className="absolute bottom-full right-0 z-30 mb-1 grid w-72 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md border bg-popover p-3 text-[13px] text-popover-foreground shadow-md">
 										<dt>切換發言狀態</dt>
 										<dd>
 											<ShortcutKey label="Space" />
 										</dd>
-										<dt>切換右側分頁</dt>
+										<dt>逐字稿、Idea Blocks、聊天室</dt>
 										<dd>
 											<ShortcutKey label="1/2/3" />
 										</dd>
@@ -3317,7 +3319,7 @@ export default function MeetingRoom() {
 							)}
 						</div>
 					</div>
-					{isRailLayout && <div ref={setCaptionSlot} className={cn("min-w-0", (isConnectionLost || isConnectionStopped) && "[&_.line-clamp-2]:!line-clamp-1")} />}
+					{isRailLayout && <div ref={setCaptionSlot} className={cn("min-w-0", (isConnectionLost || isConnectionStopped) && "hidden")} />}
 				</div>
 			</div>
 

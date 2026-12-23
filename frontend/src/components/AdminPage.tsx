@@ -46,8 +46,8 @@ import { commandResult, countdownSeconds, type AdminCommand } from "./admin/comm
 import { rankingAbbreviation } from "./admin/rankingAbbreviation";
 import { RankingViewport } from "./admin/RankingViewport";
 import { splitRoomName } from "./admin/roomName";
-import { SectionsBelowHint } from "./admin/SectionsBelowHint";
 import { PublicChatComposer, PublicChatMessages } from "./private-board/PublicChatPanel";
+import { SectionsBelowHint } from "./SectionsBelowHint";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 
@@ -2369,7 +2369,12 @@ export function AdminPage() {
 					>
 						{/* Phones held sideways: what the host does stands on the left, who is there on the right. */}
 						<div className="contents md:max-xl:grid split:contents rail:!contents">
-							<section className={cn(RAIL_LEFT, "grid gap-1.5 rounded-t-lg border-b bg-card px-3 py-2.5 xl:sticky xl:top-0 xl:z-10 short:!static")}>
+							<section
+								className={cn(
+									RAIL_LEFT,
+									"mb-1 grid gap-1.5 rounded-lg border border-slate-300 bg-card px-3 py-2 shadow-sm xl:mb-2 xl:py-2.5 rail:mb-0 rail:rounded-b-none rail:border-0 rail:border-b rail:shadow-none xl:sticky xl:top-0 xl:z-10 short:!static"
+								)}
+							>
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
 										<Milestone className="size-4 text-slate-600" />
@@ -2428,15 +2433,15 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section data-section-label="在場人員" className={cn(RAIL_RIGHT, "border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg rail:!rounded-t-lg rail:!rounded-b-none")}>
+							<section data-section-label="在場人員" className={cn(RAIL_RIGHT, "rounded-t-lg border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg rail:!rounded-b-none")}>
 								<header className="flex flex-wrap items-center gap-2">
 									<Users className="size-4 text-slate-600" />
 									<h2 className="text-sm font-semibold">
-										在場人員 <span className="text-sm font-normal text-slate-600">Presence</span>
+										在場人員 <span className="text-sm font-normal text-slate-600 rail:hidden">Presence</span>
 									</h2>
 									<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
 									{allMicsUnreported && (
-										<span className="order-last flex basis-full items-center gap-1 text-sm text-amber-900">
+										<span className="order-last flex basis-full items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 text-sm font-medium text-amber-900 xl:py-0.5 rail:ml-auto rail:basis-auto">
 											<CircleHelp className="size-4" aria-hidden="true" />
 											{UNREPORTED_MIC_LABEL}
 											<span className="-ml-1">，請口頭確認</span>
@@ -2769,7 +2774,7 @@ export function AdminPage() {
 							</details>
 						</div>
 					</div>
-					<SectionsBelowHint containerRef={controlsScrollRef} />
+					<SectionsBelowHint containerRef={controlsScrollRef} className="short:h-5 short:text-xs short:leading-5" />
 				</aside>
 
 				<section

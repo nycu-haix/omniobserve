@@ -19,6 +19,7 @@ import {
 	type PrivatePhaseTaskItem
 } from "../services/api";
 import { ItemsBelowHint } from "./meeting/ItemsBelowHint";
+import { SectionsBelowHint } from "./SectionsBelowHint";
 import { Button } from "./ui/Button";
 
 interface PrivatePhaseTaskItemsPanelProps {
@@ -612,7 +613,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							</div>
 							<div className={cn("grid gap-2", selectedComponent && !isComponentListOpen && "hidden")}>
 								{componentGroups.map(group => (
-									<section key={group.id} className="grid gap-1.5" aria-label={`海報元件：${group.label}`}>
+									<section key={group.id} data-section-label={group.label} className="grid gap-1.5" aria-label={`海報元件：${group.label}`}>
 										<div className="text-xs font-semibold text-muted-foreground">{group.label}</div>
 										<div className="flex flex-wrap gap-2">
 											{group.items.map(component => (
@@ -630,7 +631,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 								))}
 							</div>
 						</div>
-						<div className="grid gap-2">
+						<div data-section-label="改善動作" className="grid gap-2">
 							<h4 className={cn("text-sm font-semibold", !selectedComponent && "text-muted-foreground")}>2. 改善動作</h4>
 							{!selectedComponent && <p className="text-sm leading-6 text-muted-foreground">先在上面選一個海報元件</p>}
 							{selectedComponent && (
@@ -681,6 +682,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 				</div>
 			</div>
 			<ItemsBelowHint containerRef={scrollRef} itemCount={items.length} isCompact />
+			{isBuilderOpen && <SectionsBelowHint containerRef={scrollRef} className="short:hidden" />}
 			<div className={cn("flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2", isLoading && "hidden")}>
 				{/* Outside the builder, which is closed while items are only moved or deleted. */}
 				{error && (

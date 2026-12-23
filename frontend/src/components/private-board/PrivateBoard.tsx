@@ -3850,6 +3850,12 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								}}
 							>
 								Idea Blocks
+								{/* Sideways phones have no room for a line that says how many notes follow. */}
+								{isCompactLayout && displayedIdeaBlocks.length > 1 && (
+									<span className="hidden font-normal short:inline" aria-hidden="true">
+										&nbsp;· {displayedIdeaBlocks.length} 則
+									</span>
+								)}
 								{unreadIdeaBlockCount > 0 && (
 									<span
 										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground shadow-sm"

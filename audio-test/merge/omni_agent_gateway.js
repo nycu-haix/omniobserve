@@ -365,12 +365,17 @@
     document.getElementById("jitsiContainer").hidden = state.joinFailed;
     document.getElementById("jitsiFailure").hidden = !state.joinFailed;
 
+    // Without a microphone the transcript connection cannot be judged. Whether it closes before or after the microphone
+    // fails is chance, so it never counts as a failure of its own then.
+    const isUnverified = name => name === "逐字稿" && failures.has("麥克風");
+    const toCheck = [...failures.keys()].filter(name => !isUnverified(name));
+
     let verdict = tested ? "已停止，未收到逐字稿" : "尚未測試";
     if (!tested && state.joining) verdict = "準備中，正在加入會議";
     if (agent.running) verdict = "測試中，等待逐字稿";
     if (recognized) verdict = "通過，已收到逐字稿";
     if (failed) {
-      const summary = failures.size === 1 ? [...failures.keys()][0] : failures.size + " 項需檢查";
+      const summary = toCheck.length === 1 ? toCheck[0] : toCheck.length + " 項需檢查";
       verdict = (recognized ? "辨識成功，但" : "") + "未通過：" + summary;
     }
     result.dataset.failed = String(failed);
@@ -390,12 +395,11 @@
     summary.textContent = `音訊服務 · ${status.音訊服務}　逐字稿 · ${status.逐字稿}`;
     for (const row of recovery.querySelectorAll(".service")) {
       const name = row.dataset.service;
-      const cause = failures.get(name);
-      const interrupted = name === "逐字稿" && !cause && failures.has("麥克風") && status[name] === "未連線";
+      const cause = isUnverified(name) ? undefined : failures.get(name);
       const label = row.querySelector("strong");
-      label.textContent = cause ? "失敗" : status[name];
+      label.textContent = cause ? "失敗" : isUnverified(name) ? "尚未確認" : status[name];
       label.classList.toggle("failed", Boolean(cause));
-      row.querySelector("p").textContent = cause || (interrupted ? "麥克風啟動失敗，連線已停止。" : "");
+      row.querySelector("p").textContent = cause || (isUnverified(name) ? "麥克風恢復後再檢查。" : "");
       row.querySelector("button").hidden = !cause;
     }
     // Independent private tests can recover without first joining Jitsi.
