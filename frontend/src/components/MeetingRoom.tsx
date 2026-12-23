@@ -1044,13 +1044,13 @@ function SortableLostAtSeaItem({
 				</button>
 			)}
 			{isLocked ? (
-				<span className={cn("grid h-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary", isBeyondRankingLimit ? "w-10" : "w-6")}>
+				<span className={cn("grid h-6 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold tabular-nums text-primary", isBeyondRankingLimit ? "w-10" : "w-6")}>
 					{isBeyondRankingLimit ? "不改" : item.rank}
 				</span>
 			) : (
 				<span
 					className={cn(
-						"relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9",
+						"relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-sm font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9",
 						!showImage && "xl:h-7"
 					)}
 				>
@@ -1241,24 +1241,30 @@ function LostAtSeaRankingPanel({
 					))}
 				</div>
 			)}
-			{/* From tablets up this is one line, so that lists side by side start level. What does not fit is left out: the marks need their key most. */}
+			{/* From tablets up this is one line, so that lists side by side start level. The instruction starts at the same place in
+			    every list, the key stands above the marks it explains, and whole phrases that do not fit are left out. */}
 			{items.length > 0 && !readOnly && (
 				<p
 					className={cn(
 						showImages && "xl:mb-1",
-						"flex shrink-0 flex-wrap gap-x-3 px-1 [@media(min-width:768px)_and_(min-height:501px)]:h-5 [@media(min-width:768px)_and_(min-height:501px)]:overflow-hidden text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
-					<span className={cn(pausedReason ? "font-medium text-foreground" : "short:hidden")}>
-						{pausedReason && <Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />}
-						{scope === "public" && <span className="md:hidden">全組共用，</span>}
-						<span className={cn(hasRankDeltas && "md:max-2xl:hidden")}>共 {items.length} 項，</span>
-						{pausedReason ?? "拖曳或點名次調整"}
-					</span>
-					{!pausedReason && <span className="order-last short:hidden max-md:order-none">第 1 名最優先</span>}
+					{pausedReason ? (
+						<span className="font-medium text-foreground">
+							<Lock className="mr-1.5 inline h-3.5 w-3.5 align-[-2px]" aria-hidden="true" />共 {items.length} 項，{pausedReason}
+						</span>
+					) : (
+						<span className="flex min-w-0 flex-[1_0_100%] flex-wrap gap-x-3 short:hidden [@media(min-width:768px)_and_(min-height:501px)]:h-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-1 [@media(min-width:768px)_and_(min-height:501px)]:overflow-hidden [&>*]:whitespace-nowrap">
+							{scope === "public" && <span className="md:hidden">全組共用</span>}
+							<span>拖曳或點名次調整</span>
+							<span>第 1 名最優先</span>
+							<span>共 {items.length} 項</span>
+						</span>
+					)}
 					{hasRankDeltas && (
-						<span className={cn(!pausedReason && "md:-order-1")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
+						<span className={cn("ml-auto shrink-0", pausedReason && "md:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
 							與 Public 比：▲ 較前 ▼ 較後
 						</span>
 					)}

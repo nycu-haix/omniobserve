@@ -197,7 +197,7 @@ function PrivatePhaseTaskItemRow({
 				isMoving && "opacity-60"
 			)}
 		>
-			<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
+			<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-sm font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
 				<span className="min-w-4 text-center">{index + 1}</span>
 				<ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
 				<select
@@ -217,7 +217,7 @@ function PrivatePhaseTaskItemRow({
 					))}
 				</select>
 			</span>
-			<div className="min-w-0 break-words text-sm font-medium leading-6 [text-wrap:balance] [word-break:keep-all]">{item.statement}</div>
+			<div className="min-w-0 break-words text-sm font-medium leading-6 [text-wrap:balance] [word-break:keep-all]">{item.statement.replaceAll("+", "\u2060+\u2060")}</div>
 			{extraLabel && <div className="col-span-2 col-start-2 min-w-0 text-xs leading-5 text-muted-foreground">{extraLabel}</div>}
 			<div className="col-start-3 row-start-1 flex shrink-0 items-center" onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}>
 				{/* The keys keep React from reusing buttons between the two sets, which would leave focus on the wrong one. */}
@@ -632,6 +632,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						</div>
 						<div className="grid gap-2">
 							<h4 className={cn("text-sm font-semibold", !selectedComponent && "text-muted-foreground")}>2. 改善動作</h4>
+							{!selectedComponent && <p className="text-sm leading-6 text-muted-foreground">先在上面選一個海報元件</p>}
 							{selectedComponent && (
 								<div className="flex flex-wrap gap-2">
 									{availableActions.map(action => (
@@ -697,7 +698,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						)}
 					</div>
 				) : isBuilderOpen ? (
-					<p className="flex min-h-10 flex-1 items-center px-1 text-sm text-muted-foreground">先選一個海報元件</p>
+					<p className="flex min-h-10 flex-1 items-center px-1 text-sm text-muted-foreground">選好後會顯示在這裡</p>
 				) : (
 					<Button type="button" variant="outline" className="h-10 min-w-0 flex-1 gap-2" onClick={openBuilder}>
 						<Plus className="h-4 w-4" aria-hidden="true" />

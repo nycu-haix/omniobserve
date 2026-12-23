@@ -325,12 +325,16 @@ const PARTICIPANT_ROLE_LABELS: Record<ParticipantRole, string> = {
 	test: "Test"
 };
 const PARTICIPANT_ROLE_SEGMENT_CLASSES: Record<ParticipantRole, string> = {
-	participant: "bg-emerald-50 text-emerald-900 shadow-sm ring-1 ring-emerald-700/20",
+	// The usual role stays plain, so that the other roles stand out.
+	participant: "bg-background text-foreground",
 	confederate: "bg-sky-50 text-sky-900 shadow-sm ring-1 ring-sky-700/25",
 	observer: "bg-amber-50 text-amber-900 shadow-sm ring-1 ring-amber-700/25",
 	facilitator: "bg-violet-50 text-violet-900 shadow-sm ring-1 ring-violet-700/25",
 	test: "bg-neutral-100 text-neutral-900 shadow-sm ring-1 ring-neutral-700/20"
 };
+/** Phones held sideways: two columns that each stack on their own, so a tall card never pushes the other side down. */
+const RAIL_LEFT = "rail:float-left rail:clear-left rail:w-[calc(50%-4px)]";
+const RAIL_RIGHT = "rail:float-right rail:clear-right rail:w-[calc(50%-4px)]";
 const PARTICIPANT_ROLE_OPTIONS: ParticipantRole[] = ["participant", "confederate", "observer", "facilitator", "test"];
 const EMPTY_PUBLIC_NOW_DIAGNOSTICS: PublicNowDiagnostics = {
 	stateUpdatedAtMs: null,
@@ -2229,7 +2233,7 @@ export function AdminPage() {
 						<Clock className="size-4" />
 						<Countdown seconds={timerSeconds} />
 					</span>
-					<span className="hidden md:inline shrink-0 text-sm font-medium rail:text-[13px]">{conditionName}</span>
+					<span className={cn("hidden md:inline shrink-0 text-sm font-medium rail:text-[13px]", shownView === "controls" && "rail:md:hidden")}>{conditionName}</span>
 				</div>
 				<Button
 					variant="outline"
@@ -2271,7 +2275,7 @@ export function AdminPage() {
 					<ArrowRight className="size-4 shrink-0 rail:hidden" />
 				</Button>
 				<nav
-					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-muted max-md:px-1.5 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto"
+					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-muted max-md:px-1.5 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto rail:md:!grid-cols-[auto_auto_auto] rail:md:[&_button]:px-2"
 					aria-label="管理頁面"
 				>
 					<span className="self-center border-r px-2 text-[13px] font-medium text-slate-600 md:hidden">{conditionName || "—"}</span>
@@ -2355,9 +2359,10 @@ export function AdminPage() {
 						onKeyDown={handleLeftSidebarResizeKeyDown}
 					/>
 
-					<div className="relative scroll-fade grid h-full grid-cols-1 content-start items-start overflow-y-auto split:grid-cols-1 md:max-xl:grid-cols-2 md:max-xl:gap-x-2 xl:scroll-pt-64">
-						<div className="contents md:max-xl:grid split:contents">
-							<section className="grid gap-1.5 rounded-t-lg border-b bg-card px-3 py-2.5 xl:sticky xl:top-0 xl:z-10 short:!static">
+					<div className="relative scroll-fade grid h-full grid-cols-1 content-start items-start overflow-y-auto split:grid-cols-1 md:max-xl:grid-cols-2 md:max-xl:gap-x-2 rail:!block xl:scroll-pt-64">
+						{/* Phones held sideways: what the host does stands on the left, who is there on the right. */}
+						<div className="contents md:max-xl:grid split:contents rail:!contents">
+							<section className={cn(RAIL_LEFT, "grid gap-1.5 rounded-t-lg border-b bg-card px-3 py-2.5 xl:sticky xl:top-0 xl:z-10 short:!static")}>
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<h2 className="flex items-center gap-2 text-sm font-semibold">
 										<Milestone className="size-4 text-slate-600" />
@@ -2416,7 +2421,7 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section className="border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg">
+							<section className={cn(RAIL_RIGHT, "border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg rail:!rounded-t-lg rail:!rounded-b-none")}>
 								<header className="flex flex-wrap items-center gap-2">
 									<Users className="size-4 text-slate-600" />
 									<h2 className="text-sm font-semibold">
@@ -2424,10 +2429,10 @@ export function AdminPage() {
 									</h2>
 									<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
 									{allMicsUnreported && (
-										<span className="ml-auto flex items-center gap-1 text-sm text-slate-600">
+										<span className="order-last flex basis-full items-center gap-1 text-sm text-amber-900">
 											<CircleHelp className="size-4" aria-hidden="true" />
 											{UNREPORTED_MIC_LABEL}
-											<span className="-ml-1 hidden md:inline rail:hidden">，請口頭確認</span>
+											<span className="-ml-1">，請口頭確認</span>
 										</span>
 									)}
 									{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
@@ -2510,8 +2515,13 @@ export function AdminPage() {
 								)}
 							</section>
 						</div>
-						<div className="contents md:max-xl:grid split:contents">
-							<section ref={nowPanel} tabIndex={-1} aria-label="Public NOW" className="rounded-b-lg md:max-xl:rounded-t-lg bg-card px-3 py-2.5 text-card-foreground short:py-1">
+						<div className="contents md:max-xl:grid split:contents rail:!contents">
+							<section
+								ref={nowPanel}
+								tabIndex={-1}
+								aria-label="Public NOW"
+								className={cn(RAIL_LEFT, "rounded-b-lg md:max-xl:rounded-t-lg rail:!rounded-t-none bg-card px-3 py-2.5 text-card-foreground short:py-1")}
+							>
 								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
 									<Crosshair className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
 									<h2 className="text-sm font-semibold">
@@ -2617,7 +2627,7 @@ export function AdminPage() {
 									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
 								</div>
 							</section>
-							<section className="mt-2 grid gap-2 rounded-t-lg bg-slate-50 px-3 py-2.5">
+							<section className={cn(RAIL_RIGHT, "rail:mt-0 mt-2 grid gap-2 rounded-t-lg rail:rounded-t-none bg-slate-50 px-3 py-2.5")}>
 								<div className="grid gap-1.5">
 									<div className="flex flex-wrap items-center gap-x-2 gap-y-1 [&>*]:whitespace-nowrap">
 										<h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -2676,7 +2686,7 @@ export function AdminPage() {
 									)}
 								</div>
 							</section>
-							<section className="grid gap-2 border-t bg-slate-50 px-3 py-2.5">
+							<section className={cn(RAIL_RIGHT, "grid gap-2 border-t bg-slate-50 px-3 py-2.5")}>
 								<div className="flex flex-wrap items-center justify-between gap-2">
 									<span className="text-sm text-slate-600">任務資料包 · ZIP</span>
 									<Button
@@ -2703,7 +2713,7 @@ export function AdminPage() {
 								)}
 								{taskPackageError && <ErrorNotice detail={taskPackageError}>匯出失敗。</ErrorNotice>}
 							</section>
-							<details className="rounded-b-lg border-t bg-slate-50 px-3 py-2 text-sm xl:py-1.5">
+							<details className={cn(RAIL_RIGHT, "rounded-b-lg border-t bg-slate-50 px-3 py-2 text-sm xl:py-1.5")}>
 								<summary className="cursor-pointer text-slate-600">連線與同步</summary>
 								<div className="mt-2 grid gap-2">
 									<p className="text-sm text-slate-600">
