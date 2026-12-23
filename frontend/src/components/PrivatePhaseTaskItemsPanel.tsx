@@ -183,7 +183,7 @@ function PrivatePhaseTaskItemRow({
 	return (
 		<div
 			ref={setNodeRef}
-			data-item-row
+			data-item-row={item.id}
 			data-local-space-shortcut="true"
 			tabIndex={-1}
 			style={{ transform: CSS.Transform.toString(transform ? { ...transform, x: 0 } : transform), transition }}
@@ -192,7 +192,7 @@ function PrivatePhaseTaskItemRow({
 			className={cn(
 				"grid min-h-10 cursor-grab select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg border bg-background py-1 pl-2 pr-1.5 transition-colors",
 				isDragging && "relative z-10 border-primary shadow-md",
-				(isMoving || isDeleting) && "opacity-60"
+				isMoving && "opacity-60"
 			)}
 		>
 			<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
@@ -308,10 +308,11 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	const previewStatement = buildPhaseTaskStatement(selectedComponent, selectedAction, selectedActionRequiresDetail ? normalizedDetail : "");
 	const componentGroups = groupComponentReferenceOptions(builder.components);
 	const isDeletingTaskItem = deletingItemId !== null;
-	const canSave = !!selectedComponent && !!selectedAction && (!selectedActionRequiresDetail || normalizedDetail.length > 0) && !isSaving && !isDeletingTaskItem;
+	const isBusy = isDeletingTaskItem || isSaving || movingItemId !== null;
+	const canSave = !!selectedComponent && !!selectedAction && (!selectedActionRequiresDetail || normalizedDetail.length > 0) && !isBusy;
 	const requiredItemCount = minimumItemCount(builder);
 	const editingItem = editingItemId === null ? undefined : items.find(item => item.id === editingItemId);
-	const canDeleteEditingItem = !!editingItem && !isDeletingTaskItem && !isSaving;
+	const canDeleteEditingItem = !!editingItem && !isBusy;
 
 	// With items already listed the builder waits behind its button, so the choices are never half cut off.
 	const isBuilderOpen = isBuilderRequested || !!selectedComponent || (!isLoading && items.length === 0);
@@ -374,7 +375,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	}, [participantUserId, sessionId]);
 
 	const saveTaskItem = async () => {
-		if (!selectedComponent || !selectedAction) {
+		if (!selectedComponent || !selectedAction || isBusy) {
 			return;
 		}
 
@@ -446,7 +447,9 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		setError(null);
 	};
 
+	// Each change waits for the one before: a late answer or a rollback would otherwise undo a newer change.
 	const deleteTaskItem = async (itemId: number) => {
+		if (isBusy) return;
 		const previousItems = items;
 		const deletedEditingItem = editingItemId === itemId ? items.find(item => item.id === itemId) : undefined;
 		const deletedIndex = sortPrivatePhaseTaskItems(items).findIndex(item => item.id === itemId);
@@ -462,9 +465,11 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		const rows = listRef.current?.querySelectorAll<HTMLElement>("[data-item-row]") ?? [];
 		const nextRow = rows[Math.min(deletedIndex, rows.length - 1)] ?? builderRef.current?.querySelector<HTMLElement>("button:not(:disabled)");
 		if (document.activeElement === document.body) nextRow?.focus();
+		let hasFailed = false;
 		try {
 			await deletePrivatePhaseTaskItem(sessionId, participantUserId, itemId);
 		} catch (deleteError) {
+			hasFailed = true;
 			setItems(previousItems);
 			if (deletedEditingItem) {
 				setEditingItemId(deletedEditingItem.id);
@@ -477,12 +482,15 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 			console.error(deleteError);
 			setError("改善項目刪除失敗，請稍後再試一次。");
 		} finally {
+			const isStillWaiting = !!nextRow && document.activeElement === nextRow;
 			flushSync(() => setDeletingItemId(current => (current === itemId ? null : current)));
-			if (document.activeElement === nextRow) nextRow?.querySelector<HTMLElement>("[data-delete-item]")?.focus();
+			const row = hasFailed ? listRef.current?.querySelector<HTMLElement>(`[data-item-row="${itemId}"]`) : nextRow;
+			if (isStillWaiting) row?.querySelector<HTMLElement>("[data-delete-item]")?.focus();
 		}
 	};
 
 	const moveTaskItem = async (itemId: number, rank: number) => {
+		if (isBusy) return;
 		const currentItems = sortPrivatePhaseTaskItems(items);
 		const currentIndex = currentItems.findIndex(item => item.id === itemId);
 		const nextIndex = rank - 1;
@@ -529,15 +537,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 				<div ref={listRef} className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
 						<h3 className="sr-only">優先改善項目</h3>
-						<p className="text-[13px] leading-5 text-muted-foreground">
-							{items.length > 0 ? (
-								<>
-									拖曳或點名次調整<span className="max-sm:hidden">，全部帶入下一階段</span>
-								</>
-							) : (
-								"列出你想改善的地方"
-							)}
-						</p>
+						<p className="text-[13px] leading-5 text-muted-foreground">{items.length > 0 ? <>拖曳或點名次，全部帶入下一階段</> : "列出你想改善的地方"}</p>
 						<span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
 							{items.length >= requiredItemCount && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
 							{items.length} 項 · 至少 {requiredItemCount} 項
@@ -564,7 +564,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 										index={index}
 										itemCount={sortedItems.length}
 										isMoving={movingItemId === item.id}
-										isDeleting={isDeletingTaskItem}
+										isDeleting={isBusy}
 										onMove={(itemId, rank) => void moveTaskItem(itemId, rank)}
 										onEdit={editTaskItem}
 										onDelete={itemId => void deleteTaskItem(itemId)}
@@ -655,14 +655,15 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							)}
 						</div>
 					</>
-					{error && (
-						<p className="text-xs leading-5 text-destructive" role="alert">
-							{error}
-						</p>
-					)}
 				</div>
 			</div>
 			<div className={cn("flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2", isLoading && "hidden")}>
+				{/* Outside the builder, which is closed while items are only moved or deleted. */}
+				{error && (
+					<p className="basis-full text-sm leading-5 text-destructive" role="alert">
+						{error}
+					</p>
+				)}
 				{selectedComponent ? (
 					<div className="flex min-w-0 flex-1 items-center gap-1 rounded-md bg-muted py-1 pl-3 pr-1 text-sm leading-6">
 						<span className="min-w-0 flex-1 break-words">{previewStatement || `${selectedComponent.label_zh}：再選改善動作`}</span>

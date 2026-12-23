@@ -325,10 +325,10 @@ interface PhaseTransitionCueBatch {
 	timeoutId: number | null;
 }
 
-// The space kept free below the list while cues float over it is not part of the list.
-function getIdeaListEnd(viewport: HTMLElement): number {
-	const cueSpacer = viewport.querySelector<HTMLElement>("[data-cue-spacer]");
-	return Math.max(0, viewport.scrollHeight - (cueSpacer?.offsetHeight ?? 0) - viewport.clientHeight);
+function getCueOverlap(viewport: HTMLElement, cueStack: HTMLElement | null): number {
+	const cueRect = cueStack?.getBoundingClientRect();
+	if (!cueRect || cueRect.height === 0) return 0;
+	return Math.max(0, Math.round(viewport.getBoundingClientRect().bottom - cueRect.top));
 }
 
 interface WhisperTransient {
@@ -1513,6 +1513,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const voiceGeneratingTimeoutsRef = useRef<Map<string, number>>(new Map());
 	const transcriptScrollViewportRef = useRef<HTMLDivElement | null>(null);
 	const ideaBlocksScrollViewportRef = useRef<HTMLDivElement | null>(null);
+	const [cueStack, setCueStack] = useState<HTMLDivElement | null>(null);
+	// How far floating cues reach over the idea list on desktop. The list keeps this much room below its last item.
+	const [cueOverlap, setCueOverlap] = useState(0);
 	const publicChatScrollViewportRef = useRef<HTMLDivElement | null>(null);
 	const previousVisiblePhaseRef = useRef<SessionPhase>(visiblePhase);
 	const phaseTransitionCueBatchRef = useRef<PhaseTransitionCueBatch | null>(null);
@@ -3162,6 +3165,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 		const viewportRect = viewport.getBoundingClientRect();
+		const visibleBottom = viewportRect.bottom - getCueOverlap(viewport, isCompactLayout ? null : cueStack);
 		const visibleUnreadBlockIds = new Set<string>();
 		ideaBlocksRef.current.forEach(block => {
 			if (!block.isUnread || block.isDeleted || block.status === "generating") {
@@ -3175,18 +3179,35 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (rect.height <= 0) {
 				return;
 			}
-			const visibleHeight = Math.min(rect.bottom, viewportRect.bottom) - Math.max(rect.top, viewportRect.top);
+			const visibleHeight = Math.min(rect.bottom, visibleBottom) - Math.max(rect.top, viewportRect.top);
 			const minimumVisibleHeight = Math.min(rect.height, 64);
 			if (visibleHeight >= minimumVisibleHeight * 0.5) {
 				visibleUnreadBlockIds.add(block.id);
 			}
 		});
 		markIdeaBlocksRead(visibleUnreadBlockIds);
-	}, [isCollapsed, isIdeaBlocksTabActive, markIdeaBlocksRead]);
+	}, [cueStack, isCollapsed, isCompactLayout, isIdeaBlocksTabActive, markIdeaBlocksRead]);
+
+	useLayoutEffect(() => {
+		const viewport = ideaBlocksScrollViewportRef.current;
+		if (!viewport || !isIdeaBlocksTabActive || isCollapsed) {
+			return;
+		}
+		// Resizing the panel or a new cue changes what can be seen without any scrolling.
+		const update = () => {
+			setCueOverlap(getCueOverlap(viewport, isCompactLayout ? null : cueStack));
+			markVisibleUnreadIdeaBlocksRead();
+		};
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(viewport);
+		if (cueStack) observer.observe(cueStack);
+		return () => observer.disconnect();
+	}, [cueStack, isCollapsed, isCompactLayout, isIdeaBlocksTabActive, markVisibleUnreadIdeaBlocksRead]);
 
 	const handleIdeaBlocksScroll = useCallback(
 		(event: UIEvent<HTMLDivElement>) => {
-			shouldAutoScrollRef.current.ideablock = event.currentTarget.scrollTop >= getIdeaListEnd(event.currentTarget) - AUTO_SCROLL_BOTTOM_THRESHOLD;
+			shouldAutoScrollRef.current.ideablock = isNearScrollBottom(event.currentTarget);
 			window.requestAnimationFrame(markVisibleUnreadIdeaBlocksRead);
 		},
 		[markVisibleUnreadIdeaBlocksRead]
@@ -3268,7 +3289,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				transcriptViewport.scrollTop = transcriptViewport.scrollHeight;
 			}
 			if (ideaBlocksViewport) {
-				ideaBlocksViewport.scrollTop = getIdeaListEnd(ideaBlocksViewport);
+				ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
 			}
 			return;
 		}
@@ -3278,7 +3299,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				transcriptViewport.scrollTop = transcriptViewport.scrollHeight;
 			}
 			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock) {
-				ideaBlocksViewport.scrollTop = getIdeaListEnd(ideaBlocksViewport);
+				ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
 			}
 			return;
 		}
@@ -3299,7 +3320,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (publicChatViewport && shouldAutoScrollRef.current["public-chat"]) {
 			publicChatViewport.scrollTop = publicChatViewport.scrollHeight;
 		}
-	}, [isIdeaBlocksTabActive, visibleActiveTab, ideaBlocks, publicChatMessages, transcriptLines]);
+	}, [isIdeaBlocksTabActive, visibleActiveTab, ideaBlocks, publicChatMessages, transcriptLines, cueOverlap]);
 
 	useLayoutEffect(() => {
 		const frameId = window.requestAnimationFrame(markVisibleUnreadIdeaBlocksRead);
@@ -3702,7 +3723,6 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const unreadPublicChatCountLabel = unreadPublicChatCount > 99 ? "99+" : String(unreadPublicChatCount);
 	const visibleSimilarityCues = canShowSimilarityCues && isSimilarityCueDisplayPhase(visiblePhase) ? cues : [];
 	// Desktop cues float above the lower part of this list, so leave room to scroll every idea clear of them.
-	const hasFloatingCues = !isCompactLayout && visibleSimilarityCues.length > 0;
 	const ideaBlockChatShareCueContent =
 		ideaBlockChatShareNotices.length > 0 ? (
 			<IdeaBlockChatShareCueContent notices={ideaBlockChatShareNotices} onView={viewIdeaBlockChatShareNotice} onRetry={retryIdeaBlockChatShareNotice} onDismiss={dismissIdeaBlockChatShareNotice} />
@@ -3874,7 +3894,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 										</div>
 									)}
 								</div>
-								{hasFloatingCues && <div data-cue-spacer className="h-60" />}
+								{cueOverlap > 0 && <div style={{ height: cueOverlap }} />}
 							</ScrollArea>
 						</section>
 					</div>
@@ -3998,6 +4018,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				isCompactLayout={isCompactLayout}
 				cueSlot={cueSlot}
 				isCueSlotVisible={isCueSlotVisible}
+				onStackChange={setCueStack}
 			/>
 		</>
 	);

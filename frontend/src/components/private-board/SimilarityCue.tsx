@@ -1,5 +1,5 @@
 import { ChevronRight, Eye, Lightbulb, UserRound, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { NOTIFICATION_AUTO_DISMISS_MS } from "../../lib/notificationTiming";
 import { shouldAutoDismissSimilarityCue } from "../../lib/similarityCueLifecycle";
@@ -17,9 +17,22 @@ interface SimilarityCueProps {
 	isCompactLayout?: boolean;
 	cueSlot?: HTMLElement | null;
 	isCueSlotVisible?: boolean;
+	/** Receives the element that holds the cues, so that the list behind it can keep clear of it. */
+	onStackChange?: (element: HTMLDivElement | null) => void;
 }
 
-export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpToBlock, topContent, isCompactLayout = false, cueSlot = null, isCueSlotVisible = true }: SimilarityCueProps) {
+export function SimilarityCue({
+	cues,
+	onJump,
+	onDismiss,
+	onShareReason,
+	canJumpToBlock,
+	topContent,
+	isCompactLayout = false,
+	cueSlot = null,
+	isCueSlotVisible = true,
+	onStackChange
+}: SimilarityCueProps) {
 	const onDismissRef = useRef(onDismiss);
 	const [selection, setSelection] = useState<{ cueId: string; summaryId: string | null } | null>(null);
 
@@ -38,6 +51,13 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 	const isSummaryShown = !isCompactLayout || (isCueSlotVisible && cueSlot !== null && orderedCues[selectedIndex]?.id === summaryId);
 
 	const stackRef = useRef<HTMLDivElement | null>(null);
+	const setStackRef = useCallback(
+		(node: HTMLDivElement | null) => {
+			stackRef.current = node;
+			onStackChange?.(node);
+		},
+		[onStackChange]
+	);
 
 	useEffect(() => {
 		// Scroll anchoring may otherwise keep a new summary above the visible part of an already scrolled list.
@@ -84,7 +104,7 @@ export function SimilarityCue({ cues, onJump, onDismiss, onShareReason, canJumpT
 
 	const cueStack = (
 		<div
-			ref={stackRef}
+			ref={setStackRef}
 			className={cn(
 				"flex flex-col gap-2",
 				isCompactLayout ? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:touch:[&_button]:min-h-9" : "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
