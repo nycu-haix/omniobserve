@@ -1,7 +1,11 @@
-import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { Check, ChevronDown, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
+import { createRankingAnnouncements, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
 import { getActionReferenceDescription, getComponentReferenceCategoryLabel, getComponentReferenceDescription, groupComponentReferenceOptions } from "../lib/taskItemReference";
 import { cn } from "../lib/utils";
 import {
@@ -152,8 +156,7 @@ function KeywordChip({
 function PrivatePhaseTaskItemRow({
 	item,
 	index,
-	isFirst,
-	isLast,
+	itemCount,
 	isMoving,
 	isDeleting,
 	onMove,
@@ -162,16 +165,14 @@ function PrivatePhaseTaskItemRow({
 }: {
 	item: PrivatePhaseTaskItem;
 	index: number;
-	isFirst: boolean;
-	isLast: boolean;
+	itemCount: number;
 	isMoving: boolean;
 	isDeleting: boolean;
-	onMove: (itemId: number, direction: -1 | 1) => void;
+	onMove: (itemId: number, rank: number) => void;
 	onEdit: (item: PrivatePhaseTaskItem) => void;
 	onDelete: (itemId: number) => void;
 }) {
-	const upLabel = getPrivatePhaseTaskItemActionLabel("提高優先順序：", item, index);
-	const downLabel = getPrivatePhaseTaskItemActionLabel("降低優先順序：", item, index);
+	const { attributes, listeners, setActivatorNodeRef, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, disabled: isMoving || isDeleting });
 	const editLabel = getPrivatePhaseTaskItemActionLabel("編輯", item, index);
 	const deleteLabel = getPrivatePhaseTaskItemActionLabel("刪除", item, index);
 	const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -181,17 +182,42 @@ function PrivatePhaseTaskItemRow({
 
 	return (
 		<div
+			ref={setNodeRef}
 			data-item-row
+			data-local-space-shortcut="true"
 			tabIndex={-1}
+			style={{ transform: CSS.Transform.toString(transform ? { ...transform, x: 0 } : transform), transition }}
+			// Without its handle the row would take Enter and Space as the start of a keyboard drag.
+			{...(isConfirmingDelete ? {} : listeners)}
 			className={cn(
-				"grid min-h-10 select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg border bg-background px-3 py-2 transition-colors",
+				"grid min-h-10 cursor-grab select-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 [-webkit-touch-callout:none] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg border bg-background py-1 pl-2 pr-1.5 transition-colors",
+				isDragging && "relative z-10 border-primary shadow-md",
 				(isMoving || isDeleting) && "opacity-60"
 			)}
 		>
-			<span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-primary">{item.priority || index + 1}</span>
+			<span className="relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-xs font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9">
+				<span className="min-w-4 text-center">{index + 1}</span>
+				<ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+				<select
+					className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0 outline-none"
+					aria-label={`${item.statement} 的名次`}
+					title="選擇名次"
+					value={index + 1}
+					disabled={isMoving || isDeleting}
+					onMouseDown={event => event.stopPropagation()}
+					onTouchStart={event => event.stopPropagation()}
+					onChange={event => onMove(item.id, Number(event.target.value))}
+				>
+					{Array.from({ length: itemCount }, (_, optionIndex) => (
+						<option key={optionIndex} value={optionIndex + 1}>
+							第 {optionIndex + 1} 名
+						</option>
+					))}
+				</select>
+			</span>
 			<div className="min-w-0 break-words text-sm font-medium leading-6 ">{item.statement}</div>
 			{extraLabel && <div className="col-span-2 col-start-2 min-w-0 text-xs leading-5 text-muted-foreground">{extraLabel}</div>}
-			<div className="col-start-3 row-start-1 flex shrink-0 items-center md:gap-1">
+			<div className="col-start-3 row-start-1 flex shrink-0 items-center" onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}>
 				{/* The keys keep React from reusing buttons between the two sets, which would leave focus on the wrong one. */}
 				{isConfirmingDelete ? (
 					<Fragment key="confirm">
@@ -219,30 +245,6 @@ function PrivatePhaseTaskItemRow({
 							variant="ghost"
 							size="icon"
 							className="h-7 w-7 touch:min-w-9 touch:w-9"
-							title={upLabel}
-							aria-label={upLabel}
-							disabled={isFirst || isMoving || isDeleting}
-							onClick={() => onMove(item.id, -1)}
-						>
-							<ArrowUp className="h-4 w-4" />
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							className="h-7 w-7 touch:min-w-9 touch:w-9"
-							title={downLabel}
-							aria-label={downLabel}
-							disabled={isLast || isMoving || isDeleting}
-							onClick={() => onMove(item.id, 1)}
-						>
-							<ArrowDown className="h-4 w-4" />
-						</Button>
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							className="h-7 w-7 touch:min-w-9 touch:w-9"
 							title={editLabel}
 							aria-label={editLabel}
 							disabled={isMoving || isDeleting}
@@ -264,6 +266,16 @@ function PrivatePhaseTaskItemRow({
 						>
 							<Trash2 className="h-4 w-4" />
 						</Button>
+						<button
+							ref={setActivatorNodeRef}
+							type="button"
+							className="grid h-7 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-9 short:touch:h-9"
+							{...attributes}
+							{...listeners}
+							aria-label={`調整順序：${index + 1}. ${item.statement}`}
+						>
+							<GripVertical className="h-4 w-4" aria-hidden="true" />
+						</button>
 					</Fragment>
 				)}
 			</div>
@@ -470,11 +482,11 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		}
 	};
 
-	const moveTaskItem = async (itemId: number, direction: -1 | 1) => {
+	const moveTaskItem = async (itemId: number, rank: number) => {
 		const currentItems = sortPrivatePhaseTaskItems(items);
 		const currentIndex = currentItems.findIndex(item => item.id === itemId);
-		const nextIndex = currentIndex + direction;
-		if (currentIndex < 0 || nextIndex < 0 || nextIndex >= currentItems.length) {
+		const nextIndex = rank - 1;
+		if (currentIndex < 0 || nextIndex < 0 || nextIndex >= currentItems.length || nextIndex === currentIndex) {
 			return;
 		}
 
@@ -501,13 +513,31 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		}
 	};
 
+	const sortedItems = sortPrivatePhaseTaskItems(items);
+	const sensors = useSensors(
+		useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
+		useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
+		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+	);
+	const handleDragEnd = ({ active, over }: DragEndEvent) => {
+		if (over) void moveTaskItem(Number(active.id), sortedItems.findIndex(item => item.id === over.id) + 1);
+	};
+
 	return (
 		<section className="flex h-full min-h-0 flex-col" aria-label="第一階段改善項目">
 			<div className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto">
 				<div ref={listRef} className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
 						<h3 className="sr-only">優先改善項目</h3>
-						<p className="text-[13px] leading-5 text-muted-foreground">{items.length > 0 ? "依優先順序，全部帶入下一階段" : "列出你想改善的地方"}</p>
+						<p className="text-[13px] leading-5 text-muted-foreground">
+							{items.length > 0 ? (
+								<>
+									拖曳或點名次調整<span className="max-sm:hidden">，全部帶入下一階段</span>
+								</>
+							) : (
+								"列出你想改善的地方"
+							)}
+						</p>
 						<span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
 							{items.length >= requiredItemCount && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
 							{items.length} 項 · 至少 {requiredItemCount} 項
@@ -519,21 +549,30 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							{selectedComponent ? "尚無項目。選好改善動作後，按下方的「新增」。" : "尚無項目。先選海報元件，再選改善動作。"}
 						</p>
 					)}
-					{!isLoading &&
-						sortPrivatePhaseTaskItems(items).map((item, index, sortedItems) => (
-							<PrivatePhaseTaskItemRow
-								key={item.id}
-								item={item}
-								index={index}
-								isFirst={index === 0}
-								isLast={index === sortedItems.length - 1}
-								isMoving={movingItemId === item.id}
-								isDeleting={isDeletingTaskItem}
-								onMove={(itemId, direction) => void moveTaskItem(itemId, direction)}
-								onEdit={editTaskItem}
-								onDelete={itemId => void deleteTaskItem(itemId)}
-							/>
-						))}
+					{!isLoading && (
+						<DndContext
+							sensors={sensors}
+							accessibility={{ announcements: createRankingAnnouncements(sortedItems.map(item => ({ id: item.id, label: item.statement }))), screenReaderInstructions: RANKING_INSTRUCTIONS }}
+							collisionDetection={closestCenter}
+							onDragEnd={handleDragEnd}
+						>
+							<SortableContext items={sortedItems.map(item => item.id)} strategy={verticalListSortingStrategy}>
+								{sortedItems.map((item, index) => (
+									<PrivatePhaseTaskItemRow
+										key={item.id}
+										item={item}
+										index={index}
+										itemCount={sortedItems.length}
+										isMoving={movingItemId === item.id}
+										isDeleting={isDeletingTaskItem}
+										onMove={(itemId, rank) => void moveTaskItem(itemId, rank)}
+										onEdit={editTaskItem}
+										onDelete={itemId => void deleteTaskItem(itemId)}
+									/>
+								))}
+							</SortableContext>
+						</DndContext>
+					)}
 				</div>
 
 				<div ref={builderRef} className={cn("grid scroll-mt-1 gap-4 rounded-md border bg-muted/40 p-3", !isBuilderOpen && "hidden")} role="group" aria-label="建立第一階段改善項目">
@@ -641,7 +680,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 						新增改善項目
 					</Button>
 				)}
-				<div className="flex shrink-0 gap-2">
+				<div className="flex shrink-0 gap-2 empty:hidden">
 					{editingItemId !== null && (
 						<Button type="button" variant="outline" size="icon" className="h-10 w-10" title="取消編輯" aria-label="取消編輯" onClick={resetForm}>
 							<X className="h-4 w-4" />

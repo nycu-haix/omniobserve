@@ -1,4 +1,4 @@
-import type { Announcements, DragEndEvent, UniqueIdentifier } from "@dnd-kit/core";
+import type { DragEndEvent, UniqueIdentifier } from "@dnd-kit/core";
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -42,6 +42,7 @@ import { getKeyboardShortcutTarget, isEditableShortcutTarget, shouldHandleExperi
 import { getNextMicModeAfterPublicActivation } from "../lib/micMode";
 import { isValidParticipantId } from "../lib/participantDefaults";
 import { getParticipantTranscriptionEnabled } from "../lib/presenceParticipants";
+import { createRankingAnnouncements, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
 import { getRankingComponentGroups } from "../lib/rankingComponentGroups";
 import { getRankingOwnerLabel, isOwnedRankingItem } from "../lib/rankingOwnership";
 import { getRankingInteractionState, type RankingScope } from "../lib/rankingPhasePermissions";
@@ -152,17 +153,12 @@ const MIN_PRIVATE_BOARD_WIDTH = 420;
 const MIN_MEETING_COLUMN_WIDTH = 640;
 const PRIVATE_BOARD_WIDTH_STORAGE_KEY = "omni.meeting.privateBoardWidth";
 const MIN_JITSI_HEIGHT = 150;
-const MIN_TASK_WORKSPACE_HEIGHT = 340;
-const PREFERRED_JITSI_VIEWPORT_RATIO = 0.34;
-// Short laptop windows give the ranking priority; the video can still be resized by hand.
-const SHORT_VIEWPORT_HEIGHT = 760;
-const SHORT_JITSI_VIEWPORT_RATIO = 0.23;
+const MIN_NOTES_HEIGHT = 340;
+// Two rows of tiles above the notes; taller only adds empty space around the faces.
+const PREFERRED_JITSI_VIEWPORT_RATIO = 0.33;
+const PREFERRED_JITSI_MAX_HEIGHT = 300;
 const MEETING_VERTICAL_PADDING = 32;
 const JITSI_RESIZE_HANDLE_HEIGHT = 16;
-const MIC_CONTROLS_HEIGHT = 40;
-const MEETING_ROW_GAP_HEIGHT = 4;
-// Status banners borrow their height from the video, not from the ranking.
-const BANNER_HEIGHT = 48;
 const PHASE_NOTICE_MS = 8000;
 const PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD = 3;
 const MAX_TASK_PANES = 3;
@@ -556,13 +552,12 @@ function clampPrivateBoardWidth(width: number) {
 }
 
 function clampJitsiHeight(height: number) {
-	const fixedHeight = MEETING_VERTICAL_PADDING + JITSI_RESIZE_HANDLE_HEIGHT + MIC_CONTROLS_HEIGHT + MEETING_ROW_GAP_HEIGHT;
-	const maxHeight = Math.max(MIN_JITSI_HEIGHT, getViewportHeight() - fixedHeight - MIN_TASK_WORKSPACE_HEIGHT);
+	const maxHeight = Math.max(MIN_JITSI_HEIGHT, getViewportHeight() - MEETING_VERTICAL_PADDING - JITSI_RESIZE_HANDLE_HEIGHT - MIN_NOTES_HEIGHT);
 	return Math.min(Math.max(height, MIN_JITSI_HEIGHT), maxHeight);
 }
 
 function getPreferredJitsiHeight() {
-	return clampJitsiHeight(Math.round(getViewportHeight() * (getViewportHeight() < SHORT_VIEWPORT_HEIGHT ? SHORT_JITSI_VIEWPORT_RATIO : PREFERRED_JITSI_VIEWPORT_RATIO)));
+	return clampJitsiHeight(Math.min(PREFERRED_JITSI_MAX_HEIGHT, Math.round(getViewportHeight() * PREFERRED_JITSI_VIEWPORT_RATIO)));
 }
 
 function normalizeRankingItemIds(itemIds: string[], defaultItemIds: string[]): string[] {
@@ -1102,17 +1097,6 @@ function SortableLostAtSeaItem({
 	);
 }
 
-function createRankingAnnouncements(items: LostAtSeaItem[]): Announcements {
-	const describe = (id: UniqueIdentifier) => items.find(item => item.id === id)?.label ?? "項目";
-	const position = (id: UniqueIdentifier) => items.findIndex(item => item.id === id) + 1;
-	return {
-		onDragStart: ({ active }) => `已拿起「${describe(active.id)}」，目前第 ${position(active.id)} 名。`,
-		onDragOver: ({ active, over }) => (over && position(over.id) > 0 ? `「${describe(active.id)}」移到第 ${position(over.id)} 名。` : undefined),
-		onDragEnd: ({ active, over }) => (over && position(over.id) > 0 ? `「${describe(active.id)}」放在第 ${position(over.id)} 名。` : `「${describe(active.id)}」已放下。`),
-		onDragCancel: ({ active }) => `已取消移動「${describe(active.id)}」。`
-	};
-}
-
 function LostAtSeaRankingPanel({
 	scope,
 	title,
@@ -1233,7 +1217,7 @@ function LostAtSeaRankingPanel({
 			<div className="sr-only">{status}</div>
 			<DndContext
 				sensors={sensors}
-				accessibility={{ announcements: createRankingAnnouncements(items), screenReaderInstructions: { draggable: "按空白鍵拿起項目，用上下方向鍵移動，再按空白鍵放下；按 Escape 取消。" } }}
+				accessibility={{ announcements: createRankingAnnouncements(items), screenReaderInstructions: RANKING_INSTRUCTIONS }}
 				collisionDetection={closestCenter}
 				onDragStart={onDragStart}
 				onDragCancel={onDragCancel}
@@ -1490,7 +1474,7 @@ function TaskWorkspace({
 							onClick={() => setIsPosterZoomed(true)}
 						>
 							<img
-								className={cn("w-full rounded-md border bg-white object-contain", isReferenceInInstructions ? "max-h-[36vh]" : "max-h-[80vh]")}
+								className={cn("w-full rounded-md border bg-white object-contain", isReferenceInInstructions ? "max-h-[54vh]" : "max-h-[80vh]")}
 								src={referenceImageDisplaySrc}
 								alt={referenceImageAlt || taskTitle}
 								onLoad={() => setReferenceImageStatus({ src: normalizedReferenceImageSrc, retryToken: referenceImageRetryToken, failed: false })}
@@ -2060,10 +2044,11 @@ export default function MeetingRoom() {
 	const privateRankingLimit = getActiveRankingLimit(taskId, currentPhase, taskRankingLimit, privateItems.length);
 	const publicChangeCount = normalizeRankingChangeCount(publicRankingChangeCount, publicRankingLimit, publicItems.length);
 	const privateChangeCount = normalizeRankingChangeCount(privateRankingChangeCount, privateRankingLimit, privateItems.length);
-	const bannerCount = [isConnectionStopped || isConnectionLost, !!rankingError, !!audioErrorDescription && !isConnectionStopped].filter(Boolean).length;
 	const meetingLayoutStyle = {
-		"--private-board-width": `${isJitsiFocused ? 0 : isPrivateBoardCollapsed ? 18 : privateBoardWidth}px`,
-		"--jitsi-height": `${isVideoCollapsed ? 0 : Math.max(MIN_JITSI_HEIGHT, jitsiHeight - bannerCount * BANNER_HEIGHT)}px`
+		// The video and the notes share the right column; it closes only when both are hidden.
+		"--private-board-width": `${isJitsiFocused ? 0 : isPrivateBoardCollapsed && isVideoCollapsed ? 18 : privateBoardWidth}px`,
+		"--jitsi-height": isVideoCollapsed ? "0px" : isPrivateBoardCollapsed ? "minmax(0,1fr)" : `${jitsiHeight}px`,
+		"--notes-height": isPrivateBoardCollapsed && !isVideoCollapsed ? "0px" : "minmax(0,1fr)"
 	} as CSSProperties;
 	const displayedJitsiAudioSnapshot = useMemo(
 		() => withLocalSpeakingParticipant(jitsiAudioSnapshot, displayName, micMode === "public" && isLocalSpeaking),
@@ -2579,7 +2564,7 @@ export default function MeetingRoom() {
 		const startHeight = jitsiHeight;
 
 		const handlePointerMove = (moveEvent: PointerEvent) => {
-			setJitsiHeight(clampJitsiHeight(startHeight - (moveEvent.clientY - startY)));
+			setJitsiHeight(clampJitsiHeight(startHeight + (moveEvent.clientY - startY)));
 		};
 
 		const handlePointerUp = () => {
@@ -2609,7 +2594,7 @@ export default function MeetingRoom() {
 
 		event.preventDefault();
 		setIsJitsiFocused(false);
-		const direction = event.key === "ArrowUp" ? 1 : -1;
+		const direction = event.key === "ArrowDown" ? 1 : -1;
 		setJitsiHeight(current => clampJitsiHeight(current + direction * 24));
 	};
 
@@ -2815,7 +2800,7 @@ export default function MeetingRoom() {
 	return (
 		<main
 			className={cn(
-				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-1 xl:gap-4 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
+				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-[var(--jitsi-height)_auto_var(--notes-height)_auto] xl:gap-x-4 xl:gap-y-0 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
 				isJitsiFocused && "xl:gap-x-0"
 			)}
 			style={meetingLayoutStyle}
@@ -2844,8 +2829,10 @@ export default function MeetingRoom() {
 				/>
 			)}
 			{isCompactLayout && <div ref={setCueSlot} className={cn("col-start-1 row-start-2 -mb-2 min-w-0 rail:col-start-2 rail:row-start-1 rail:-mb-1.5", isJitsiFocused && "hidden")} />}
-			<div className="contents text-card-foreground xl:col-start-1 xl:row-start-1 xl:grid xl:min-h-0 xl:min-w-0 xl:grid-rows-[minmax(0,1fr)_auto_var(--jitsi-height)_auto] xl:gap-y-0.5">
-				<div className={cn("col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:row-start-1", activeView !== "task" && "max-xl:hidden", isJitsiFocused && "hidden")}>
+			<div className="contents text-card-foreground">
+				<div
+					className={cn("col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:row-span-3 xl:row-start-1", activeView !== "task" && "max-xl:hidden", isJitsiFocused && "hidden")}
+				>
 					<TaskWorkspace
 						currentPhase={currentPhase}
 						taskTitle={taskTitle}
@@ -2947,7 +2934,7 @@ export default function MeetingRoom() {
 					/>
 				</div>
 
-				<div className={cn("hidden h-4 grid-cols-[1fr_auto_1fr] items-center gap-2 xl:row-start-2", !isVideoCollapsed && !isJitsiFocused && "xl:grid")}>
+				<div className={cn("hidden h-4 grid-cols-[1fr_auto_1fr] items-center gap-2 xl:col-start-2 xl:row-start-2", !isVideoCollapsed && !isJitsiFocused && !isPrivateBoardCollapsed && "xl:grid")}>
 					<div />
 					{!isVideoCollapsed && (
 						<button
@@ -2969,11 +2956,11 @@ export default function MeetingRoom() {
 
 				<div
 					className={cn(
-						"relative col-start-1 row-start-3 min-h-0 overflow-hidden bg-muted rail:col-start-2 rail:row-start-2 xl:row-start-3",
+						"relative col-start-1 row-start-3 min-h-0 overflow-hidden bg-muted rail:col-start-2 rail:row-start-2 xl:col-start-2 xl:row-start-1",
 						// Kept mounted (not display:none) so the call keeps running while another view is open.
 						activeView !== "video" && !isJitsiFocused && "max-xl:pointer-events-none max-xl:invisible",
 						!isJitsiFocused && "rounded-lg border",
-						isJitsiFocused && "bg-black max-xl:row-span-2 max-xl:row-start-2 rail:col-span-2 rail:col-start-1 rail:row-span-2 rail:row-start-1 xl:row-span-3 xl:row-start-1",
+						isJitsiFocused && "bg-black max-xl:row-span-2 max-xl:row-start-2 rail:col-span-2 rail:col-start-1 rail:row-span-2 rail:row-start-1 xl:col-span-2 xl:col-start-1 xl:row-span-3",
 						isVideoCollapsed && !isJitsiFocused && "border-transparent bg-transparent"
 					)}
 					role="region"
@@ -3007,7 +2994,7 @@ export default function MeetingRoom() {
 										setIsJitsiCollapsed(true);
 									}}
 								>
-									<ChevronDown className="h-4 w-4" />
+									<ChevronUp className="h-4 w-4" />
 								</Button>
 							)}
 							{isJitsiFocused && (
@@ -3034,7 +3021,7 @@ export default function MeetingRoom() {
 					)}
 				</div>
 
-				<div className="col-start-1 row-start-4 grid gap-1.5 rail:col-start-3 rail:row-span-2 rail:row-start-1 rail:content-between rail:overflow-y-auto xl:row-start-4 xl:pt-1">
+				<div className="col-start-1 row-start-4 grid gap-1.5 rail:col-start-3 rail:row-span-2 rail:row-start-1 rail:content-between rail:overflow-y-auto xl:row-start-4 xl:pt-1.5">
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
@@ -3085,7 +3072,7 @@ export default function MeetingRoom() {
 								>
 									<Video className="h-4 w-4" aria-hidden="true" />
 									視訊
-									<ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+									<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
 								</Button>
 							)}
 							<MicStatusIndicator
@@ -3215,7 +3202,7 @@ export default function MeetingRoom() {
 
 			<aside
 				className={cn(
-					"relative col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:col-start-2 xl:row-start-1 xl:min-w-[var(--private-board-width)]",
+					"relative col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-3 xl:min-w-[var(--private-board-width)]",
 					activeView !== "board" && "max-xl:hidden",
 					isJitsiFocused && "hidden"
 				)}
@@ -3225,7 +3212,7 @@ export default function MeetingRoom() {
 					<button
 						type="button"
 						className="group absolute -left-4 top-1/2 hidden h-20 w-4 -translate-y-1/2 cursor-col-resize place-items-center rounded-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:grid"
-						aria-label="調整右側筆記寬度"
+						aria-label="調整右側欄寬度"
 						aria-orientation="vertical"
 						aria-valuemin={MIN_PRIVATE_BOARD_WIDTH}
 						aria-valuenow={privateBoardWidth}
@@ -3237,9 +3224,19 @@ export default function MeetingRoom() {
 					</button>
 				)}
 				{isPrivateBoardCollapsed && !isCompactLayout && (
-					<div className="absolute -right-2 top-3 z-20 grid justify-items-end gap-2">
-						<Button type="button" variant="outline" size="icon" className="h-8 w-8 shadow-sm" aria-label="展開筆記" title="展開筆記" aria-expanded="false" onClick={openPrivateBoard}>
-							<ChevronLeft className="h-4 w-4" />
+					<div className={cn("z-20 gap-2", isVideoCollapsed ? "absolute -right-2 top-3 grid justify-items-end" : "flex h-full items-end justify-end")}>
+						<Button
+							type="button"
+							variant="outline"
+							size={isVideoCollapsed ? "icon" : "sm"}
+							className={cn("h-8 shadow-sm", isVideoCollapsed ? "w-8" : "order-last gap-1.5")}
+							aria-label="展開筆記"
+							title="展開筆記"
+							aria-expanded="false"
+							onClick={openPrivateBoard}
+						>
+							{!isVideoCollapsed && "想法與聊天室"}
+							{isVideoCollapsed ? <ChevronLeft className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
 						</Button>
 						{privateBoardUnreadCount > 0 && (
 							<Button

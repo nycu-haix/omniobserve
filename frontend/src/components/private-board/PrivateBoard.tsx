@@ -325,6 +325,12 @@ interface PhaseTransitionCueBatch {
 	timeoutId: number | null;
 }
 
+// The space kept free below the list while cues float over it is not part of the list.
+function getIdeaListEnd(viewport: HTMLElement): number {
+	const cueSpacer = viewport.querySelector<HTMLElement>("[data-cue-spacer]");
+	return Math.max(0, viewport.scrollHeight - (cueSpacer?.offsetHeight ?? 0) - viewport.clientHeight);
+}
+
 interface WhisperTransient {
 	status: "idle" | "listening" | "generating";
 	text: string;
@@ -1286,22 +1292,28 @@ function linkTranscriptLinesToBlocks(lines: TranscriptLineType[], blocks: IdeaBl
 	return linkTranscriptLinesToReadyBlocks(lines, blocks);
 }
 
-function CaptionStrip({ caption, className, onOpen }: { caption: TranscriptLineType; className?: string; onOpen: () => void }) {
+function CaptionStrip({ captions, className, onOpen }: { captions: TranscriptLineType[]; className?: string; onOpen: () => void }) {
 	return (
 		<button
 			type="button"
 			className={cn(
-				"flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8",
+				"flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-left text-sm leading-5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8",
 				className
 			)}
-			aria-label={`公開討論字幕，${caption.displayName || "參與者"}：${caption.text}。開啟逐字稿`}
+			aria-label={`公開討論字幕，${captions.map(caption => `${caption.displayName || "參與者"}：${caption.text}`).join("；")}。開啟逐字稿`}
+			title="查看逐字稿"
 			onClick={onOpen}
 		>
-			<Captions className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-			<span className="line-clamp-2 min-w-0 flex-1 short:line-clamp-1">
-				{caption.displayName && <span className="font-semibold text-muted-foreground">{caption.displayName}: </span>}
-				{caption.text}
+			<Captions className="h-4 w-4 shrink-0 self-start text-muted-foreground max-xl:self-center rail:self-start xl:mt-0.5" aria-hidden="true" />
+			<span className="grid min-w-0 flex-1 gap-0.5">
+				{captions.map(caption => (
+					<span key={caption.id} className={cn("line-clamp-2", captions.length === 1 && "short:line-clamp-1 rail:line-clamp-3")}>
+						{caption.displayName && <span className="font-semibold text-muted-foreground">{caption.displayName}: </span>}
+						{caption.text}
+					</span>
+				))}
 			</span>
+			<ChevronRight className="hidden h-4 w-4 shrink-0 text-muted-foreground xl:block" aria-hidden="true" />
 		</button>
 	);
 }
@@ -3174,7 +3186,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	const handleIdeaBlocksScroll = useCallback(
 		(event: UIEvent<HTMLDivElement>) => {
-			shouldAutoScrollRef.current.ideablock = isNearScrollBottom(event.currentTarget);
+			shouldAutoScrollRef.current.ideablock = event.currentTarget.scrollTop >= getIdeaListEnd(event.currentTarget) - AUTO_SCROLL_BOTTOM_THRESHOLD;
 			window.requestAnimationFrame(markVisibleUnreadIdeaBlocksRead);
 		},
 		[markVisibleUnreadIdeaBlocksRead]
@@ -3256,7 +3268,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				transcriptViewport.scrollTop = transcriptViewport.scrollHeight;
 			}
 			if (ideaBlocksViewport) {
-				ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
+				ideaBlocksViewport.scrollTop = getIdeaListEnd(ideaBlocksViewport);
 			}
 			return;
 		}
@@ -3266,7 +3278,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				transcriptViewport.scrollTop = transcriptViewport.scrollHeight;
 			}
 			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock) {
-				ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
+				ideaBlocksViewport.scrollTop = getIdeaListEnd(ideaBlocksViewport);
 			}
 			return;
 		}
@@ -3816,39 +3828,18 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 
 				{isIdeaBlocksTabActive && (
-					<div className="flex min-h-0 flex-1 flex-col gap-2 p-2 xl:gap-3 xl:p-3">
-						{showPublicSubtitlePanel && isCompactLayout && !captionSlot && latestCaption && <CaptionStrip caption={latestCaption} onOpen={() => selectBoardTab("transcript")} />}
-						{showPublicSubtitlePanel && !isCompactLayout && (
-							<section className="shrink-0 overflow-hidden rounded-lg border bg-muted/35 px-3 py-2" aria-label="公開討論字幕">
-								<div className="mb-1 flex items-center justify-between gap-3">
-									<div className="text-xs font-semibold text-muted-foreground">公開討論字幕</div>
-									<Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => selectBoardTab("transcript")}>
-										查看逐字稿
-									</Button>
-								</div>
-								<div className="grid gap-1">
-									{publicSubtitleLines.map(line => (
-										<p key={line.id} className="line-clamp-2 min-w-0 text-sm leading-6">
-											{line.displayName && <span className="mr-1 font-semibold text-muted-foreground">{line.displayName}:</span>}
-											{line.text}
-										</p>
-									))}
-								</div>
-							</section>
-						)}
-						<section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-background max-xl:flex-1 max-xl:rounded-none max-xl:border-0">
-							<div className={cn("flex items-center justify-between gap-3 border-b px-3 py-2 max-xl:border-b-0 max-xl:px-1 max-xl:py-0", whisperStatusLabel && "max-xl:justify-end max-xl:pt-1")}>
-								<h2 className="text-sm font-medium max-xl:sr-only">Idea Blocks</h2>
+					<div className="flex min-h-0 flex-1 flex-col gap-2 p-2">
+						{showPublicSubtitlePanel && isCompactLayout && !captionSlot && latestCaption && <CaptionStrip captions={[latestCaption]} onOpen={() => selectBoardTab("transcript")} />}
+						{showPublicSubtitlePanel && !isCompactLayout && <CaptionStrip captions={publicSubtitleLines} onOpen={() => selectBoardTab("transcript")} />}
+						<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
+							<div className={cn("flex items-center justify-end px-1", whisperStatusLabel && "pt-1")}>
+								<h2 className="sr-only">Idea Blocks</h2>
 								{whisperStatusLabel && (
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea
-								className="min-h-0 flex-1 p-3 max-xl:py-2 max-xl:pl-1 max-xl:pr-0 rail:py-1"
-								viewportRef={ideaBlocksScrollViewportRef}
-								viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}
-							>
-								<div className={cn("grid gap-2 pb-3 max-xl:pr-3", hasFloatingCues && "pb-60")}>
+							<ScrollArea className="min-h-0 flex-1 py-2 pl-1 rail:py-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
+								<div className="grid gap-2 pb-3 pr-3">
 									{ideaBlocks.length === 0 && (
 										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
 									)}
@@ -3883,6 +3874,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 										</div>
 									)}
 								</div>
+								{hasFloatingCues && <div data-cue-spacer className="h-60" />}
 							</ScrollArea>
 						</section>
 					</div>
@@ -3972,8 +3964,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				(showCaptionStrip || (!isCollapsed && isIdeaBlocksTabActive)) &&
 				createPortal(
 					<CaptionStrip
-						caption={latestCaption}
-						className="items-start px-2 [&>span]:line-clamp-3 short:[&>span]:line-clamp-3"
+						captions={[latestCaption]}
+						className="items-start px-2"
 						onOpen={() => {
 							onRequestOpen?.();
 							selectBoardTab("transcript");
@@ -3987,7 +3979,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				latestCaption &&
 				createPortal(
 					<CaptionStrip
-						caption={latestCaption}
+						captions={[latestCaption]}
 						className="mb-2 short:[&:has(+*)]:hidden"
 						onOpen={() => {
 							onRequestOpen?.();
