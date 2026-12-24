@@ -3,6 +3,7 @@ import type { UIEvent } from "react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isPressableTarget, useKeyboardNavigationRef } from "../../hooks/useKeyboardNavigationRef";
+import { announce } from "../../lib/announce";
 import {
 	activeCompletionTargetKey,
 	completionTargetKeys,
@@ -1625,6 +1626,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	);
 
 	const isIdeaBlocksTabActive = visibleActiveTab === "ideablock";
+	const announcedUnreadChatRef = useRef(0);
 	const ideaBlockUnreadState = useMemo(() => getIdeaBlockUnreadState(ideaBlocks), [ideaBlocks]);
 	const displayedIdeaBlocks = useMemo(() => getDisplayedIdeaBlocks(ideaBlocks), [ideaBlocks]);
 	const noteCount = displayedIdeaBlocks.filter(block => !block.isDeleted).length;
@@ -1818,6 +1820,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	useEffect(() => {
 		onPublicChatUnreadCountChange?.(unreadPublicChatCount);
+		if (unreadPublicChatCount > announcedUnreadChatRef.current) announce("聊天室有新訊息。", { key: "chat", delayMs: 500 });
+		announcedUnreadChatRef.current = unreadPublicChatCount;
 	}, [onPublicChatUnreadCountChange, unreadPublicChatCount]);
 
 	const dismissIdeaBlockChatShareNotice = useCallback((noticeId: string) => {
@@ -3516,6 +3520,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		}
 
 		setIdeaBlocks(prev => sortIdeaBlocks(prev.map(block => (block.id === id ? { ...block, expanded: false, isDeleted: true } : block))));
+		announce(`已刪除想法「${currentBlock?.summary ?? ""}」，可以復原。`);
 	};
 
 	const restoreIdeaBlock = async (id: string) => {
@@ -3548,6 +3553,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)
 			)
 		);
+		announce(`已復原想法「${restoredBlock.summary}」。`);
 		setIdeaBlockRefreshKey(current => current + 1);
 	};
 
@@ -3615,6 +3621,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlocksRef.current = nextBlocks;
 				return nextBlocks;
 			});
+			if (!isDuplicateBlock) announce(`已新增想法「${savedBlock.summary || normalizedContent.slice(0, 20)}」。`);
 			if (isDuplicateBlock) {
 				setIdeaBlockNotice(buildDuplicateIdeaBlockNotice(savedBlock));
 				jumpToBlock(savedBlock.id);
@@ -3859,7 +3866,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 								)}
 								{unreadIdeaBlockCount > 0 && (
 									<span
-										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground shadow-sm"
+										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-xs font-semibold leading-none text-primary-foreground shadow-sm"
 										aria-label={`${unreadIdeaBlockCount} 個未讀想法`}
 									>
 										{unreadIdeaBlockCountLabel}
@@ -3877,7 +3884,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 									聊天室
 									{unreadPublicChatCount > 0 && (
 										<span
-											className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground shadow-sm"
+											className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-primary px-1 text-xs font-semibold leading-none text-primary-foreground shadow-sm"
 											aria-label={`${unreadPublicChatCount} 則未讀訊息`}
 										>
 											{unreadPublicChatCountLabel}

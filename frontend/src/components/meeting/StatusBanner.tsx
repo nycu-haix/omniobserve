@@ -8,7 +8,8 @@ interface StatusBannerProps {
 	detail: string;
 	/** One short line about the consequence for phones held sideways, where the full detail takes too much room. */
 	shortDetail?: string;
-	/** Cuts the detail off instead of growing to a second line. The full text stays available to screen readers. */
+	/** Cuts the detail off instead of growing to a second line. The full text stays available to screen readers.
+	 *  Such a notice comes and goes by itself, so its message has to go through `announce()` to be read out. */
 	isSingleLine?: boolean;
 	children?: ReactNode;
 }
@@ -22,7 +23,7 @@ export function StatusBanner({ tone, title, detail, shortDetail, isSingleLine = 
 				tone === "error" ? "border-destructive/40 bg-destructive/5" : "bg-muted/50",
 				isSingleLine && "flex-nowrap py-1"
 			)}
-			role={tone === "error" ? "alert" : "status"}
+			role={tone === "error" ? "alert" : isSingleLine ? undefined : "status"}
 		>
 			{!isSingleLine && <Icon className={cn("h-4 w-4 shrink-0", tone === "error" ? "text-destructive" : "text-muted-foreground")} aria-hidden="true" />}
 			<p className={cn("flex-1", isSingleLine ? "min-w-0 truncate" : "min-w-[min(11.5rem,60%)] rail:min-w-0 rail:basis-[75%]")} title={isSingleLine ? `${title} · ${detail}` : undefined}>

@@ -32,11 +32,20 @@ import {
 } from "../lib/adminLatestTranscriptStatus";
 import { PUBLIC_NOW_STALE_BUDGET_MS, buildPublicNowLabel, computePublicNowAgeMs, formatPublicNowLatency, isPublicNowStale } from "../lib/adminPublicNow";
 import { getAdminRankingDisplayItemIds, getAdminRankingPrivateOnlyItemId, getAdminRankingRowCount } from "../lib/adminRankings";
+import { announce } from "../lib/announce";
 import { getDefaultRoomName } from "../lib/defaultRoomName";
 import { getValidIdeaBlockJumpTargetIds, isValidIdeaBlockJumpTarget } from "../lib/ideaBlockJumpTargets";
 import { formatParticipantDisplayName } from "../lib/participantDefaults";
 import { isAdminParticipantId, isAdminRankingRole, isAudioTranscriptionRole, isParticipantAnalysisRole, normalizeParticipantRole, type ParticipantRole } from "../lib/participantRoles";
-import { DEFAULT_SESSION_PHASE_OPTIONS, getSessionPhaseLabel, normalizeSessionPhase, normalizeSessionPhaseOptions, type SessionPhase, type SessionPhaseOption } from "../lib/sessionPhase";
+import {
+	DEFAULT_SESSION_PHASE_OPTIONS,
+	getSessionPhaseLabel,
+	isGroupPhase,
+	normalizeSessionPhase,
+	normalizeSessionPhaseOptions,
+	type SessionPhase,
+	type SessionPhaseOption
+} from "../lib/sessionPhase";
 import { isSimilarityCueDisplayPhase } from "../lib/similarityCueLifecycle";
 import { cn } from "../lib/utils";
 import { apiUrl, fetchTaskConfig, type Phase1BuilderOption, type TaskConfigItem } from "../services/api";
@@ -918,6 +927,7 @@ export function AdminPage() {
 	const [view, setView] = useState<"controls" | "ideas" | "records">("controls");
 	// Same condition as the `split:` variant in tailwind.config.js.
 	const isSplit = useMediaQuery("(min-width: 1000px) and (max-width: 1279px) and (min-height: 501px)");
+	const isPhone = useMediaQuery("(max-width: 639px), (max-width: 767px) and (min-height: 501px)");
 	const shownView = isSplit && view === "controls" ? "ideas" : view;
 	const [commandStatus, setCommandStatus] = useState("");
 	const [commandError, setCommandError] = useState("");
@@ -1364,7 +1374,10 @@ export function AdminPage() {
 		if (message.type === "public_chat_message") {
 			const chatPayload = message.payload as PublicChatMessagePayload;
 			const incoming = publicChatPayloadToMessage(chatPayload, adminClientId);
-			if (!incoming.isOwn && !chatPanel.current?.getClientRects().length && !publicChatMessagesRef.current.some(item => item.id === incoming.id)) setUnreadChat(true);
+			if (!incoming.isOwn && !chatPanel.current?.getClientRects().length && !publicChatMessagesRef.current.some(item => item.id === incoming.id)) {
+				setUnreadChat(true);
+				announce("聊天室有新訊息。", { key: "chat", delayMs: 500 });
+			}
 			if (chatPayload.clientMessageId && publicChatMessagesRef.current.some(item => item.isOwn && item.isPending && item.clientMessageId === chatPayload.clientMessageId)) setPublicChatError(null);
 			setPublicChatMessages(prev => {
 				const nextMessages = mergePublicChatMessages(prev, [incoming]);
@@ -1792,6 +1805,11 @@ export function AdminPage() {
 		taskItemIds: publicNowTaskItemIds,
 		targetCount: publicNowTargetCount
 	});
+	const wasSettingNowRef = useRef(false);
+	useEffect(() => {
+		if (wasSettingNowRef.current && !isSettingPublicNow && !publicNowError) announce(`Public NOW：${publicNowLabel}。`);
+		wasSettingNowRef.current = isSettingPublicNow;
+	}, [isSettingPublicNow, publicNowError, publicNowLabel]);
 	const publicNowSourceLabel = publicNowSource === "manual" ? "手動選擇" : publicNowSource === "auto" ? "自動選擇" : publicNowSource === "manual_clear" ? "已清除" : "等待討論項目";
 	const publicNowAgeMs = computePublicNowAgeMs({
 		stateUpdatedAtMs: publicNowDiagnostics.stateUpdatedAtMs,
@@ -1989,6 +2007,7 @@ export function AdminPage() {
 				setManualCueError(`Created ${createdSimilarities.length}/${cueRequests.length} cues. ${detail}`);
 			} else {
 				setSelectedCueBlockIds([]);
+				announce(createdSimilarities.length > 1 ? `已送出 ${createdSimilarities.length} 則提示。` : "已送出提示。");
 			}
 			void loadAdminApiData();
 		} catch (error) {
@@ -2055,6 +2074,7 @@ export function AdminPage() {
 			}
 
 			setSimilarities(current => current.filter(item => item.id !== similarity.id));
+			announce("已撤銷提示。");
 			setIdeaBlocks(current =>
 				current.map(block =>
 					block.id === similarity.idea_block_id_1 || block.id === similarity.idea_block_id_2
@@ -2084,7 +2104,7 @@ export function AdminPage() {
 		return () => observer.disconnect();
 	}, [activeTab, unreadChat]);
 	const unreadIndicator = unreadChat && (
-		<span role="status" className="size-2 shrink-0 rounded-full bg-orange-600 ring-1 ring-white">
+		<span className="size-2 shrink-0 rounded-full bg-orange-600 ring-1 ring-white">
 			<span className="sr-only">有未讀聊天訊息</span>
 		</span>
 	);
@@ -2145,9 +2165,220 @@ export function AdminPage() {
 		);
 	}
 
+	// Phones cannot show both at once. Measured with the same tasks on 360 px and 320 px wide screens: while the group
+	// talks, the host changes NOW again and again and had to scroll 190 to 340 px for it; before that, who is there matters more.
+	const isNowFirst = isPhone && currentPhase !== null && isGroupPhase(currentPhase);
+	const presenceCard = (
+		<section data-section-label="在場人員" className={cn(RAIL_RIGHT, isNowFirst ? "rounded-b-lg" : "rounded-t-lg border-b", "bg-card px-3 py-2.5 md:max-xl:rounded-b-lg rail:!rounded-b-none")}>
+			<header className="flex flex-wrap items-center gap-2">
+				<Users className="size-4 text-slate-600" />
+				<h2 className="text-sm font-semibold">
+					在場人員 <span className="text-sm font-normal text-slate-600 rail:hidden">Presence</span>
+				</h2>
+				<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
+				{allMicsUnreported && (
+					<span className="order-last flex basis-full items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 text-sm font-medium text-amber-900 xl:py-0.5 rail:ml-auto rail:basis-auto">
+						<CircleHelp className="size-4" aria-hidden="true" />
+						{UNREPORTED_MIC_LABEL}
+						<span className="-ml-1">，請口頭確認</span>
+					</span>
+				)}
+				{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
+			</header>
+			{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
+			{participants.length ? (
+				<div className="mt-1 grid grid-cols-1 divide-y">
+					{participants.map(participant => {
+						const participantRole = normalizeParticipantRole(participant.participant_role);
+						const name = getParticipantLabel(participant.id);
+						const { Icon: MicIcon, text: microphone, className: microphoneClassName } = describeMicrophone(participant);
+						return (
+							<div
+								key={participant.id}
+								className={cn(
+									"flex items-center gap-1.5 py-0.5 text-sm",
+									!allMicsUnreported && "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 py-1 [&_select]:col-start-2 [&_select]:row-span-2 [&_select]:row-start-1"
+								)}
+							>
+								<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
+									<span className="truncate">{name}</span>
+									<span className="shrink-0 font-normal text-slate-600">#{participant.id}</span>
+								</p>
+								{!allMicsUnreported && (
+									<span className={cn("flex items-center gap-1", microphoneClassName)}>
+										<MicIcon className="size-4" aria-hidden="true" />
+										{microphone}
+									</span>
+								)}
+								<select
+									aria-label={`${name} 的角色`}
+									className={cn("h-9 rounded-md border border-input px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
+									value={participantRole}
+									onChange={e => {
+										const role = e.target.value as ParticipantRole;
+										// Only ask when the change cuts off someone who is being recorded.
+										if (isAudioTranscriptionRole(participantRole) && !isAudioTranscriptionRole(role)) requestSwitch({ participant, role });
+										else void setParticipantRole(participant, role);
+									}}
+									disabled={roleUpdatingParticipantId !== null || !presenceConnected}
+								>
+									{PARTICIPANT_ROLE_OPTIONS.map(role => (
+										<option key={role} value={role}>
+											{PARTICIPANT_ROLE_LABELS[role]}
+										</option>
+									))}
+								</select>
+							</div>
+						);
+					})}
+				</div>
+			) : (
+				<p className="mt-2 text-sm text-slate-600">{presenceUpdatedAt ? "目前沒有人在線上" : "—"}</p>
+			)}
+			{participants.some(person => ["test", "facilitator"].includes(person.participant_role)) && <p className="text-sm text-amber-900">Test、Facilitator 為非實驗角色。</p>}
+			{participants.some(person => latestTranscripts[person.id]) && (
+				<details className="mt-1 text-sm">
+					<summary className="cursor-pointer font-medium">每人最新逐字稿</summary>
+					{participants.map(participant => {
+						const latestTranscript = latestTranscripts[participant.id];
+						return (
+							latestTranscript && (
+								<div key={participant.id} className="mt-1 rounded-md bg-muted px-2 py-1.5 text-sm leading-5">
+									<div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
+										<div className="flex min-w-0 items-center gap-1.5">
+											<strong className="truncate">{getParticipantLabel(participant.id)}</strong>
+											<span className="shrink-0">{latestTranscript.scope === "private" ? "悄悄話" : latestTranscript.scope === "public" ? "公開發言" : latestTranscript.scope}</span>
+											<Badge variant="outline" className={cn("px-1.5 py-0 text-sm", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
+												{LATEST_TRANSCRIPT_STATUS_LABELS[latestTranscript.ideaBlockStatus]}
+											</Badge>
+										</div>
+										<span className="shrink-0">{latestTranscript.receivedAt}</span>
+									</div>
+									<p className="line-clamp-3 whitespace-pre-wrap break-words text-foreground">{latestTranscript.text}</p>
+								</div>
+							)
+						);
+					})}
+				</details>
+			)}
+		</section>
+	);
+	const nowCard = (
+		<section
+			ref={nowPanel}
+			tabIndex={-1}
+			aria-label="Public NOW"
+			data-section-label="目前討論"
+			className={cn(RAIL_LEFT, isNowFirst ? "rounded-t-lg border-b" : "rounded-b-lg", "md:max-xl:rounded-t-lg rail:!rounded-t-none bg-card px-3 py-2.5 text-card-foreground short:py-1")}
+		>
+			<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
+				<Crosshair className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+				<h2 className="text-sm font-semibold">
+					目前討論 <span className="text-sm font-normal text-slate-600">Public NOW</span>
+				</h2>
+				{publicNowDiagnostics.receivedAtMs !== null && <SyncNote updatedAt={publicNowDiagnostics.receivedAtMs} live={nowLive} />}
+				<Button type="button" size="sm" className="ml-auto text-sm" variant="outline" onClick={clearPublicNowTargets} disabled={isSettingPublicNow || !nowLive || publicNowTargetCount === 0}>
+					清除 NOW
+				</Button>
+			</header>
+			<div className="grid gap-1">
+				{publicNowDiagnostics.receivedAtMs !== null && (
+					<p className="text-sm leading-5 text-slate-600">
+						{publicNowTargetCount === 0 && (
+							<>
+								<strong>{publicNowLabel}</strong> ·{" "}
+							</>
+						)}
+						選擇項目，在參與者筆記標示相關想法。
+					</p>
+				)}
+				{publicNowDiagnostics.receivedAtMs === null ? (
+					<p className="text-sm text-slate-600">—</p>
+				) : publicNowTargetCount === 0 ? null : (
+					<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-1 text-sm short:py-0.5">
+						<div className="min-w-0">
+							<div className="flex flex-wrap items-baseline gap-x-2">
+								<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
+								<div className={cn("text-sm leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
+									{publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 份筆記` : "尚未傳送"}
+									{publicNowLatencyParts.length > 0 && <> · {publicNowLatencyParts[0]}</>}
+								</div>
+							</div>
+							<div className="text-sm leading-5 text-muted-foreground">
+								{[publicNowMatchCount ? `標示 ${publicNowMatchCount} 則相關想法` : "目前沒有相關想法", publicNowSourceLabel, ...publicNowLatencyParts.slice(1), ...publicNowScaleParts].join(" · ")}
+							</div>
+						</div>
+						{(!nowLive || isPublicNowStateStale) && (
+							<Badge
+								variant="outline"
+								className={cn("shrink-0 font-normal", "border-amber-300 bg-amber-50 text-amber-900")}
+								title={`超過 ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)} 未更新即標示過期`}
+							>
+								{publicNowStatusLabel}
+							</Badge>
+						)}
+					</div>
+				)}
+				{publicNowDiagnostics.receivedAtMs === null ? null : publicNowTargets.length > 0 ? (
+					<div className="flex flex-wrap gap-1">
+						{publicNowTargets.slice(0, showAllNow ? undefined : COLLAPSED_NOW_TARGET_COUNT).map(target => {
+							const isSelected = target.kind === "component" ? publicNowComponentIds.includes(target.id) : publicNowTaskItemIds.includes(target.taskItemId);
+							return (
+								<Button
+									key={`${target.kind}-${target.id}`}
+									type="button"
+									size="sm"
+									variant={isSelected ? "current" : "outline"}
+									className="relative h-auto min-h-8 max-w-full whitespace-normal break-words px-1.5 py-1 text-center text-sm font-medium leading-5"
+									aria-pressed={isSelected}
+									onClick={() => selectPublicNowTarget(target)}
+									disabled={isSettingPublicNow || !nowLive}
+									title={target.title}
+								>
+									{/* In the corner, so that selecting an item never makes the row wrap. */}
+									{isSelected && <Check className="absolute -right-1 -top-1 size-3.5 rounded-full bg-primary p-0.5 text-primary-foreground" strokeWidth={4} aria-hidden="true" />}
+									<span className="whitespace-normal break-words text-left">{target.label}</span>
+								</Button>
+							);
+						})}
+						{publicNowTargets.length > COLLAPSED_NOW_TARGET_COUNT && (
+							<Button
+								size="sm"
+								className="ml-auto px-1.5 text-sm"
+								variant="outline"
+								disabled={isSettingPublicNow || !nowLive}
+								title={`共 ${publicNowTargets.length} 個項目`}
+								aria-expanded={showAllNow}
+								onClick={() => setShowAllNow(value => !value)}
+							>
+								{showAllNow ? (
+									"收合"
+								) : (
+									<>
+										顯示全部<span className="sr-only">（{publicNowTargets.length}）</span>
+									</>
+								)}
+							</Button>
+						)}
+					</div>
+				) : (
+					<p className="rounded-md border border-dashed bg-background p-3 text-sm leading-5 text-muted-foreground">
+						{taskConfigStatus !== "ready" ? "連線後顯示" : "這項任務沒有可手動指定的討論項目。"}
+					</p>
+				)}
+				{isSettingPublicNow && (
+					<p role="status" className="text-sm">
+						正在更新…
+					</p>
+				)}
+				{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
+			</div>
+		</section>
+	);
+
 	return (
 		<main
-			className="flex h-dvh min-h-0 flex-col bg-slate-100 max-md:pb-[calc(49px+max(0.25rem,env(safe-area-inset-bottom)))] text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-sm [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
+			className="flex h-dvh min-h-0 flex-col bg-slate-100 max-sm:min-h-[30rem] max-md:pb-[calc(49px+max(0.25rem,env(safe-area-inset-bottom)))] text-foreground [overflow-wrap:anywhere] [--muted-foreground:215_20%_37%] [--destructive:0_72%_39%] touch:[&_button]:min-h-11 [&_.text-xs]:text-sm [&_button]:min-h-8 [&_select:disabled]:opacity-50 max-xl:[&_button]:min-h-11 max-xl:[&_input]:min-h-11 max-xl:[&_input]:text-base max-xl:[&_textarea]:text-base max-xl:[&_select]:min-h-11 max-xl:[&_summary]:min-h-11 max-xl:[&_summary]:leading-[44px] motion-reduce:[&_*]:transition-none [&_:focus-visible]:outline [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-sky-700"
 			style={adminLayoutStyle}
 		>
 			<dialog
@@ -2433,213 +2664,10 @@ export function AdminPage() {
 									</div>
 								</div>
 							</section>
-							<section data-section-label="在場人員" className={cn(RAIL_RIGHT, "rounded-t-lg border-b bg-card px-3 py-2.5 md:max-xl:rounded-b-lg rail:!rounded-b-none")}>
-								<header className="flex flex-wrap items-center gap-2">
-									<Users className="size-4 text-slate-600" />
-									<h2 className="text-sm font-semibold">
-										在場人員 <span className="text-sm font-normal text-slate-600 rail:hidden">Presence</span>
-									</h2>
-									<Badge variant="secondary">{presenceUpdatedAt ? participants.length : "—"}</Badge>
-									{allMicsUnreported && (
-										<span className="order-last flex basis-full items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 text-sm font-medium text-amber-900 xl:py-0.5 rail:ml-auto rail:basis-auto">
-											<CircleHelp className="size-4" aria-hidden="true" />
-											{UNREPORTED_MIC_LABEL}
-											<span className="-ml-1">，請口頭確認</span>
-										</span>
-									)}
-									{presenceUpdatedAt && <SyncNote updatedAt={presenceUpdatedAt} live={presenceConnected} />}
-								</header>
-								{participantRoleError && <ErrorNotice detail={participantRoleError}>角色更新失敗，請重試。</ErrorNotice>}
-								{participants.length ? (
-									<div className="mt-1 grid grid-cols-1 divide-y">
-										{participants.map(participant => {
-											const participantRole = normalizeParticipantRole(participant.participant_role);
-											const name = getParticipantLabel(participant.id);
-											const { Icon: MicIcon, text: microphone, className: microphoneClassName } = describeMicrophone(participant);
-											return (
-												<div
-													key={participant.id}
-													className={cn(
-														"flex items-center gap-1.5 py-0.5 text-sm",
-														!allMicsUnreported && "grid grid-cols-[minmax(0,1fr)_auto] gap-y-0 py-1 [&_select]:col-start-2 [&_select]:row-span-2 [&_select]:row-start-1"
-													)}
-												>
-													<p className="flex min-w-0 flex-1 items-center gap-1 font-semibold" title={name}>
-														<span className="truncate">{name}</span>
-														<span className="shrink-0 font-normal text-slate-600">#{participant.id}</span>
-													</p>
-													{!allMicsUnreported && (
-														<span className={cn("flex items-center gap-1", microphoneClassName)}>
-															<MicIcon className="size-4" aria-hidden="true" />
-															{microphone}
-														</span>
-													)}
-													<select
-														aria-label={`${name} 的角色`}
-														className={cn("h-9 rounded-md border border-input px-1.5 text-sm font-medium", PARTICIPANT_ROLE_SEGMENT_CLASSES[participantRole])}
-														value={participantRole}
-														onChange={e => {
-															const role = e.target.value as ParticipantRole;
-															// Only ask when the change cuts off someone who is being recorded.
-															if (isAudioTranscriptionRole(participantRole) && !isAudioTranscriptionRole(role)) requestSwitch({ participant, role });
-															else void setParticipantRole(participant, role);
-														}}
-														disabled={roleUpdatingParticipantId !== null || !presenceConnected}
-													>
-														{PARTICIPANT_ROLE_OPTIONS.map(role => (
-															<option key={role} value={role}>
-																{PARTICIPANT_ROLE_LABELS[role]}
-															</option>
-														))}
-													</select>
-												</div>
-											);
-										})}
-									</div>
-								) : (
-									<p className="mt-2 text-sm text-slate-600">{presenceUpdatedAt ? "目前沒有人在線上" : "—"}</p>
-								)}
-								{participants.some(person => ["test", "facilitator"].includes(person.participant_role)) && <p className="text-sm text-amber-900">Test、Facilitator 為非實驗角色。</p>}
-								{participants.some(person => latestTranscripts[person.id]) && (
-									<details className="mt-1 text-sm">
-										<summary className="cursor-pointer font-medium">每人最新逐字稿</summary>
-										{participants.map(participant => {
-											const latestTranscript = latestTranscripts[participant.id];
-											return (
-												latestTranscript && (
-													<div key={participant.id} className="mt-1 rounded-md bg-muted px-2 py-1.5 text-sm leading-5">
-														<div className="mb-1 flex items-center justify-between gap-2 text-muted-foreground">
-															<div className="flex min-w-0 items-center gap-1.5">
-																<strong className="truncate">{getParticipantLabel(participant.id)}</strong>
-																<span className="shrink-0">{latestTranscript.scope === "private" ? "悄悄話" : latestTranscript.scope === "public" ? "公開發言" : latestTranscript.scope}</span>
-																<Badge variant="outline" className={cn("px-1.5 py-0 text-sm", LATEST_TRANSCRIPT_STATUS_CLASSES[latestTranscript.ideaBlockStatus])}>
-																	{LATEST_TRANSCRIPT_STATUS_LABELS[latestTranscript.ideaBlockStatus]}
-																</Badge>
-															</div>
-															<span className="shrink-0">{latestTranscript.receivedAt}</span>
-														</div>
-														<p className="line-clamp-3 whitespace-pre-wrap break-words text-foreground">{latestTranscript.text}</p>
-													</div>
-												)
-											);
-										})}
-									</details>
-								)}
-							</section>
+							{isNowFirst ? nowCard : presenceCard}
 						</div>
 						<div className="contents md:max-xl:grid split:contents rail:!contents">
-							<section
-								ref={nowPanel}
-								tabIndex={-1}
-								aria-label="Public NOW"
-								data-section-label="目前討論"
-								className={cn(RAIL_LEFT, "rounded-b-lg md:max-xl:rounded-t-lg rail:!rounded-t-none bg-card px-3 py-2.5 text-card-foreground short:py-1")}
-							>
-								<header className="mb-1 flex flex-wrap items-center gap-2 short:mb-0">
-									<Crosshair className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-									<h2 className="text-sm font-semibold">
-										目前討論 <span className="text-sm font-normal text-slate-600">Public NOW</span>
-									</h2>
-									{publicNowDiagnostics.receivedAtMs !== null && <SyncNote updatedAt={publicNowDiagnostics.receivedAtMs} live={nowLive} />}
-									<Button type="button" size="sm" className="ml-auto text-sm" variant="outline" onClick={clearPublicNowTargets} disabled={isSettingPublicNow || !nowLive || publicNowTargetCount === 0}>
-										清除 NOW
-									</Button>
-								</header>
-								<div className="grid gap-1">
-									{publicNowDiagnostics.receivedAtMs !== null && (
-										<p className="text-sm leading-5 text-slate-600">
-											{publicNowTargetCount === 0 && (
-												<>
-													<strong>{publicNowLabel}</strong> ·{" "}
-												</>
-											)}
-											選擇項目，在參與者筆記標示相關想法。
-										</p>
-									)}
-									{publicNowDiagnostics.receivedAtMs === null ? (
-										<p className="text-sm text-slate-600">—</p>
-									) : publicNowTargetCount === 0 ? null : (
-										<div className="flex items-start justify-between gap-2 rounded-md bg-muted/60 px-2.5 py-1 text-sm short:py-0.5">
-											<div className="min-w-0">
-												<div className="flex flex-wrap items-baseline gap-x-2">
-													<div className="whitespace-normal break-words font-medium leading-5">{publicNowLabel}</div>
-													<div className={cn("text-sm leading-5", isPublicNowStateStale ? "text-amber-800" : "text-muted-foreground")}>
-														{publicNowDeliveredCount ? `已傳送至 ${publicNowDeliveredCount} 份筆記` : "尚未傳送"}
-														{publicNowLatencyParts.length > 0 && <> · {publicNowLatencyParts[0]}</>}
-													</div>
-												</div>
-												<div className="text-sm leading-5 text-muted-foreground">
-													{[publicNowMatchCount ? `標示 ${publicNowMatchCount} 則相關想法` : "目前沒有相關想法", publicNowSourceLabel, ...publicNowLatencyParts.slice(1), ...publicNowScaleParts].join(
-														" · "
-													)}
-												</div>
-											</div>
-											{(!nowLive || isPublicNowStateStale) && (
-												<Badge
-													variant="outline"
-													className={cn("shrink-0 font-normal", "border-amber-300 bg-amber-50 text-amber-900")}
-													title={`超過 ${formatPublicNowLatency(PUBLIC_NOW_STALE_BUDGET_MS)} 未更新即標示過期`}
-												>
-													{publicNowStatusLabel}
-												</Badge>
-											)}
-										</div>
-									)}
-									{publicNowDiagnostics.receivedAtMs === null ? null : publicNowTargets.length > 0 ? (
-										<div className="flex flex-wrap gap-1">
-											{publicNowTargets.slice(0, showAllNow ? undefined : COLLAPSED_NOW_TARGET_COUNT).map(target => {
-												const isSelected = target.kind === "component" ? publicNowComponentIds.includes(target.id) : publicNowTaskItemIds.includes(target.taskItemId);
-												return (
-													<Button
-														key={`${target.kind}-${target.id}`}
-														type="button"
-														size="sm"
-														variant={isSelected ? "current" : "outline"}
-														className="relative h-auto min-h-8 max-w-full whitespace-normal break-words px-1.5 py-1 text-center text-sm font-medium leading-5"
-														aria-pressed={isSelected}
-														onClick={() => selectPublicNowTarget(target)}
-														disabled={isSettingPublicNow || !nowLive}
-														title={target.title}
-													>
-														{/* In the corner, so that selecting an item never makes the row wrap. */}
-														{isSelected && <Check className="absolute -right-1 -top-1 size-3.5 rounded-full bg-primary p-0.5 text-primary-foreground" strokeWidth={4} aria-hidden="true" />}
-														<span className="whitespace-normal break-words text-left">{target.label}</span>
-													</Button>
-												);
-											})}
-											{publicNowTargets.length > COLLAPSED_NOW_TARGET_COUNT && (
-												<Button
-													size="sm"
-													className="ml-auto px-1.5 text-sm"
-													variant="outline"
-													disabled={isSettingPublicNow || !nowLive}
-													title={`共 ${publicNowTargets.length} 個項目`}
-													aria-expanded={showAllNow}
-													onClick={() => setShowAllNow(value => !value)}
-												>
-													{showAllNow ? (
-														"收合"
-													) : (
-														<>
-															顯示全部<span className="sr-only">（{publicNowTargets.length}）</span>
-														</>
-													)}
-												</Button>
-											)}
-										</div>
-									) : (
-										<p className="rounded-md border border-dashed bg-background p-3 text-sm leading-5 text-muted-foreground">
-											{taskConfigStatus !== "ready" ? "連線後顯示" : "這項任務沒有可手動指定的討論項目。"}
-										</p>
-									)}
-									{isSettingPublicNow && (
-										<p role="status" className="text-sm">
-											正在更新…
-										</p>
-									)}
-									{publicNowError && <ErrorNotice detail={publicNowError}>無法確認 NOW 項目，請重試。</ErrorNotice>}
-								</div>
-							</section>
+							{isNowFirst ? presenceCard : nowCard}
 							<section data-section-label="提示條件" className={cn(RAIL_RIGHT, "rail:mt-0 mt-2 grid gap-2 rounded-t-lg rail:rounded-t-none bg-slate-50 px-3 py-2.5")}>
 								<div className="grid gap-1.5">
 									<div className="flex flex-wrap items-center gap-x-2 gap-y-1 [&>*]:whitespace-nowrap">
@@ -2774,7 +2802,7 @@ export function AdminPage() {
 							</details>
 						</div>
 					</div>
-					<SectionsBelowHint containerRef={controlsScrollRef} className="short:h-5 short:text-xs short:leading-5" />
+					<SectionsBelowHint key={String(isNowFirst)} containerRef={controlsScrollRef} className="short:h-5 short:text-xs short:leading-5" />
 				</aside>
 
 				<section

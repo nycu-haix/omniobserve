@@ -65,7 +65,7 @@ export function PublicChatMessages({ messages }: { messages: PublicChatMessage[]
 								<div className="flex max-w-full items-center gap-2 text-xs text-muted-foreground">
 									<span className="min-w-0 truncate">{participantLabel}</span>
 									{message.time && <span className="shrink-0">{message.time}</span>}
-									{statusLabel && <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-medium leading-none">{statusLabel}</span>}
+									{statusLabel && <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium leading-none">{statusLabel}</span>}
 								</div>
 								<IdeaBlockChatCard parsedMessage={ideaBlockMessage} className={cn("w-full", message.isOwn && "border-primary/40 bg-primary/5")} />
 							</div>
@@ -80,7 +80,7 @@ export function PublicChatMessages({ messages }: { messages: PublicChatMessage[]
 								<div className={cn("flex items-center gap-2 text-xs", message.isOwn ? "text-primary-foreground/85" : "text-muted-foreground")}>
 									<span className="min-w-0 truncate">{participantLabel}</span>
 									{message.time && <span className="shrink-0">{message.time}</span>}
-									{statusLabel && <span className="shrink-0 rounded-full bg-background/20 px-1.5 py-0.5 text-[11px] font-medium leading-none">{statusLabel}</span>}
+									{statusLabel && <span className="shrink-0 rounded-full bg-background/20 px-1.5 py-0.5 text-xs font-medium leading-none">{statusLabel}</span>}
 								</div>
 								<div className="whitespace-pre-wrap [overflow-wrap:anywhere] leading-5">{message.message}</div>
 							</div>

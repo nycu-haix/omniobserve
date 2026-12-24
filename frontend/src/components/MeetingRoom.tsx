@@ -38,12 +38,13 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useParticipantIdentity } from "../hooks/useParticipantIdentity";
 import { usePresenceWebSocket } from "../hooks/usePresenceWebSocket";
 import { useWebSocket } from "../hooks/useWebSocket";
+import { announce } from "../lib/announce";
 import { AUDIO_TRANSCRIPTION_DISABLED_MESSAGE, describeAudioError, describeOwnMicStatus } from "../lib/audioErrorMessage";
 import { getKeyboardShortcutTarget, isEditableShortcutTarget, shouldHandleExperimentSpaceShortcut } from "../lib/keyboardShortcuts";
 import { getNextMicModeAfterPublicActivation } from "../lib/micMode";
 import { isValidParticipantId } from "../lib/participantDefaults";
 import { getParticipantTranscriptionEnabled } from "../lib/presenceParticipants";
-import { createRankingAnnouncements, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
+import { createRankingAnnouncements, describeRankingDrop, findMovedItem, RANKING_CUTOFF_DROP_PREFIX, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
 import { getRankingComponentGroups } from "../lib/rankingComponentGroups";
 import { getRankingOwnerLabel, isOwnedRankingItem } from "../lib/rankingOwnership";
 import { getRankingInteractionState, type RankingScope } from "../lib/rankingPhasePermissions";
@@ -167,7 +168,6 @@ const PHASE_NOTICE_MS = 8000;
 const PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD = 3;
 const MAX_TASK_PANES = 3;
 const RANK_OPTION_UNCHANGED = "unchanged";
-const RANKING_CUTOFF_DROP_PREFIX = "ranking-cutoff:";
 const CAPSTONE_TASK_ID = "multimedia-hci-capstone";
 const CAPSTONE_TASK_TITLE = "Multimedia and Human Computer Interaction Capstone";
 const CAPSTONE_TASK_DETAIL = "Upload an XLSX/CSV/TSV item list with topic and discription columns, then rank the uploaded topics by importance. Two-row topic/discription sheets are also supported.";
@@ -1078,7 +1078,7 @@ function SortableLostAtSeaItem({
 			)}
 			<span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-0.5 leading-5">
 				{item.componentLabel && !item.label.includes(item.componentLabel) && (
-					<span className="inline-flex shrink-0 rounded-full border border-muted-foreground/20 bg-muted/60 px-2 py-0.5 text-[11px] font-semibold leading-4 text-muted-foreground">
+					<span className="inline-flex shrink-0 rounded-full border border-muted-foreground/20 bg-muted/60 px-2 py-0.5 text-xs font-semibold leading-4 text-muted-foreground">
 						{item.componentLabel}
 					</span>
 				)}
@@ -2023,9 +2023,10 @@ function TaskPane({
 	collapsedDirection?: TaskSplitDirection;
 }) {
 	return (
-		<section
+		<div
 			className={cn("grid h-full min-h-0 min-w-0 overflow-hidden rounded-lg border bg-card", isCollapsed ? "grid-rows-[minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]")}
-			aria-label={isCollapsed ? `${TASK_PANE_CONTENT_LABELS[pane.content]} 已收合` : TASK_PANE_CONTENT_LABELS[pane.content]}
+			role={isCollapsed ? "region" : undefined}
+			aria-label={isCollapsed ? `${TASK_PANE_CONTENT_LABELS[pane.content]} 已收合` : undefined}
 		>
 			<header
 				className={cn(
@@ -2053,7 +2054,7 @@ function TaskPane({
 				)}
 			</header>
 			<div className={cn("min-h-0 overflow-hidden p-2", isCollapsed && "hidden")}>{children}</div>
-		</section>
+		</div>
 	);
 }
 
@@ -2101,7 +2102,6 @@ export default function MeetingRoom() {
 	const [taskLoadStatus, setTaskLoadStatus] = useState<TaskLoadStatus>("loading");
 	const [taskLoadAttempt, setTaskLoadAttempt] = useState(0);
 	const isKeyboardNavigationRef = useKeyboardNavigationRef();
-	const [rankAnnouncement, setRankAnnouncement] = useState("");
 	const [phaseNotice, setPhaseNotice] = useState<SessionPhase | null>(null);
 	const [rankingError, setRankingError] = useState<string | null>(null);
 	const [isConnectionLost, setIsConnectionLost] = useState(false);
@@ -2169,6 +2169,16 @@ export default function MeetingRoom() {
 	const taskItemsById = useMemo(() => Object.fromEntries(taskItems.map(item => [item.id, item])), [taskItems]);
 	const defaultItemIds = useMemo(() => taskItems.map(item => item.id), [taskItems]);
 	const publicRankIndexById = useMemo(() => createRankIndexById(publicItems), [publicItems]);
+	const wasConnectionLostRef = useRef(false);
+	useEffect(() => {
+		// The banner about the lost connection just disappears, which nobody hears.
+		if (wasConnectionLostRef.current && !isConnectionLost && isConnected) announce("已恢復連線。");
+		wasConnectionLostRef.current = isConnectionLost;
+	}, [isConnected, isConnectionLost]);
+	const publicListRef = useRef<{ order: string[]; isShown: boolean }>({ order: [], isShown: false });
+	useEffect(() => {
+		publicListRef.current = { order: publicItems.map(item => item.id), isShown: isGroupPhase(currentPhase) };
+	}, [currentPhase, publicItems]);
 	const publicRankingInteractionState = getRankingInteractionState("public", currentPhase);
 	const shouldHighlightRankConflict = publicRankingInteractionState !== "hidden";
 	const publicRankingLimit = getActiveRankingLimit(taskId, currentPhase, taskRankingLimit, publicItems.length);
@@ -2529,7 +2539,11 @@ export default function MeetingRoom() {
 
 	const handleRankingDragEnd = (scope: RankingScope, event: DragEndEvent) => {
 		const { active, over } = event;
-		if (!over || active.id === over.id || !moveRankedItem(scope, active.id, over.id)) {
+		const scopedItems = scope === "private" ? privateItems : publicItems;
+		const isMoved = !!over && active.id !== over.id && moveRankedItem(scope, active.id, over.id);
+		// A move that was refused shows an error, which is read out by itself.
+		if (isMoved || !over || active.id === over.id) announce(describeRankingDrop(scopedItems, active.id, isMoved ? over.id : active.id));
+		if (!isMoved) {
 			handleRankingDragCancel(scope);
 			return;
 		}
@@ -2540,7 +2554,7 @@ export default function MeetingRoom() {
 	const handleRankSelect = (scope: RankingScope, itemId: string, value: string) => {
 		if (value === RANK_OPTION_UNCHANGED) {
 			if (moveRankedItem(scope, itemId, getRankingCutoffDropId(scope))) {
-				setRankAnnouncement("項目改為不改動。");
+				announce(describeRankingDrop(scope === "private" ? privateItems : publicItems, itemId, getRankingCutoffDropId(scope)));
 			}
 			return;
 		}
@@ -2550,7 +2564,7 @@ export default function MeetingRoom() {
 		// The first unchanged item already sits at the next rank; choosing that rank still has to include it.
 		const joinsRanking = changeCount !== undefined && scopedItems.findIndex(item => item.id === itemId) >= changeCount;
 		if (target && (target.id !== itemId || joinsRanking) && moveRankedItem(scope, itemId, target.id)) {
-			setRankAnnouncement(`「${scopedItems.find(item => item.id === itemId)?.label ?? "項目"}」移到第 ${value} 名。`);
+			announce(`「${scopedItems.find(item => item.id === itemId)?.label ?? "項目"}」移到第 ${value} 名。`);
 		}
 	};
 
@@ -2749,6 +2763,7 @@ export default function MeetingRoom() {
 				if (nextPhase) {
 					setCurrentPhase(nextPhase);
 					setPhaseNotice(nextPhase);
+					announce(`已進入 ${getSessionPhaseLabel(nextPhase)}。${getSessionPhaseHint(nextPhase)}`);
 					setRankingCompletionState(current =>
 						current
 							? {
@@ -2862,9 +2877,16 @@ export default function MeetingRoom() {
 				pendingRankingRef.current[scope] = nextRanking;
 				return;
 			}
+			// Own moves are already in the list, so a difference comes from someone else.
+			const { order, isShown } = publicListRef.current;
+			if (scope === "public" && isShown) {
+				const moved = findMovedItem(order, nextRanking.items);
+				const label = moved && taskItemsById[String(moved.id)]?.label;
+				if (moved && label) announce(`Public 排序更新：「${label}」第 ${moved.rank} 名。`, { key: "public-ranking", delayMs: 1500 });
+			}
 			applyRankingSnapshot(scope, nextRanking);
 		}
-	}, [applyRankingSnapshot, applyUploadedTaskItems, lastMessage]);
+	}, [applyRankingSnapshot, applyUploadedTaskItems, lastMessage, taskItemsById]);
 
 	const privateBoardUnreadCount = privateBoardIdeaBlockUnreadState.count;
 	const privateBoardUnreadCountLabel = formatUnreadCount(privateBoardUnreadCount);
@@ -2931,14 +2953,13 @@ export default function MeetingRoom() {
 	return (
 		<main
 			className={cn(
-				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-[var(--jitsi-height)_auto_var(--notes-height)_auto] xl:gap-x-4 xl:gap-y-0 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
+				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background max-sm:min-h-[30rem] rail:min-h-[20rem] p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-[var(--jitsi-height)_auto_var(--notes-height)_auto] xl:gap-x-4 xl:gap-y-0 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
 				isJitsiFocused && "xl:gap-x-0"
 			)}
 			style={meetingLayoutStyle}
 		>
-			<div className="sr-only" role="status">
-				{rankAnnouncement}
-			</div>
+			{/* The task name is only shown with the task itself; the other phone views need a main heading as well. */}
+			{isCompactLayout && activeView !== "task" && <h1 className="sr-only">{taskTitle}</h1>}
 			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
 			<nav
 				className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:left-2 focus-within:top-2 focus-within:z-[80] focus-within:flex focus-within:gap-2 focus-within:rounded-md focus-within:border focus-within:bg-background focus-within:p-2 focus-within:shadow-md"

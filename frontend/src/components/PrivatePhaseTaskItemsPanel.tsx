@@ -4,8 +4,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { Check, ChevronDown, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { announce } from "../lib/announce";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
-import { createRankingAnnouncements, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
+import { createRankingAnnouncements, describeRankingDrop, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
 import { getActionReferenceDescription, getComponentReferenceCategoryLabel, getComponentReferenceDescription, groupComponentReferenceOptions } from "../lib/taskItemReference";
 import { cn } from "../lib/utils";
 import {
@@ -145,7 +146,7 @@ function KeywordChip({
 			title={description}
 		>
 			{showCategoryLabel && categoryLabel && (
-				<span className="shrink-0 rounded border border-cyan-600/30 bg-white/60 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-cyan-800 dark:border-cyan-200/30 dark:bg-cyan-950/40 dark:text-cyan-100">
+				<span className="shrink-0 rounded border border-cyan-600/30 bg-white/60 px-1.5 py-0.5 text-xs font-semibold leading-none text-cyan-800 dark:border-cyan-200/30 dark:bg-cyan-950/40 dark:text-cyan-100">
 					{categoryLabel}
 				</span>
 			)}
@@ -411,6 +412,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					})
 				);
 				setItems(current => sortPrivatePhaseTaskItems(current.map(item => (item.id === updatedItem.id ? updatedItem : item))));
+				announce(`已更新「${updatedItem.statement}」。`);
 			} else {
 				const createdItem = await trackChange(
 					changeKey,
@@ -422,6 +424,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					})
 				);
 				setItems(current => sortPrivatePhaseTaskItems([...current, createdItem]));
+				announce(`已新增「${createdItem.statement}」，共 ${items.length + 1} 項。`);
 			}
 			resetForm();
 		} catch (saveError) {
@@ -492,6 +495,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		let hasFailed = false;
 		try {
 			await trackChange(changeKey, deletePrivatePhaseTaskItem(sessionId, participantUserId, itemId));
+			announce(`已刪除「${previousItems.find(item => item.id === itemId)?.statement ?? "項目"}」，剩 ${previousItems.length - 1} 項。`);
 		} catch (deleteError) {
 			hasFailed = true;
 			setItems(previousItems);
@@ -555,7 +559,15 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
 	);
 	const handleDragEnd = ({ active, over }: DragEndEvent) => {
-		if (over) void moveTaskItem(Number(active.id), sortedItems.findIndex(item => item.id === over.id) + 1);
+		if (!over) return;
+		announce(
+			describeRankingDrop(
+				sortedItems.map(item => ({ id: item.id, label: item.statement })),
+				active.id,
+				over.id
+			)
+		);
+		void moveTaskItem(Number(active.id), sortedItems.findIndex(item => item.id === over.id) + 1);
 	};
 
 	return (
@@ -563,7 +575,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 			<div ref={scrollRef} className="scroll-fade grid min-h-0 content-start gap-4 overflow-y-auto">
 				<div ref={listRef} className="grid gap-2" aria-label="優先改善項目清單">
 					<div className="flex items-center justify-between gap-3">
-						<h3 className="sr-only">優先改善項目</h3>
+						<h2 className="sr-only">優先改善項目</h2>
 						<p className="text-[13px] leading-5 text-muted-foreground max-sm:text-xs">{items.length > 0 ? <>拖曳或點名次調整，全部帶入下一階段</> : "列出你想改善的地方"}</p>
 						<span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
 							{items.length >= requiredItemCount && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
@@ -572,7 +584,9 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					</div>
 					{isLoading && <div className="grid min-h-24 place-items-center rounded-lg border border-dashed text-sm text-muted-foreground">載入中</div>}
 					{!isLoading && items.length === 0 && (
-						<p className="rounded-lg border border-dashed px-3 py-2 text-sm leading-6 text-muted-foreground">{selectedComponent ? "尚無項目。選好改善動作後，按下方的「新增」。" : "尚無項目"}</p>
+						<p className={cn("rounded-lg border border-dashed px-3 py-2 text-sm leading-6 text-muted-foreground", !selectedComponent && "max-sm:hidden")}>
+							{selectedComponent ? "尚無項目。選好改善動作後，按下方的「新增」。" : "尚無項目"}
+						</p>
 					)}
 					{!isLoading && (
 						<DndContext
@@ -590,7 +604,10 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 										itemCount={sortedItems.length}
 										isMoving={movingItemId === item.id}
 										isDeleting={isBusy}
-										onMove={(itemId, rank) => void moveTaskItem(itemId, rank)}
+										onMove={(itemId, rank) => {
+											announce(`「${item.statement}」移到第 ${rank} 名。`);
+											void moveTaskItem(itemId, rank);
+										}}
 										onEdit={editTaskItem}
 										onDelete={itemId => void deleteTaskItem(itemId)}
 									/>
@@ -600,11 +617,16 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 					)}
 				</div>
 
-				<div ref={builderRef} className={cn("grid scroll-mt-1 gap-4 rounded-md border bg-muted/40 p-3", !isBuilderOpen && "hidden")} role="group" aria-label="建立第一階段改善項目">
+				<div
+					ref={builderRef}
+					className={cn("grid scroll-mt-1 gap-4 rounded-md border bg-muted/40 p-3 max-sm:gap-2 max-sm:p-2", !isBuilderOpen && "hidden")}
+					role="group"
+					aria-label="建立第一階段改善項目"
+				>
 					<>
 						<div className="grid gap-2">
 							<div className="flex items-center justify-between gap-2">
-								<h4 className="text-sm font-semibold">1. 海報元件{selectedComponent && <span className="font-normal text-muted-foreground">：{selectedComponent.label_zh}</span>}</h4>
+								<h3 className="text-sm font-semibold">1. 海報元件{selectedComponent && <span className="font-normal text-muted-foreground">：{selectedComponent.label_zh}</span>}</h3>
 								{selectedComponent && !isComponentListOpen && (
 									<Button type="button" variant="outline" size="sm" onClick={() => setIsComponentListOpen(true)}>
 										更換元件
@@ -632,7 +654,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							</div>
 						</div>
 						<div data-section-label="改善動作" className="grid gap-2">
-							<h4 className={cn("text-sm font-semibold", !selectedComponent && "text-muted-foreground")}>2. 改善動作</h4>
+							<h3 className={cn("text-sm font-semibold", !selectedComponent && "text-muted-foreground")}>2. 改善動作</h3>
 							{!selectedComponent && <p className="text-sm leading-6 text-muted-foreground">先在上面選一個海報元件</p>}
 							{selectedComponent && (
 								<div className="flex flex-wrap gap-2">

@@ -10,12 +10,13 @@ const buttonVariants = cva(
 		variants: {
 			variant: {
 				// Fades to the same white as an unavailable `outline` button, so it does not look like one that works.
-				default: "bg-primary text-primary-foreground shadow hover:bg-primary/90 disabled:bg-background disabled:text-foreground disabled:shadow-[inset_0_0_0_1px_hsl(var(--border))]",
+				default:
+					"forced-colors:[border:1px_solid] bg-primary text-primary-foreground shadow hover:bg-primary/90 disabled:bg-background disabled:text-foreground disabled:shadow-[inset_0_0_0_1px_hsl(var(--border))]",
 				// Marks what is selected or active now, so that solid navy always means an action.
 				current: "border border-primary bg-primary/10 font-semibold text-primary hover:bg-primary/15",
 				// The tab or page being shown, inside a grey track. `current` is for a chosen setting.
-				tab: "bg-background font-semibold text-foreground shadow-sm hover:bg-background",
-				destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+				tab: "forced-colors:[border:2px_solid_Highlight] bg-background font-semibold text-foreground shadow-sm hover:bg-background",
+				destructive: "forced-colors:[border:1px_solid] bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
 				outline: "border bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
 				ghost: "hover:bg-accent hover:text-accent-foreground",
 				link: "text-primary underline-offset-4 hover:underline"

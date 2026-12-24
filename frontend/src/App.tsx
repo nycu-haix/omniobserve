@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import "./App.css";
 import { AdminPage } from "./components/AdminPage";
 import { HomePage } from "./components/HomePage";
+import { LiveAnnouncer } from "./components/LiveAnnouncer";
 import MeetingRoom from "./components/MeetingRoom";
 import { getDefaultRoomName } from "./lib/defaultRoomName";
 
@@ -29,11 +30,12 @@ function App() {
 		document.title = shouldOpenMeeting ? `OmniObserve Meeting - ${roomName}` : "OmniObserve";
 	}, [isAdminPage, roomName, shouldOpenMeeting]);
 
-	if (isAdminPage) {
-		return <AdminPage />;
-	}
-
-	return shouldOpenMeeting ? <MeetingRoom /> : <HomePage />;
+	return (
+		<>
+			<LiveAnnouncer />
+			{isAdminPage ? <AdminPage /> : shouldOpenMeeting ? <MeetingRoom /> : <HomePage />}
+		</>
+	);
 }
 
 export default App;
