@@ -44,7 +44,7 @@ import { getKeyboardShortcutTarget, isEditableShortcutTarget, shouldHandleExperi
 import { getNextMicModeAfterPublicActivation } from "../lib/micMode";
 import { isValidParticipantId } from "../lib/participantDefaults";
 import { getParticipantTranscriptionEnabled } from "../lib/presenceParticipants";
-import { createRankingAnnouncements, describePlace, describeServerMove, RANKING_CUTOFF_DROP_PREFIX, RANKING_INSTRUCTIONS, type ServerRanking } from "../lib/rankingAnnouncements";
+import { createRankingAnnouncements, describePlace, findServerMove, RANKING_CUTOFF_DROP_PREFIX, RANKING_INSTRUCTIONS, type ServerRanking } from "../lib/rankingAnnouncements";
 import { getRankingComponentGroups } from "../lib/rankingComponentGroups";
 import { getRankingOwnerLabel, isOwnedRankingItem } from "../lib/rankingOwnership";
 import { getRankingInteractionState, type RankingScope } from "../lib/rankingPhasePermissions";
@@ -2176,11 +2176,31 @@ export default function MeetingRoom() {
 		wasConnectionLostRef.current = isConnectionLost;
 	}, [isConnected, isConnectionLost]);
 	const publicServerRankingRef = useRef<ServerRanking | null>(null);
+	const movedByOthersRef = useRef<string | null>(null);
+	const publicListRef = useRef<{ items: LostAtSeaItem[]; changeCount?: number }>({ items: [] });
+	const announceMoveByOthers = useCallback(() => {
+		announce(
+			() => {
+				// While an item is held the list does not show the change yet; the end of the drag asks again.
+				if (isDraggingRef.current.public) return null;
+				const { items, changeCount } = publicListRef.current;
+				const index = items.findIndex(item => item.id === movedByOthersRef.current);
+				movedByOthersRef.current = null;
+				// Nothing is said about who made the move, or about a list that is not on the screen.
+				if (index < 0 || !publicRankingScrollRef.current?.getClientRects().length) return null;
+				return `Public 排序更新：${describePlace(items[index].label, index + 1, changeCount)}`;
+			},
+			{ key: "public-ranking", delayMs: 1500 }
+		);
+	}, []);
 	const publicRankingInteractionState = getRankingInteractionState("public", currentPhase);
 	const shouldHighlightRankConflict = publicRankingInteractionState !== "hidden";
 	const publicRankingLimit = getActiveRankingLimit(taskId, currentPhase, taskRankingLimit, publicItems.length);
 	const privateRankingLimit = getActiveRankingLimit(taskId, currentPhase, taskRankingLimit, privateItems.length);
 	const publicChangeCount = normalizeRankingChangeCount(publicRankingChangeCount, publicRankingLimit, publicItems.length);
+	useEffect(() => {
+		publicListRef.current = { items: publicItems, changeCount: publicChangeCount };
+	}, [publicChangeCount, publicItems]);
 	const privateChangeCount = normalizeRankingChangeCount(privateRankingChangeCount, privateRankingLimit, privateItems.length);
 	const meetingLayoutStyle = {
 		// The video and the notes share the right column; it closes only when both are hidden.
@@ -2527,6 +2547,7 @@ export default function MeetingRoom() {
 
 	const handleRankingDragCancel = (scope: RankingScope) => {
 		isDraggingRef.current[scope] = false;
+		if (scope === "public" && movedByOthersRef.current) announceMoveByOthers();
 		const pendingRanking = pendingRankingRef.current[scope];
 		if (pendingRanking) {
 			applyRankingSnapshot(scope, pendingRanking);
@@ -2540,15 +2561,21 @@ export default function MeetingRoom() {
 		if (!isMoved) {
 			// A move that was refused shows an error, which is read out by itself.
 			if (!over || active.id === over.id) {
+				// An update that arrived meanwhile is shown as soon as the item is let go.
+				const pending = pendingRankingRef.current[scope];
 				const scopedItems = scope === "private" ? privateItems : publicItems;
-				const index = scopedItems.findIndex(item => item.id === active.id);
-				if (index >= 0) announce(describePlace(scopedItems[index].label, index + 1, scope === "private" ? privateChangeCount : publicChangeCount));
+				const rank = (pending ? pending.items.indexOf(String(active.id)) : scopedItems.findIndex(item => item.id === active.id)) + 1;
+				const label = scopedItems.find(item => item.id === active.id)?.label;
+				const limit = scope === "private" ? privateRankingLimit : publicRankingLimit;
+				const changeCount = pending ? normalizeRankingChangeCount(pending.change_count, limit, pending.items.length) : scope === "private" ? privateChangeCount : publicChangeCount;
+				if (rank > 0 && label) announce(describePlace(label, rank, changeCount));
 			}
 			handleRankingDragCancel(scope);
 			return;
 		}
 		isDraggingRef.current[scope] = false;
 		pendingRankingRef.current[scope] = null;
+		if (scope === "public" && movedByOthersRef.current) announceMoveByOthers();
 	};
 
 	const handleRankSelect = (scope: RankingScope, itemId: string, value: string) => {
@@ -2805,6 +2832,8 @@ export default function MeetingRoom() {
 
 			const publicRanking = lastMessage.public_ranking ?? (lastMessage.ranking ? { revision: lastMessage.revision, items: lastMessage.ranking.items } : null);
 			const privateRanking = lastMessage.private_ranking;
+			// Before the branch for sessions with their own items, which leaves early.
+			if (publicRanking) publicServerRankingRef.current = publicRanking;
 			if (isTaskConfigItemList(lastMessage.ranking_items)) {
 				const nextTaskItems = lastMessage.ranking_items;
 				const nextTaskItemsById = Object.fromEntries(nextTaskItems.map(item => [item.id, item]));
@@ -2832,7 +2861,6 @@ export default function MeetingRoom() {
 				rankings.push(["private", privateRanking]);
 			}
 
-			if (publicRanking) publicServerRankingRef.current = publicRanking;
 			rankings.forEach(([scope, nextRanking]) => {
 				if (isDraggingRef.current[scope]) {
 					pendingRankingRef.current[scope] = nextRanking;
@@ -2878,10 +2906,12 @@ export default function MeetingRoom() {
 			if (scope === "public") {
 				const previous = publicServerRankingRef.current;
 				publicServerRankingRef.current = nextRanking;
-				// Own moves were announced when they were made. Nothing is said about who made a move, or while the list is not shown.
-				const isListShown = () => !!publicRankingScrollRef.current?.getClientRects().length;
-				const message = previous && lastMessage.updatedBy !== participantId && isListShown() && describeServerMove(previous, nextRanking, id => taskItemsById[id]?.label);
-				if (message) announce(message, { key: "public-ranking", delayMs: 1500, isStillTrue: isListShown });
+				// Own moves were announced when they were made.
+				const movedId = previous && lastMessage.updatedBy !== participantId ? findServerMove(previous, nextRanking) : null;
+				if (movedId) {
+					movedByOthersRef.current = movedId;
+					announceMoveByOthers();
+				}
 			}
 			if (isDraggingRef.current[scope]) {
 				pendingRankingRef.current[scope] = nextRanking;
@@ -2889,7 +2919,7 @@ export default function MeetingRoom() {
 			}
 			applyRankingSnapshot(scope, nextRanking);
 		}
-	}, [applyRankingSnapshot, applyUploadedTaskItems, lastMessage, participantId, taskItemsById]);
+	}, [announceMoveByOthers, applyRankingSnapshot, applyUploadedTaskItems, lastMessage, participantId]);
 
 	const privateBoardUnreadCount = privateBoardIdeaBlockUnreadState.count;
 	const privateBoardUnreadCountLabel = formatUnreadCount(privateBoardUnreadCount);

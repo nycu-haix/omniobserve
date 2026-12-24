@@ -2963,7 +2963,7 @@ export function AdminPage() {
 					</div>
 					<div
 						// Without cues to send there is nothing to focus inside, so the list itself has to be reachable to scroll it with the keyboard.
-						tabIndex={isExperimentalCondition && adminConnected ? undefined : 0}
+						tabIndex={isExperimentalCondition && adminConnected ? -1 : 0}
 						role="group"
 						aria-label="想法清單"
 						className="min-w-0 shrink-0 p-3 max-md:p-2 max-md:[&_article]:p-2 md:scroll-fade md:pb-5 md:overflow-y-auto split:min-h-48 split:flex-1 xl:min-h-48 xl:flex-1"

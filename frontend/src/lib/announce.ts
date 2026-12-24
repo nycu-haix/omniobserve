@@ -7,9 +7,10 @@ export interface AnnounceOptions {
 	key?: string;
 	/** Wait this long, so that a burst of changes ends in one message. */
 	delayMs?: number;
-	/** Asked when the wait is over: false when the message is no longer about something on the screen. */
-	isStillTrue?: () => boolean;
 }
+
+/** A function is asked for the words when the wait is over, so that they fit what is on the screen then; null says nothing. */
+export type AnnounceMessage = string | (() => string | null);
 
 /** Messages of the same moment are read together; a second write would cut off the first. */
 const JOIN_MS = 120;
@@ -33,13 +34,15 @@ export function createAnnouncer(write: (text: string) => void) {
 		clearTimeout(clearTimer);
 		clearTimer = setTimeout(() => write((lastText = "")), CLEAR_MS);
 	};
-	const add = (message: string) => {
-		messages.push(message);
+	const add = (message: AnnounceMessage) => {
+		const text = typeof message === "string" ? message : message();
+		if (text === null) return;
+		messages.push(text);
 		joinTimer ??= setTimeout(flush, JOIN_MS);
 	};
 
 	return {
-		announce(message: string, { key, delayMs = 0, isStillTrue }: AnnounceOptions = {}) {
+		announce(message: AnnounceMessage, { key, delayMs = 0 }: AnnounceOptions = {}) {
 			if (!key) {
 				add(message);
 				return;
@@ -49,7 +52,7 @@ export function createAnnouncer(write: (text: string) => void) {
 				key,
 				setTimeout(() => {
 					waiting.delete(key);
-					if (!isStillTrue || isStillTrue()) add(message);
+					add(message);
 				}, delayMs)
 			);
 		},

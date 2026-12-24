@@ -34,22 +34,20 @@ export interface ServerRanking {
 }
 
 /**
- * What changed between two orders that the server sent one after the other, or null when no single move explains it.
+ * The item that was moved between two orders that the server sent one after the other, or null when no single move explains it.
  * Never compare with the list on the screen: that one already shows own moves which the server has not confirmed yet.
  */
-export function describeServerMove(before: ServerRanking, after: ServerRanking, labelOf: (id: string) => string | undefined): string | null {
+export function findServerMove(before: ServerRanking, after: ServerRanking): string | null {
 	const ranked = ({ items, change_count }: ServerRanking) => items.slice(0, change_count ?? items.length);
 	const joined = ranked(after).filter(id => !ranked(before).includes(id));
 	const left = ranked(before).filter(id => !ranked(after).includes(id));
 	if (before.items.length !== after.items.length || joined.length > 1 || left.length > 1) return null;
 	// An item that joins a full ranking pushes another one out; the one that joined is the one that was moved.
-	const movedId = joined[0] ?? left[0] ?? findMovedItem(before.items, after.items)?.id;
-	const label = movedId === undefined ? undefined : labelOf(String(movedId));
-	if (!label) return null;
-	const rank = after.items.indexOf(String(movedId)) + 1;
-	const isAmongUnchanged = after.change_count !== undefined && rank > after.change_count;
-	if (isAmongUnchanged && left.length === 0) return null;
-	return `Public 排序更新：${describePlace(label, rank, after.change_count)}`;
+	const crossed = joined[0] ?? left[0];
+	if (crossed !== undefined) return crossed;
+	const moved = findMovedItem(before.items, after.items);
+	// Unchanged items have no order that is shown.
+	return moved && moved.rank <= (after.change_count ?? after.items.length) ? String(moved.id) : null;
 }
 
 let lastOverId: UniqueIdentifier | null = null;

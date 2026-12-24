@@ -89,7 +89,7 @@
 	/* At high zoom the page itself scrolls; what gets the focus must not stop behind the bar at the bottom. */
 	@media (max-width: 639px) {
 		html:has([data-fixed-nav]) {
-			scroll-padding-bottom: 4rem;
+			scroll-padding-bottom: calc(3.5rem + max(0.25rem, env(safe-area-inset-bottom)));
 		}
 	}
 
