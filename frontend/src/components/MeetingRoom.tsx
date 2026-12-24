@@ -1188,6 +1188,12 @@ function LostAtSeaRankingPanel({
 	// A dragged row lengthens a list that fits exactly; scrolling along with it would push the other rows away.
 	const [isScrollable, setIsScrollable] = useState(false);
 	const releasePointRef = useRef<{ x: number; y: number } | null>(null);
+	// A list that leaves the screen while an item is held may never report the end of the drag.
+	const cancelDragRef = useRef(onDragCancel);
+	useEffect(() => {
+		cancelDragRef.current = onDragCancel;
+	});
+	useEffect(() => () => cancelDragRef.current(), []);
 	useEffect(() => {
 		const rememberRelease = (event: MouseEvent | TouchEvent) => {
 			const point = "changedTouches" in event ? event.changedTouches[0] : event;
@@ -2175,6 +2181,11 @@ export default function MeetingRoom() {
 		if (wasConnectionLostRef.current && !isConnectionLost && isConnected) announce("已恢復連線。");
 		wasConnectionLostRef.current = isConnectionLost;
 	}, [isConnected, isConnectionLost]);
+	// A drag that began before the phase changed still ends with the handlers from back then.
+	const currentPhaseRef = useRef(currentPhase);
+	useEffect(() => {
+		currentPhaseRef.current = currentPhase;
+	}, [currentPhase]);
 	const publicServerRankingRef = useRef<ServerRanking | null>(null);
 	const movedByOthersRef = useRef<string | null>(null);
 	const publicListRef = useRef<{ items: LostAtSeaItem[]; changeCount?: number }>({ items: [] });
@@ -2557,6 +2568,11 @@ export default function MeetingRoom() {
 
 	const handleRankingDragEnd = (scope: RankingScope, event: DragEndEvent) => {
 		const { active, over } = event;
+		// The host may have moved on while the item was held; a list that is locked by now must not change.
+		if (getRankingInteractionState(scope, currentPhaseRef.current) !== "editable") {
+			handleRankingDragCancel(scope);
+			return;
+		}
 		const isMoved = !!over && active.id !== over.id && moveRankedItem(scope, active.id, over.id);
 		if (!isMoved) {
 			// A move that was refused shows an error, which is read out by itself.
@@ -2626,18 +2642,30 @@ export default function MeetingRoom() {
 			return false;
 		}
 
-		const updateItems = (current: LostAtSeaItem[]) => {
-			return moveRankingItem(current, activeId, newIndex);
-		};
+		// The server applies this move to its own latest order, so an update that arrived during the drag comes first here as well.
+		const pending = pendingRankingRef.current[scope];
+		const latestItems = pending ? createRankedItems(pending.items, taskItemsById, defaultItemIds) : currentItems;
+		const shownChangeCount = pending
+			? getNextRankingChangeCount({
+					currentChangeCount: normalizeRankingChangeCount(pending.change_count, rankingLimit, latestItems.length),
+					rankingLimit,
+					itemCount: latestItems.length,
+					oldIndex: latestItems.findIndex(item => item.id === activeId),
+					targetIndex: newIndex
+				})
+			: nextChangeCount;
+		const updateItems = (current: LostAtSeaItem[]) => moveRankingItem(pending ? latestItems : current, activeId, newIndex);
 
 		if (scope === "private") {
 			setPrivateItems(updateItems);
-			setPrivateRankingChangeCount(nextChangeCount);
+			setPrivateRankingChangeCount(shownChangeCount);
 		} else {
 			setPublicItems(updateItems);
-			setPublicRankingChangeCount(nextChangeCount);
+			setPublicRankingChangeCount(shownChangeCount);
+			// The own message says where the item is; repeating it as an update would sound like someone else.
+			if (movedByOthersRef.current === activeId) movedByOthersRef.current = null;
 		}
-		announce(describePlace(currentItems[oldIndex].label, Math.min(newIndex, currentItems.length - 1) + 1, nextChangeCount));
+		announce(describePlace(currentItems[oldIndex].label, Math.min(newIndex, latestItems.length - 1) + 1, shownChangeCount));
 		return true;
 	};
 
@@ -3064,7 +3092,9 @@ export default function MeetingRoom() {
 						}}
 						onCapstoneItemUpload={handleCapstoneItemUpload}
 						renderPublicRanking={() => (
+							// The lists change places between phases. Without a key React would hand a held item from one list to the other.
 							<LostAtSeaRankingPanel
+								key="public"
 								scope="public"
 								title="Public 排序"
 								status="協作中"
@@ -3090,6 +3120,7 @@ export default function MeetingRoom() {
 						)}
 						renderPrivateRanking={() => (
 							<LostAtSeaRankingPanel
+								key="private"
 								scope="private"
 								title="Private 排序"
 								status={`${displayName} (${participantId})`}
