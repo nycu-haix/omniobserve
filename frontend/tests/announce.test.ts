@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAnnouncer } from "../src/lib/announce.ts";
-import { createRankingAnnouncements, describeRankingDrop, findMovedItem } from "../src/lib/rankingAnnouncements.ts";
+import { createRankingAnnouncements, describePlace, describeServerMove, findMovedItem } from "../src/lib/rankingAnnouncements.ts";
 
 test("messages of one moment are read together and old text goes away", t => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -64,13 +64,11 @@ test("the moved item is found in both directions", () => {
 	assert.equal(findMovedItem(["a", "b"], ["a", "b", "c"]), null);
 });
 
-test("a drop on the place for unchanged items is never described as a rank", () => {
+test("the place for unchanged items is named while dragging, and the end is left to the list", () => {
 	const items = [
 		{ id: 1, label: "放大「主標題」" },
 		{ id: 2, label: "移動「QR 碼」" }
 	];
-	assert.equal(describeRankingDrop(items, 1, "ranking-cutoff:private"), "「放大「主標題」」改為不改動。");
-	assert.equal(describeRankingDrop(items, 1, 2), "「放大「主標題」」放在第 2 名。");
 	const announcements = createRankingAnnouncements(items);
 	const event = (overId: string | number) => ({ active: { id: 1 }, over: { id: overId } }) as unknown as Parameters<typeof announcements.onDragOver>[0];
 	announcements.onDragStart(event(1));
@@ -78,4 +76,44 @@ test("a drop on the place for unchanged items is never described as a rank", () 
 	assert.equal(announcements.onDragOver(event("ranking-cutoff:private")), "「放大「主標題」」移到不改動。");
 	assert.equal(announcements.onDragOver(event(1)), "「放大「主標題」」移到第 1 名。");
 	assert.equal(announcements.onDragEnd(event(2)), undefined);
+});
+
+test("a place is described the way the row shows it", () => {
+	assert.equal(describePlace("甲", 6, 6), "「甲」放在第 6 名。");
+	assert.equal(describePlace("甲", 7, 5), "「甲」改為不改動。");
+	assert.equal(describePlace("甲", 15), "「甲」放在第 15 名。");
+});
+
+const labelOf = (id: string) => id.toUpperCase();
+const order = (items: string, change_count?: number) => ({ items: [...items], change_count });
+const told = (before: ReturnType<typeof order>, after: ReturnType<typeof order>) => describeServerMove(before, after, labelOf)?.replace("Public 排序更新：", "") ?? null;
+
+test("only what the server changed is told, also when moves cross", () => {
+	// Someone else puts b first while the own move of a to the end is still on its way.
+	assert.equal(told(order("abcdefg"), order("bacdefg")), "「B」放在第 1 名。");
+	assert.equal(told(order("bacdefg"), order("bcdefga")), "「A」放在第 7 名。");
+	assert.equal(told(order("abcdefg"), order("abcdefg")), null);
+	assert.equal(told(order("abcdefg"), order("gfedcba")), null);
+	assert.equal(told(order("abc"), order("abcd")), null);
+});
+
+test("moves across the line for unchanged items are told as such", () => {
+	assert.equal(told(order("abcdefg", 5), order("abcdfeg", 4)), "「E」改為不改動。");
+	assert.equal(told(order("abcdefg", 7), order("abcdefg", 6)), "「G」改為不改動。");
+	assert.equal(told(order("abcdefg", 5), order("abcdefg", 6)), "「F」放在第 6 名。");
+	assert.equal(told(order("abcdefg", 5), order("afbcdeg", 5)), "「F」放在第 2 名。");
+	assert.equal(told(order("abcdefg", 5), order("abcdegf", 5)), null);
+	assert.equal(told(order("abcdefg", 5), order("bacdefg", 5)), "「B」放在第 1 名。");
+});
+
+test("a message is dropped when it no longer applies at the end of its wait", t => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const written: string[] = [];
+	const { announce } = createAnnouncer(text => written.push(text));
+	let isShown = true;
+	announce("甲。", { key: "ranking", delayMs: 1500, isStillTrue: () => isShown });
+	isShown = false;
+	t.mock.timers.tick(1500);
+	t.mock.timers.tick(200);
+	assert.deepEqual(written, []);
 });

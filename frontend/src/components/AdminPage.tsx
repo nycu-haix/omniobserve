@@ -936,6 +936,8 @@ export function AdminPage() {
 	const nowTimer = useRef<number | undefined>(undefined);
 	const [rankingsCopyFailed, setRankingsCopyFailed] = useState(false);
 	const [historyStatus, setHistoryStatus] = useState<Partial<Record<HistorySource, HistoryStatus>>>({});
+	// Kept here, because the card with this list is built anew when it changes places on phones.
+	const [isLatestOpen, setIsLatestOpen] = useState(false);
 	const controlsScrollRef = useRef<HTMLDivElement | null>(null);
 	const [phaseUpdatedAt, setPhaseUpdatedAt] = useState<number | null>(null);
 	const [presenceUpdatedAt, setPresenceUpdatedAt] = useState<number | null>(null);
@@ -2237,7 +2239,7 @@ export function AdminPage() {
 			)}
 			{participants.some(person => ["test", "facilitator"].includes(person.participant_role)) && <p className="text-sm text-amber-900">Test、Facilitator 為非實驗角色。</p>}
 			{participants.some(person => latestTranscripts[person.id]) && (
-				<details className="mt-1 text-sm">
+				<details className="mt-1 text-sm" open={isLatestOpen} onToggle={event => setIsLatestOpen(event.currentTarget.open)}>
 					<summary className="cursor-pointer font-medium">每人最新逐字稿</summary>
 					{participants.map(participant => {
 						const latestTranscript = latestTranscripts[participant.id];
@@ -2512,6 +2514,7 @@ export function AdminPage() {
 				<nav
 					className="grid w-full grid-cols-3 gap-1 rounded-lg bg-muted p-1 max-md:grid-cols-[auto_1fr_1fr_1fr] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:rounded-none max-md:border-t max-md:bg-muted max-md:px-1.5 max-md:pt-1 max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))] md:w-80 xl:hidden short:p-0 short:text-[13px] split:grid-cols-2 rail:w-auto rail:md:!grid-cols-[auto_auto_auto] rail:md:[&_button]:px-2"
 					aria-label="管理頁面"
+					data-fixed-nav
 				>
 					<span className="self-center border-r px-2 text-[13px] font-medium text-slate-600 md:hidden">{conditionName || "—"}</span>
 					{(
@@ -2958,7 +2961,13 @@ export function AdminPage() {
 							</div>
 						)}
 					</div>
-					<div className="min-w-0 shrink-0 p-3 max-md:p-2 max-md:[&_article]:p-2 md:scroll-fade md:pb-5 md:overflow-y-auto split:min-h-48 split:flex-1 xl:min-h-48 xl:flex-1">
+					<div
+						// Without cues to send there is nothing to focus inside, so the list itself has to be reachable to scroll it with the keyboard.
+						tabIndex={isExperimentalCondition && adminConnected ? undefined : 0}
+						role="group"
+						aria-label="想法清單"
+						className="min-w-0 shrink-0 p-3 max-md:p-2 max-md:[&_article]:p-2 md:scroll-fade md:pb-5 md:overflow-y-auto split:min-h-48 split:flex-1 xl:min-h-48 xl:flex-1"
+					>
 						{filteredIdeaBlocks.length > 0 ? (
 							<div className="grid grid-cols-1 gap-3">
 								{filteredIdeaBlocks.map(block => {

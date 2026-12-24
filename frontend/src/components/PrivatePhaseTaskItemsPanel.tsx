@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { announce } from "../lib/announce";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
-import { createRankingAnnouncements, describeRankingDrop, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
+import { createRankingAnnouncements, describePlace, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
 import { getActionReferenceDescription, getComponentReferenceCategoryLabel, getComponentReferenceDescription, groupComponentReferenceOptions } from "../lib/taskItemReference";
 import { cn } from "../lib/utils";
 import {
@@ -543,6 +543,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 				)
 			);
 			setItems(sortPrivatePhaseTaskItems(savedItems));
+			announce(describePlace(movedItem.statement, rank));
 		} catch (moveError) {
 			setItems(currentItems);
 			console.error(moveError);
@@ -560,13 +561,8 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 	);
 	const handleDragEnd = ({ active, over }: DragEndEvent) => {
 		if (!over) return;
-		announce(
-			describeRankingDrop(
-				sortedItems.map(item => ({ id: item.id, label: item.statement })),
-				active.id,
-				over.id
-			)
-		);
+		const index = sortedItems.findIndex(item => item.id === over.id);
+		if (active.id === over.id && index >= 0) announce(describePlace(sortedItems[index].statement, index + 1));
 		void moveTaskItem(Number(active.id), sortedItems.findIndex(item => item.id === over.id) + 1);
 	};
 
@@ -604,10 +600,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 										itemCount={sortedItems.length}
 										isMoving={movingItemId === item.id}
 										isDeleting={isBusy}
-										onMove={(itemId, rank) => {
-											announce(`「${item.statement}」移到第 ${rank} 名。`);
-											void moveTaskItem(itemId, rank);
-										}}
+										onMove={(itemId, rank) => void moveTaskItem(itemId, rank)}
 										onEdit={editTaskItem}
 										onDelete={itemId => void deleteTaskItem(itemId)}
 									/>

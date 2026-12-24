@@ -7,6 +7,8 @@ export interface AnnounceOptions {
 	key?: string;
 	/** Wait this long, so that a burst of changes ends in one message. */
 	delayMs?: number;
+	/** Asked when the wait is over: false when the message is no longer about something on the screen. */
+	isStillTrue?: () => boolean;
 }
 
 /** Messages of the same moment are read together; a second write would cut off the first. */
@@ -37,7 +39,7 @@ export function createAnnouncer(write: (text: string) => void) {
 	};
 
 	return {
-		announce(message: string, { key, delayMs = 0 }: AnnounceOptions = {}) {
+		announce(message: string, { key, delayMs = 0, isStillTrue }: AnnounceOptions = {}) {
 			if (!key) {
 				add(message);
 				return;
@@ -47,7 +49,7 @@ export function createAnnouncer(write: (text: string) => void) {
 				key,
 				setTimeout(() => {
 					waiting.delete(key);
-					add(message);
+					if (!isStillTrue || isStillTrue()) add(message);
 				}, delayMs)
 			);
 		},

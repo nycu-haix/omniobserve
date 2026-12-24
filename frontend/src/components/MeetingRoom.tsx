@@ -44,7 +44,7 @@ import { getKeyboardShortcutTarget, isEditableShortcutTarget, shouldHandleExperi
 import { getNextMicModeAfterPublicActivation } from "../lib/micMode";
 import { isValidParticipantId } from "../lib/participantDefaults";
 import { getParticipantTranscriptionEnabled } from "../lib/presenceParticipants";
-import { createRankingAnnouncements, describeRankingDrop, findMovedItem, RANKING_CUTOFF_DROP_PREFIX, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
+import { createRankingAnnouncements, describePlace, describeServerMove, RANKING_CUTOFF_DROP_PREFIX, RANKING_INSTRUCTIONS, type ServerRanking } from "../lib/rankingAnnouncements";
 import { getRankingComponentGroups } from "../lib/rankingComponentGroups";
 import { getRankingOwnerLabel, isOwnedRankingItem } from "../lib/rankingOwnership";
 import { getRankingInteractionState, type RankingScope } from "../lib/rankingPhasePermissions";
@@ -801,7 +801,7 @@ function getTaskPaneContentAvailability(content: TaskPaneContent, phase: Session
 	return true;
 }
 
-function isRankingStateMessage(message: object | null): message is { type: "ranking_state"; scope?: RankingScope; revision: number; items: string[]; change_count?: number } {
+function isRankingStateMessage(message: object | null): message is { type: "ranking_state"; scope?: RankingScope; updatedBy?: string; revision: number; items: string[]; change_count?: number } {
 	return !!message && "type" in message && message.type === "ranking_state" && "items" in message && Array.isArray(message.items);
 }
 
@@ -2175,10 +2175,7 @@ export default function MeetingRoom() {
 		if (wasConnectionLostRef.current && !isConnectionLost && isConnected) announce("已恢復連線。");
 		wasConnectionLostRef.current = isConnectionLost;
 	}, [isConnected, isConnectionLost]);
-	const publicListRef = useRef<{ order: string[]; isShown: boolean }>({ order: [], isShown: false });
-	useEffect(() => {
-		publicListRef.current = { order: publicItems.map(item => item.id), isShown: isGroupPhase(currentPhase) };
-	}, [currentPhase, publicItems]);
+	const publicServerRankingRef = useRef<ServerRanking | null>(null);
 	const publicRankingInteractionState = getRankingInteractionState("public", currentPhase);
 	const shouldHighlightRankConflict = publicRankingInteractionState !== "hidden";
 	const publicRankingLimit = getActiveRankingLimit(taskId, currentPhase, taskRankingLimit, publicItems.length);
@@ -2539,11 +2536,14 @@ export default function MeetingRoom() {
 
 	const handleRankingDragEnd = (scope: RankingScope, event: DragEndEvent) => {
 		const { active, over } = event;
-		const scopedItems = scope === "private" ? privateItems : publicItems;
 		const isMoved = !!over && active.id !== over.id && moveRankedItem(scope, active.id, over.id);
-		// A move that was refused shows an error, which is read out by itself.
-		if (isMoved || !over || active.id === over.id) announce(describeRankingDrop(scopedItems, active.id, isMoved ? over.id : active.id));
 		if (!isMoved) {
+			// A move that was refused shows an error, which is read out by itself.
+			if (!over || active.id === over.id) {
+				const scopedItems = scope === "private" ? privateItems : publicItems;
+				const index = scopedItems.findIndex(item => item.id === active.id);
+				if (index >= 0) announce(describePlace(scopedItems[index].label, index + 1, scope === "private" ? privateChangeCount : publicChangeCount));
+			}
 			handleRankingDragCancel(scope);
 			return;
 		}
@@ -2553,9 +2553,7 @@ export default function MeetingRoom() {
 
 	const handleRankSelect = (scope: RankingScope, itemId: string, value: string) => {
 		if (value === RANK_OPTION_UNCHANGED) {
-			if (moveRankedItem(scope, itemId, getRankingCutoffDropId(scope))) {
-				announce(describeRankingDrop(scope === "private" ? privateItems : publicItems, itemId, getRankingCutoffDropId(scope)));
-			}
+			moveRankedItem(scope, itemId, getRankingCutoffDropId(scope));
 			return;
 		}
 		const scopedItems = scope === "private" ? privateItems : publicItems;
@@ -2563,8 +2561,8 @@ export default function MeetingRoom() {
 		const target = scopedItems[Number(value) - 1];
 		// The first unchanged item already sits at the next rank; choosing that rank still has to include it.
 		const joinsRanking = changeCount !== undefined && scopedItems.findIndex(item => item.id === itemId) >= changeCount;
-		if (target && (target.id !== itemId || joinsRanking) && moveRankedItem(scope, itemId, target.id)) {
-			announce(`「${scopedItems.find(item => item.id === itemId)?.label ?? "項目"}」移到第 ${value} 名。`);
+		if (target && (target.id !== itemId || joinsRanking)) {
+			moveRankedItem(scope, itemId, target.id);
 		}
 	};
 
@@ -2612,6 +2610,7 @@ export default function MeetingRoom() {
 			setPublicItems(updateItems);
 			setPublicRankingChangeCount(nextChangeCount);
 		}
+		announce(describePlace(currentItems[oldIndex].label, Math.min(newIndex, currentItems.length - 1) + 1, nextChangeCount));
 		return true;
 	};
 
@@ -2833,6 +2832,7 @@ export default function MeetingRoom() {
 				rankings.push(["private", privateRanking]);
 			}
 
+			if (publicRanking) publicServerRankingRef.current = publicRanking;
 			rankings.forEach(([scope, nextRanking]) => {
 				if (isDraggingRef.current[scope]) {
 					pendingRankingRef.current[scope] = nextRanking;
@@ -2851,6 +2851,7 @@ export default function MeetingRoom() {
 		if (isRankingItemsChangedMessage(lastMessage)) {
 			applyUploadedTaskItems(lastMessage.ranking_items);
 			if (isRankingSnapshot(lastMessage.public_ranking)) {
+				publicServerRankingRef.current = lastMessage.public_ranking;
 				applyRankingSnapshot("public", lastMessage.public_ranking);
 			}
 			return;
@@ -2860,6 +2861,7 @@ export default function MeetingRoom() {
 			const { current: savedRanking } = lastMessage;
 			const scope = lastMessage.scope === "private" ? "private" : "public";
 			if (isRankingSnapshot(savedRanking)) {
+				if (scope === "public") publicServerRankingRef.current = savedRanking;
 				applyRankingSnapshot(scope, savedRanking);
 			}
 			setRankingError(isRankingSnapshot(savedRanking) ? "已還原到上次儲存的順序，請再試一次。" : "請確認題目清單後再試一次。");
@@ -2873,20 +2875,21 @@ export default function MeetingRoom() {
 				items: lastMessage.items,
 				change_count: lastMessage.change_count
 			};
+			if (scope === "public") {
+				const previous = publicServerRankingRef.current;
+				publicServerRankingRef.current = nextRanking;
+				// Own moves were announced when they were made. Nothing is said about who made a move, or while the list is not shown.
+				const isListShown = () => !!publicRankingScrollRef.current?.getClientRects().length;
+				const message = previous && lastMessage.updatedBy !== participantId && isListShown() && describeServerMove(previous, nextRanking, id => taskItemsById[id]?.label);
+				if (message) announce(message, { key: "public-ranking", delayMs: 1500, isStillTrue: isListShown });
+			}
 			if (isDraggingRef.current[scope]) {
 				pendingRankingRef.current[scope] = nextRanking;
 				return;
 			}
-			// Own moves are already in the list, so a difference comes from someone else.
-			const { order, isShown } = publicListRef.current;
-			if (scope === "public" && isShown) {
-				const moved = findMovedItem(order, nextRanking.items);
-				const label = moved && taskItemsById[String(moved.id)]?.label;
-				if (moved && label) announce(`Public 排序更新：「${label}」第 ${moved.rank} 名。`, { key: "public-ranking", delayMs: 1500 });
-			}
 			applyRankingSnapshot(scope, nextRanking);
 		}
-	}, [applyRankingSnapshot, applyUploadedTaskItems, lastMessage, taskItemsById]);
+	}, [applyRankingSnapshot, applyUploadedTaskItems, lastMessage, participantId, taskItemsById]);
 
 	const privateBoardUnreadCount = privateBoardIdeaBlockUnreadState.count;
 	const privateBoardUnreadCountLabel = formatUnreadCount(privateBoardUnreadCount);
@@ -2953,8 +2956,9 @@ export default function MeetingRoom() {
 	return (
 		<main
 			className={cn(
-				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background max-sm:min-h-[30rem] rail:min-h-[20rem] p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-[var(--jitsi-height)_auto_var(--notes-height)_auto] xl:gap-x-4 xl:gap-y-0 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
-				isJitsiFocused && "xl:gap-x-0"
+				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-[var(--jitsi-height)_auto_var(--notes-height)_auto] xl:gap-x-4 xl:gap-y-0 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
+				// At high zoom the page scrolls instead of leaving no room for the task. Enlarged video always fits the window.
+				isJitsiFocused ? "xl:gap-x-0" : "max-sm:min-h-[30rem] rail:min-h-[20rem]"
 			)}
 			style={meetingLayoutStyle}
 		>
