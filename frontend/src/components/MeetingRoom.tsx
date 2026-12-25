@@ -158,7 +158,7 @@ const jitsiBaseUrl = import.meta.env.VITE_JITSI_BASE_URL || "https://meet.omni.o
 const MIN_PRIVATE_BOARD_WIDTH = 360;
 const MIN_MEETING_COLUMN_WIDTH = 640;
 /** The narrowest column of tiles beside the task, with the gap between them. */
-const TILE_STRIP_WIDTH = 156;
+const TILE_STRIP_WIDTH = 148;
 const PRIVATE_BOARD_WIDTH_STORAGE_KEY = "omni.meeting.sidePanelWidth";
 const SHORTCUTS = [
 	{ label: "切換公開發言與悄悄話", keys: "Space" },
@@ -1276,7 +1276,7 @@ function LostAtSeaRankingPanel({
 				<p
 					className={cn(
 						showImages && "xl:mb-1",
-						"flex shrink-0 flex-wrap gap-x-3 px-1 [container-type:inline-size] text-[13px] leading-5 text-muted-foreground min-[1536px]:text-sm min-[1536px]:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 xl:gap-x-2 xl:px-0.5 [container-type:inline-size] text-[13px] leading-5 text-muted-foreground min-[1536px]:text-sm min-[1536px]:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
@@ -1297,7 +1297,7 @@ function LostAtSeaRankingPanel({
 					)}
 					{hasRankDeltas && (
 						<span className={cn("ml-auto md:shrink-0", pausedReason && "md:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
-							與 Public 比：▲ 較前 ▼ 較後<span className="md:[@container_(max-width:372px)]:hidden">，差 4 名起上色</span>
+							與 Public 比：▲ 較前 ▼ 較後<span className="md:[@container_(max-width:397px)]:hidden">，差 4 名以上會上色</span>
 						</span>
 					)}
 				</p>
@@ -1655,7 +1655,7 @@ function TaskWorkspace({
 	return (
 		<section
 			className={cn(
-				"grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl bg-background p-3 text-foreground max-sm:rounded-xl max-sm:p-1.5 [@media(max-height:799px)]:gap-2 sm:[@media(max-height:799px)]:p-2 short:gap-1 short:p-1.5",
+				"grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl bg-background p-3 text-foreground max-sm:rounded-xl max-sm:p-1.5 xl:p-2 min-[1536px]:p-3 [@media(max-height:799px)]:gap-2 sm:[@media(max-height:799px)]:p-2 short:gap-1 short:p-1.5",
 				isHeaderHidden
 					? "grid-rows-[minmax(0,1fr)]"
 					: (isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
@@ -3268,7 +3268,7 @@ export default function MeetingRoom({ onLeave }: { onLeave: () => void }) {
 								"min-h-0 min-w-0",
 								areTilesOffStage
 									? "pointer-events-none invisible absolute inset-0"
-									: cn("max-xl:absolute max-xl:inset-0 xl:relative", isPeopleStage ? "xl:flex-1" : isCallViewShown ? "xl:flex-[1_0_15rem]" : "xl:flex-[1_0_9rem]")
+									: cn("max-xl:absolute max-xl:inset-0 xl:relative", isPeopleStage ? "xl:flex-1" : isCallViewShown ? "xl:flex-[1_0_15rem]" : "xl:flex-[1_0_8.5rem]")
 							)}
 							role="region"
 							aria-label="視訊"
