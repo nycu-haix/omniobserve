@@ -32,6 +32,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useAudioStream } from "../hooks/useAudioStream";
 import { useDialogFocus } from "../hooks/useDialogFocus";
+import { useHeldItem } from "../hooks/useHeldItem";
 import { isPressableTarget, useKeyboardNavigationRef } from "../hooks/useKeyboardNavigationRef";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useParticipantIdentity } from "../hooks/useParticipantIdentity";
@@ -476,8 +477,9 @@ function BarPhaseStatus({ phase, endTimeMs }: { phase: SessionPhase; endTimeMs: 
 			<span className="sr-only" role="status">
 				{isTimeUp && label}
 			</span>
-			{formattedTime && <span className="tabular-nums">{formattedTime}</span>}
 			<span className={cn("whitespace-nowrap", isGroupPhase(phase) && "text-primary")}>{phaseLabel}</span>
+			{/* A meeting shows the time of day here, so the countdown says what it is. */}
+			{formattedTime && <span className="whitespace-nowrap tabular-nums">{isTimeUp ? formattedTime : `剩餘 ${formattedTime}`}</span>}
 		</div>
 	);
 }
@@ -1212,23 +1214,7 @@ function LostAtSeaRankingPanel({
 	// A dragged row lengthens a list that fits exactly; scrolling along with it would push the other rows away.
 	const [isScrollable, setIsScrollable] = useState(false);
 	const releasePointRef = useRef<{ x: number; y: number } | null>(null);
-	// A list that leaves the screen puts a held item back, and nothing may be saved for it afterwards. The library keeps
-	// listening on the document, where a later key press or mouse release would still count as the drop; it only lets go
-	// when the window is resized.
-	const isHoldingRef = useRef(false);
-	const cancelDragRef = useRef(onDragCancel);
-	useEffect(() => {
-		cancelDragRef.current = onDragCancel;
-	});
-	useEffect(
-		() => () => {
-			if (!isHoldingRef.current) return;
-			isHoldingRef.current = false;
-			window.dispatchEvent(new Event("resize"));
-			cancelDragRef.current();
-		},
-		[]
-	);
+	const setIsHolding = useHeldItem(panelRef, onDragCancel);
 	useEffect(() => {
 		const rememberRelease = (event: MouseEvent | TouchEvent) => {
 			const point = "changedTouches" in event ? event.changedTouches[0] : event;
@@ -1350,16 +1336,16 @@ function LostAtSeaRankingPanel({
 				collisionDetection={changeCount !== undefined && changeCount >= items.length ? closestVisibleTarget : closestCenter}
 				autoScroll={isScrollable}
 				onDragStart={() => {
-					isHoldingRef.current = true;
+					setIsHolding(true);
 					setIsScrollable(!!listRef.current && listRef.current.scrollHeight > listRef.current.clientHeight);
 					onDragStart();
 				}}
 				onDragCancel={() => {
-					isHoldingRef.current = false;
+					setIsHolding(false);
 					onDragCancel();
 				}}
 				onDragEnd={event => {
-					isHoldingRef.current = false;
+					setIsHolding(false);
 					handleDragEnd(event);
 				}}
 			>

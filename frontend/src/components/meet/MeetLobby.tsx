@@ -1,4 +1,4 @@
-import { Mic, Radio } from "lucide-react";
+import { Mic } from "lucide-react";
 import { tileBackground } from "./motion";
 
 // The screens around the meeting: the pre-join lobby and the "you left" page.
@@ -11,7 +11,6 @@ export interface LobbyPerson {
 
 interface MeetLobbyProps {
 	productName: string;
-	meetingTitle: string;
 	/** The person this link belongs to. */
 	self: LobbyPerson;
 	/** How many others are in; `null` while that is not known. */
@@ -23,7 +22,7 @@ function Wordmark({ name }: { name: string }) {
 	return <span className="text-[22px] font-medium tracking-tight text-[#444746]">{name}</span>;
 }
 
-export function MeetLobby({ productName, meetingTitle, self, othersInCall, onJoin }: MeetLobbyProps) {
+export function MeetLobby({ productName, self, othersInCall, onJoin }: MeetLobbyProps) {
 	return (
 		<main className="meet-root meet-light flex min-h-dvh flex-col" data-testid="lobby">
 			<header className="flex h-16 shrink-0 items-center px-6 max-sm:h-14 max-sm:px-4 short:h-10">
@@ -50,25 +49,19 @@ export function MeetLobby({ productName, meetingTitle, self, othersInCall, onJoi
 
 				<div className="w-full max-w-[380px] text-center">
 					<h1 className="text-[28px] font-normal leading-9 max-sm:text-2xl max-sm:leading-8 short:text-xl">準備好加入了嗎？</h1>
-					<p className="mt-1 break-words text-base text-[#444746]">{meetingTitle}</p>
 					<p className="mt-2 min-h-5 text-sm text-[#444746]" data-testid="lobby-in-call" role="status">
 						{othersInCall === null ? "" : othersInCall === 0 ? "目前沒有其他人在會議中" : `已有 ${othersInCall} 人在會議中`}
 					</p>
-					<ul className="mx-auto mt-5 grid max-w-[20rem] gap-2 text-left text-sm leading-5 text-[#444746] max-sm:mt-3 short:mt-2">
-						<li className="flex items-start gap-2.5">
-							<Radio className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-							<span>加入後麥克風從「悄悄話」開始，瀏覽器詢問時請允許使用。</span>
-						</li>
-						<li className="flex items-start gap-2.5">
-							<Mic className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-							<span>按「公開發言」，其他人才聽得到你。</span>
-						</li>
-					</ul>
+					{/* True for everyone: some take part without a microphone, and are told so inside the meeting. */}
+					<p className="mt-4 inline-flex items-start gap-2 text-left text-sm leading-5 text-[#444746] max-sm:mt-3 short:mt-2">
+						<Mic className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+						瀏覽器詢問麥克風時，請允許使用。
+					</p>
 					<button
 						type="button"
 						onClick={onJoin}
 						data-testid="join-now"
-						className="meet-press mt-7 h-14 rounded-full bg-[#0b57d0] px-10 text-base font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.3)] hover:bg-[#0a4fc0] hover:shadow-[0_2px_6px_rgba(0,0,0,0.3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0] forced-colors:[border:1px_solid] max-sm:mt-5 max-sm:w-full short:mt-3 short:h-11"
+						className="meet-press mx-auto mt-7 block h-14 rounded-full bg-[#0b57d0] px-10 text-base font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.3)] hover:bg-[#0a4fc0] hover:shadow-[0_2px_6px_rgba(0,0,0,0.3)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0] forced-colors:[border:1px_solid] max-sm:mt-5 max-sm:w-full short:mt-3 short:h-11"
 					>
 						立即加入
 					</button>

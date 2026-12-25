@@ -2131,20 +2131,26 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				return;
 			}
 
+			// With the panel closed, or showing the participants, the keys open what they switch to.
+			const isOutOfSight = isCollapsed && !isCompactLayout;
+
 			if (event.code === "Digit1") {
 				event.preventDefault();
+				if (isOutOfSight) onRequestOpen?.();
 				selectBoardTab("transcript");
 				return;
 			}
 
 			if (event.code === "Digit2") {
 				event.preventDefault();
+				if (isOutOfSight) onRequestOpen?.();
 				selectBoardTab("ideablock");
 				return;
 			}
 
 			if (event.code === "Digit3") {
 				event.preventDefault();
+				if (isOutOfSight) onRequestOpen?.();
 				selectBoardTab("public-chat");
 				return;
 			}
@@ -2155,6 +2161,13 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				return;
 			}
 
+			if (event.key === "Enter" && isOutOfSight) {
+				event.preventDefault();
+				onRequestOpen?.();
+				window.setTimeout(focusActiveComposer, 0);
+				return;
+			}
+
 			if (event.key === "Enter" && focusActiveComposer()) {
 				event.preventDefault();
 			}
@@ -2162,7 +2175,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 		window.addEventListener("keydown", handleComposerShortcutKeyDown);
 		return () => window.removeEventListener("keydown", handleComposerShortcutKeyDown);
-	}, [focusActiveComposer, isKeyboardNavigationRef, selectBoardTab]);
+	}, [focusActiveComposer, isCollapsed, isCompactLayout, isKeyboardNavigationRef, onRequestOpen, selectBoardTab]);
 
 	useEffect(() => {
 		if (ENABLE_PRIVATE_BOARD_MOCK_DATA) {

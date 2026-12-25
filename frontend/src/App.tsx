@@ -27,7 +27,8 @@ function App() {
 			return;
 		}
 
-		document.title = shouldOpenMeeting ? `OmniObserve Meeting - ${roomName}` : "OmniObserve";
+		// The name of the room can say which condition it belongs to.
+		document.title = shouldOpenMeeting ? "OmniObserve Meeting" : "OmniObserve";
 	}, [isAdminPage, roomName, shouldOpenMeeting]);
 
 	return (

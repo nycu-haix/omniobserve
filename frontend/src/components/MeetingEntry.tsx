@@ -30,7 +30,10 @@ function writeJoined(key: string, isJoined: boolean) {
 	}
 }
 
-/** Lobby, meeting and the page after leaving. Sockets, microphone and call only exist while the meeting is shown. */
+/**
+ * Lobby, meeting and the page after leaving. Sockets, microphone and call only exist while the meeting is shown.
+ * The name of the room is never shown: it can say which condition the session belongs to.
+ */
 export function MeetingEntry() {
 	const { participantId, displayName, roomName } = useParticipantIdentity();
 	const joinedKey = `omni.meeting.joined:${roomName}:${participantId}`;
@@ -69,7 +72,6 @@ export function MeetingEntry() {
 		return (
 			<MeetLobby
 				productName={PRODUCT_NAME}
-				meetingTitle={roomName}
 				self={{ name: displayName, initial: getPersonInitial(displayName), color: getPersonColor(displayName) }}
 				othersInCall={occupiedIds && occupiedIds.filter(id => id !== participantId && !isAdminParticipantId(id)).length}
 				onJoin={join}

@@ -4,6 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Check, ChevronDown, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useHeldItem } from "../hooks/useHeldItem";
 import { announce } from "../lib/announce";
 import { getPrivatePhaseTaskItemActionLabel, reindexPrivatePhaseTaskItems, sortPrivatePhaseTaskItems } from "../lib/privatePhaseTaskItems";
 import { createRankingAnnouncements, describePlace, RANKING_INSTRUCTIONS } from "../lib/rankingAnnouncements";
@@ -559,6 +560,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 		useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
 		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
 	);
+	const setIsHolding = useHeldItem(listRef);
 	const handleDragEnd = ({ active, over }: DragEndEvent) => {
 		if (!over) return;
 		const index = sortedItems.findIndex(item => item.id === over.id);
@@ -589,7 +591,12 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							sensors={sensors}
 							accessibility={{ announcements: createRankingAnnouncements(sortedItems.map(item => ({ id: item.id, label: item.statement }))), screenReaderInstructions: RANKING_INSTRUCTIONS }}
 							collisionDetection={closestCenter}
-							onDragEnd={handleDragEnd}
+							onDragStart={() => setIsHolding(true)}
+							onDragCancel={() => setIsHolding(false)}
+							onDragEnd={event => {
+								setIsHolding(false);
+								handleDragEnd(event);
+							}}
 						>
 							<SortableContext items={sortedItems.map(item => item.id)} strategy={verticalListSortingStrategy}>
 								{sortedItems.map((item, index) => (

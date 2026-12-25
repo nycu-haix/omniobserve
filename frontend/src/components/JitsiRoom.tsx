@@ -566,6 +566,8 @@ export function JitsiRoom({
 						startWithVideoMuted: true,
 						toolbarButtons: [],
 						disableDeepLinking: true,
+						// Jitsi shows the name of the room as the subject, and that can say which condition it belongs to.
+						hideConferenceSubject: true,
 						disableInviteFunctions: true,
 						notifications: []
 					},
