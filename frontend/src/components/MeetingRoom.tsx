@@ -1276,7 +1276,7 @@ function LostAtSeaRankingPanel({
 				<p
 					className={cn(
 						showImages && "xl:mb-1",
-						"flex shrink-0 flex-wrap gap-x-3 px-1 xl:gap-x-2 xl:px-0.5 [container-type:inline-size] text-[13px] leading-5 text-muted-foreground min-[1536px]:text-sm min-[1536px]:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 xl:gap-x-2 xl:px-0.5 [container-type:inline-size] text-[13px] leading-5 text-muted-foreground min-[1600px]:text-sm min-[1600px]:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
