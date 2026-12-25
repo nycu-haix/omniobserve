@@ -128,7 +128,8 @@ export function SimilarityCue({
 			ref={setStackRef}
 			style={isCompactLayout ? undefined : { right: besideOffset }}
 			className={cn(
-				"flex flex-col gap-2",
+				// Shown wherever the notes would show them, also while the panel lists the participants instead.
+				"cue-original visible flex flex-col gap-2",
 				isCompactLayout ? "max-h-[40dvh] overflow-y-auto pb-2 short:max-h-[50dvh] short:touch:[&_button]:min-h-9" : "fixed bottom-28 right-4 z-50 w-[min(360px,calc(100vw-2rem))]"
 			)}
 		>

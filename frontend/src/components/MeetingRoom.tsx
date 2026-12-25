@@ -4,24 +4,23 @@ import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalList
 import { CSS } from "@dnd-kit/utilities";
 import {
 	AlertCircle,
-	Bell,
+	Captions,
 	CheckCircle2,
 	ChevronDown,
 	ChevronUp,
 	GripVertical,
 	Info,
-	Keyboard,
+	LayoutGrid,
 	Loader2,
 	Lock,
 	Maximize,
-	Maximize2,
 	MessageSquare,
 	Mic,
 	MicOff,
 	Minimize,
-	Minimize2,
-	PanelRightOpen,
-	PanelTopClose,
+	NotebookPen,
+	PanelRightDashed,
+	Phone,
 	Radio,
 	Upload,
 	UserRound,
@@ -41,6 +40,7 @@ import { useWebSocket } from "../hooks/useWebSocket";
 import { announce } from "../lib/announce";
 import { AUDIO_TRANSCRIPTION_DISABLED_MESSAGE, describeAudioError, describeOwnMicStatus } from "../lib/audioErrorMessage";
 import { getKeyboardShortcutTarget, isEditableShortcutTarget, shouldHandleExperimentSpaceShortcut } from "../lib/keyboardShortcuts";
+import { getPersonColor, getPersonInitial, sortPeople } from "../lib/meetPeople";
 import { getNextMicModeAfterPublicActivation } from "../lib/micMode";
 import { isValidParticipantId } from "../lib/participantDefaults";
 import { getParticipantTranscriptionEnabled } from "../lib/presenceParticipants";
@@ -80,14 +80,17 @@ import { cn } from "../lib/utils";
 import { fetchTaskConfig, parseSpreadsheetTaskItems, type Phase1BuilderConfig, type TaskConfigItem, type TaskPaneLayoutConfig } from "../services/api";
 import type { BoardTab, MicMode } from "../types";
 import { JitsiRoom, type JitsiAudioSnapshot, type JitsiConnectionStatus } from "./JitsiRoom";
+import { MeetMenu, type MeetMenuItem } from "./meet/MeetMenu";
+import { PeoplePanel } from "./meet/MeetPanels";
+import { MeetControlButton, MeetPanelHeader, MeetShell, MeetSideButton } from "./meet/MeetShell";
+import { MeetTiles } from "./meet/MeetStage";
 import { ItemsBelowHint } from "./meeting/ItemsBelowHint";
 import { MeetingViewNav, type MeetingView } from "./meeting/MeetingViewNav";
 import { StatusBanner } from "./meeting/StatusBanner";
 import { PrivateBoard, type PrivateBoardHandle } from "./private-board/PrivateBoard";
-import { formatUnreadCount, type IdeaBlockUnreadState } from "./private-board/unreadIdeaBlocks";
+import type { IdeaBlockUnreadState } from "./private-board/unreadIdeaBlocks";
 import { PrivatePhaseTaskItemsPanel } from "./PrivatePhaseTaskItemsPanel";
 import { Button } from "./ui/Button";
-import { ShortcutKey } from "./ui/ShortcutKey";
 
 interface LostAtSeaItem {
 	id: string;
@@ -151,19 +154,27 @@ function isTaskConfigItemList(value: unknown): value is TaskConfigItem[] {
 }
 
 const jitsiBaseUrl = import.meta.env.VITE_JITSI_BASE_URL || "https://meet.omni.observe.tw";
-const DEFAULT_PRIVATE_BOARD_WIDTH = 500;
-const MIN_PRIVATE_BOARD_WIDTH = 420;
+const MIN_PRIVATE_BOARD_WIDTH = 360;
 const MIN_MEETING_COLUMN_WIDTH = 640;
-const PRIVATE_BOARD_WIDTH_STORAGE_KEY = "omni.meeting.privateBoardWidth";
-const MIN_JITSI_HEIGHT = 150;
-const MIN_NOTES_HEIGHT = 340;
-// By default the notes keep enough room for two floating cues and the newest idea above them.
-const PREFERRED_NOTES_HEIGHT = 520;
-// Two rows of tiles above the notes; taller only adds empty space around the faces.
-const PREFERRED_JITSI_VIEWPORT_RATIO = 0.33;
-const PREFERRED_JITSI_MAX_HEIGHT = 284;
-const MEETING_VERTICAL_PADDING = 32;
-const JITSI_RESIZE_HANDLE_HEIGHT = 16;
+/** The narrowest column of tiles beside the task, with the gap between them. */
+const TILE_STRIP_WIDTH = 156;
+const PRIVATE_BOARD_WIDTH_STORAGE_KEY = "omni.meeting.sidePanelWidth";
+const SHORTCUTS = [
+	{ label: "切換公開發言與悄悄話", keys: "Space" },
+	{ label: "逐字稿、Idea Blocks、聊天室", keys: "1/2/3" },
+	{ label: "開始輸入", keys: "Enter" }
+];
+const SPEECH_BUTTON =
+	"meet-press inline-flex h-12 min-w-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-transparent px-5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa] max-xl:h-11 max-sm:flex-1 max-sm:gap-1.5 max-sm:px-2 rail:h-10 rail:px-3";
+/** The narrowest phones keep the words and give up the picture. */
+const SPEECH_ICON = "h-[18px] w-[18px] shrink-0 max-[379px]:hidden";
+const SPEECH_BUTTON_TONES = {
+	default: "bg-[#333537] text-[#e3e3e3] hover:bg-[#444746] forced-colors:border-[ButtonText]",
+	on: "bg-[#a8c7fa] text-[#062e6f] hover:bg-[#bcd4fb] forced-colors:border-[Highlight]",
+	// Everybody hears this: not the blue of the usual state, and not the red of leaving.
+	live: "bg-[#c4eed0] text-[#0a3818] hover:bg-[#d5f5de] forced-colors:border-[Highlight]",
+	unavailable: "border-dashed border-[#8e918f] bg-transparent text-[#c4c7c5]"
+};
 const PHASE_NOTICE_MS = 8000;
 const PRIVATE_PUBLIC_RANK_CONFLICT_THRESHOLD = 3;
 const MAX_TASK_PANES = 3;
@@ -375,13 +386,16 @@ function MicStatusIndicator({
 	ownTone,
 	isCallDown,
 	isSessionDown,
-	isPublic
+	isPublic,
+	isOneLine
 }: {
 	snapshot: JitsiAudioSnapshot;
 	ownStatus: string;
 	isCallDown: boolean;
 	isSessionDown: boolean;
 	isPublic: boolean;
+	/** For the bar at the bottom of the desktop layout. */
+	isOneLine: boolean;
 	ownTone: "active" | "idle" | "warning" | "error";
 }) {
 	const activeSpeaker = snapshot.participants.find(participant => participant.isDominant && !participant.isMuted) ?? snapshot.participants.find(participant => participant.isDominant);
@@ -398,12 +412,12 @@ function MicStatusIndicator({
 
 	return (
 		<div
-			className="grid min-w-0 flex-1 text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5"
+			className={cn("min-w-0 text-[13px] leading-5 text-muted-foreground", isOneLine ? "flex items-center gap-2" : "grid flex-1 md:text-sm md:leading-5")}
 			title={openMics.length > 0 ? `你：${ownStatus}。${statusLabel}。已開麥：${openMics.map(participant => participant.displayName).join("、")}` : `你：${ownStatus}。${statusLabel}`}
 		>
-			<p className="flex min-w-0 items-center gap-1.5" role="status">
+			<p className={cn("flex min-w-0 items-center gap-1.5", isOneLine && "max-w-full shrink-0")} role="status">
 				{ownTone === "active" ? (
-					<OwnModeIcon className={cn("h-3.5 w-3.5 shrink-0", isPublic ? "text-destructive" : "text-emerald-700")} aria-hidden="true" />
+					<OwnModeIcon className={cn("h-3.5 w-3.5 shrink-0", "text-[#6dd58c]")} aria-hidden="true" />
 				) : (
 					<span className={cn("mx-[3px] h-2 w-2 shrink-0 rounded-full", ownTone === "idle" ? "bg-muted-foreground" : ownTone === "warning" ? "bg-amber-500" : "bg-destructive")} aria-hidden="true" />
 				)}
@@ -411,15 +425,15 @@ function MicStatusIndicator({
 				<span
 					className={cn(
 						"flex h-5 min-w-0 flex-1 flex-wrap overflow-hidden text-sm font-semibold rail:h-auto rail:text-[13px]",
-						ownTone === "error" ? "text-destructive" : ownTone === "warning" ? "text-amber-800" : "text-foreground"
+						ownTone === "error" ? "text-destructive" : ownTone === "warning" ? "text-[#fdd663]" : "text-foreground"
 					)}
 				>
 					<span className="max-w-full truncate rail:whitespace-normal">你：{ownStatus}</span>
-					{isPublic && ownTone === "active" && !isCallDown && <span className="whitespace-nowrap rail:hidden">，結束後回到悄悄話</span>}
+					{isPublic && ownTone === "active" && !isCallDown && !isOneLine && <span className="whitespace-nowrap rail:hidden">，結束後回到悄悄話</span>}
 				</span>
 			</p>
-			<p className={cn("flex min-w-0 items-center gap-1.5", isSessionDown && "rail:hidden")}>
-				<Volume2 className={cn("mx-px h-3 w-3 shrink-0", activeSpeaker && "text-emerald-700")} aria-hidden="true" />
+			<p className={cn("flex min-w-0 items-center gap-1.5", isOneLine && "border-l pl-2", isSessionDown && "rail:hidden")}>
+				{!isOneLine && <Volume2 className={cn("mx-px h-3 w-3 shrink-0", activeSpeaker && "text-[#6dd58c]")} aria-hidden="true" />}
 				<span className="min-w-0 truncate rail:whitespace-normal">
 					{statusLabel}
 					{snapshot.connected && !isCallDown && (
@@ -434,7 +448,7 @@ function MicStatusIndicator({
 	);
 }
 
-function CompactPhaseStatus({ phase, endTimeMs, isInline = false }: { phase: SessionPhase; endTimeMs: number; isInline?: boolean }) {
+function usePhaseCountdown(phase: SessionPhase, endTimeMs: number) {
 	const [timeLeft, setTimeLeft] = useState(() => Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000)));
 
 	useEffect(() => {
@@ -450,23 +464,41 @@ function CompactPhaseStatus({ phase, endTimeMs, isInline = false }: { phase: Ses
 	const seconds = timeLeft % 60;
 	const phaseLabel = getSessionPhaseLabel(phase);
 	const isTimeUp = endTimeMs > 0 && timeLeft === 0;
-	const formattedTime = isTimeUp ? "時間到" : `${minutes}:${seconds.toString().padStart(2, "0")}`;
+	const formattedTime = endTimeMs <= 0 ? null : isTimeUp ? "時間到" : `${minutes}:${seconds.toString().padStart(2, "0")}`;
+	return { phaseLabel, isTimeUp, formattedTime, label: isTimeUp ? `${phaseLabel} 時間到` : formattedTime ? `${phaseLabel} 剩餘時間 ${formattedTime}` : phaseLabel };
+}
 
+/** The bar at the bottom of the desktop layout, where a meeting shows its clock. */
+function BarPhaseStatus({ phase, endTimeMs }: { phase: SessionPhase; endTimeMs: number }) {
+	const { phaseLabel, isTimeUp, formattedTime, label } = usePhaseCountdown(phase, endTimeMs);
+	return (
+		<div className="flex shrink-0 items-center gap-2" aria-label={label} role="group">
+			<span className="sr-only" role="status">
+				{isTimeUp && label}
+			</span>
+			{formattedTime && <span className="tabular-nums">{formattedTime}</span>}
+			<span className={cn("whitespace-nowrap", isGroupPhase(phase) && "text-primary")}>{phaseLabel}</span>
+		</div>
+	);
+}
+
+/** Beside the navigation of small screens. */
+function CompactPhaseStatus({ phase, endTimeMs }: { phase: SessionPhase; endTimeMs: number }) {
+	const { phaseLabel, isTimeUp, formattedTime, label } = usePhaseCountdown(phase, endTimeMs);
 	return (
 		<div
 			className={cn(
-				"shrink-0 rounded-md bg-muted px-2.5 py-1 text-[13px] leading-4",
-				isInline ? "flex h-8 items-center gap-2" : "grid justify-items-end rail:justify-items-center rail:px-1 rail:text-center rail:text-xs",
+				"grid shrink-0 justify-items-end rounded-xl bg-muted px-2.5 py-1 text-[13px] leading-4 rail:justify-items-center rail:px-1 rail:text-center rail:text-xs",
 				isGroupPhase(phase) ? "bg-primary/10 text-primary" : "text-foreground/80"
 			)}
-			aria-label={isTimeUp ? `${phaseLabel} 時間到` : endTimeMs > 0 ? `${phaseLabel} 剩餘時間 ${formattedTime}` : phaseLabel}
+			aria-label={label}
 			role="group"
 		>
 			<span className="sr-only" role="status">
-				{isTimeUp && `${phaseLabel} 時間到`}
+				{isTimeUp && label}
 			</span>
 			<span className="whitespace-nowrap font-medium rail:whitespace-normal">{phaseLabel}</span>
-			{endTimeMs > 0 && <span className={cn("text-sm font-semibold leading-5 tabular-nums text-foreground", !isTimeUp && "font-mono")}>{formattedTime}</span>}
+			{formattedTime && <span className="text-sm font-semibold tabular-nums leading-5 text-foreground">{formattedTime}</span>}
 		</div>
 	);
 }
@@ -558,25 +590,16 @@ function getViewportWidth() {
 	return Math.floor(window.visualViewport?.width ?? window.innerWidth);
 }
 
-function getViewportHeight() {
-	return Math.floor(window.visualViewport?.height ?? window.innerHeight);
-}
-
 function clampPrivateBoardWidth(width: number) {
-	const availableWidth = getViewportWidth() - 32 - 16;
-	const responsiveMinWidth = Math.min(MIN_PRIVATE_BOARD_WIDTH, Math.max(360, Math.floor(availableWidth * 0.38)));
-	const maxWidth = Math.max(responsiveMinWidth, availableWidth - MIN_MEETING_COLUMN_WIDTH);
-	return Math.min(Math.max(width, responsiveMinWidth), maxWidth);
+	const availableWidth = getViewportWidth() - 32 - 16 - TILE_STRIP_WIDTH;
+	const maxWidth = Math.max(MIN_PRIVATE_BOARD_WIDTH, availableWidth - MIN_MEETING_COLUMN_WIDTH);
+	return Math.min(Math.max(width, MIN_PRIVATE_BOARD_WIDTH), maxWidth);
 }
 
-function clampJitsiHeight(height: number) {
-	const maxHeight = Math.max(MIN_JITSI_HEIGHT, getViewportHeight() - MEETING_VERTICAL_PADDING - JITSI_RESIZE_HANDLE_HEIGHT - MIN_NOTES_HEIGHT);
-	return Math.min(Math.max(height, MIN_JITSI_HEIGHT), maxHeight);
-}
-
-function getPreferredJitsiHeight() {
-	const heightBesideNotes = getViewportHeight() - MEETING_VERTICAL_PADDING - JITSI_RESIZE_HANDLE_HEIGHT - PREFERRED_NOTES_HEIGHT;
-	return clampJitsiHeight(Math.min(PREFERRED_JITSI_MAX_HEIGHT, heightBesideNotes, Math.round(getViewportHeight() * PREFERRED_JITSI_VIEWPORT_RATIO)));
+function getInitialPrivateBoardWidth() {
+	const storedWidth = Number(window.localStorage.getItem(PRIVATE_BOARD_WIDTH_STORAGE_KEY));
+	const preferredWidth = getViewportWidth() >= 1920 ? 440 : getViewportWidth() >= 1536 ? 400 : MIN_PRIVATE_BOARD_WIDTH;
+	return clampPrivateBoardWidth(storedWidth > 0 ? storedWidth : preferredWidth);
 }
 
 function normalizeRankingItemIds(itemIds: string[], defaultItemIds: string[]): string[] {
@@ -592,12 +615,13 @@ function normalizeRankingLimit(value: unknown): number | undefined {
 	return Number.isFinite(rankingLimit) && rankingLimit > 0 ? Math.floor(rankingLimit) : undefined;
 }
 
-function shouldDefaultCollapseJitsi() {
+/** The poster task needs the width more than the faces, except on large windows. */
+function shouldHideTilesAtFirst() {
 	const roomName = new URLSearchParams(window.location.search)
 		.get("room_name")
 		?.trim()
 		.replace(/^["']|["']$/g, "");
-	return roomName?.startsWith("enhance-the-poster") ?? false;
+	return (roomName?.startsWith("enhance-the-poster") ?? false) && getViewportWidth() < 1440;
 }
 
 function getActiveRankingLimit(taskId: string, phase: SessionPhase, configuredLimit: number | undefined, itemCount: number): number | undefined {
@@ -1010,7 +1034,7 @@ function SortableLostAtSeaItem({
 				showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto]",
 				typeof rankDelta === "number" && (showImage ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto_auto]"),
 				!showImage && "ranking-row xl:min-h-8",
-				showImage && "[@media(min-width:1280px)_and_(min-height:880px)]:min-h-10",
+				showImage && "[@media(min-width:1280px)_and_(min-height:880px)]:min-h-10 huge:min-h-[3.75rem] huge:gap-3 huge:text-lg",
 				isLocked && "cursor-default bg-muted/20",
 				isRankConflict && "border-muted-foreground/30",
 				isBeyondRankingLimit && "bg-muted/35 text-muted-foreground",
@@ -1028,7 +1052,7 @@ function SortableLostAtSeaItem({
 			{showImage && (
 				<button
 					type="button"
-					className="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14 short:touch:h-9 short:touch:w-12"
+					className="relative h-8 w-11 shrink-0 overflow-hidden rounded-md border bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:h-11 touch:w-14 short:touch:h-9 short:touch:w-12 huge:h-[3.25rem] huge:w-[4.5rem]"
 					aria-label={`放大查看 ${item.label}`}
 					title="查看說明"
 					onClick={event => {
@@ -1053,7 +1077,7 @@ function SortableLostAtSeaItem({
 				<span
 					className={cn(
 						"relative grid h-8 shrink-0 grid-cols-[auto_auto] items-center gap-0.5 rounded-md bg-muted pl-2 pr-1 text-sm font-semibold tabular-nums text-primary focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 hover:bg-secondary touch:h-11 touch:min-w-11 touch:justify-center short:touch:h-9",
-						!showImage && "xl:h-7"
+						showImage ? "huge:h-10 huge:text-base" : "xl:h-7"
 					)}
 				>
 					<span className={cn("text-center", !isBeyondRankingLimit && "min-w-4")}>{isBeyondRankingLimit ? "不改" : item.rank}</span>
@@ -1266,7 +1290,7 @@ function LostAtSeaRankingPanel({
 				<p
 					className={cn(
 						showImages && "xl:mb-1",
-						"flex shrink-0 flex-wrap gap-x-3 px-1 [container-type:inline-size] text-[13px] leading-5 text-muted-foreground md:text-sm md:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
+						"flex shrink-0 flex-wrap gap-x-3 px-1 [container-type:inline-size] text-[13px] leading-5 text-muted-foreground min-[1536px]:text-sm min-[1536px]:leading-5 [@media(min-width:768px)_and_(min-height:501px)]:flex-nowrap",
 						!pausedReason && "short:text-xs short:leading-4"
 					)}
 				>
@@ -1287,7 +1311,7 @@ function LostAtSeaRankingPanel({
 					)}
 					{hasRankDeltas && (
 						<span className={cn("ml-auto md:shrink-0", pausedReason && "md:hidden")} title="數字是與 Public 排序的名次差，差 4 名以上會上色">
-							與 Public 比：▲ 較前 ▼ 較後<span className="md:[@container_(max-width:439px)]:hidden">，差 4 名以上會上色</span>
+							與 Public 比：▲ 較前 ▼ 較後<span className="md:[@container_(max-width:372px)]:hidden">，差 4 名起上色</span>
 						</span>
 					)}
 				</p>
@@ -1501,7 +1525,7 @@ function TaskWorkspace({
 	capstoneUploadError,
 	loadStatus,
 	onRetryLoad,
-	headerStatus,
+	isTitleElsewhere = false,
 	completionVote,
 	notice,
 	onCapstoneItemUpload,
@@ -1522,7 +1546,8 @@ function TaskWorkspace({
 	capstoneUploadError: string;
 	loadStatus: TaskLoadStatus;
 	onRetryLoad: () => void;
-	headerStatus?: React.ReactNode;
+	/** On desktop the name of the task stands in the bar at the bottom. */
+	isTitleElsewhere?: boolean;
 	completionVote?: React.ReactNode;
 	notice?: React.ReactNode;
 	onCapstoneItemUpload: (file: File) => void;
@@ -1633,35 +1658,36 @@ function TaskWorkspace({
 		);
 	};
 
-	// The notice comes and goes by itself, so it should move the lists as little as possible:
-	// beside the task name where there is room, and as one line under the tabs on phones.
+	// The notice comes and goes by itself, so it should move the lists as little as possible: one line under the tabs on phones.
 	const isNoticeUnderTabs = isNarrowLayout && paneContents.length > 1 && !!activeNarrowPane && loadStatus === "ready";
 	const headerNotice = isNoticeUnderTabs ? null : notice;
-	const isNoticeBesideTitle = !!headerNotice && !!headerStatus;
+	const isHeaderHidden = isTitleElsewhere && !phase1BuilderEnabled && !isCapstoneTask && !completionVote && !headerNotice;
 
 	// On phones the task name shares the line with the tabs, which leaves more of the list visible.
-	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !headerNotice && !headerStatus;
+	const isTitleInTabs = isNarrowLayout && paneContents.length > 1 && loadStatus === "ready" && !phase1BuilderEnabled && !isCapstoneTask && !headerNotice;
 
 	return (
 		<section
 			className={cn(
-				"grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-hidden rounded-lg border p-3 max-sm:border-0 max-sm:p-[3px] xl:border-0 xl:!p-[3px] [@media(max-height:759px)]:gap-2 sm:[@media(max-height:759px)]:p-2 short:gap-1 short:p-1.5",
-				(isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
-					? "grid-rows-[auto_auto_minmax(0,1fr)]"
-					: "grid-rows-[auto_minmax(0,1fr)]"
+				"grid h-full min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl bg-background p-3 text-foreground max-sm:rounded-xl max-sm:p-1.5 [@media(max-height:799px)]:gap-2 sm:[@media(max-height:799px)]:p-2 short:gap-1 short:p-1.5",
+				isHeaderHidden
+					? "grid-rows-[minmax(0,1fr)]"
+					: (isTaskReferenceOpen && phase1BuilderEnabled && !isNarrowLayout && !isReferenceInInstructions) || (isCapstoneTask && !isCapstoneItemListLoaded)
+						? "grid-rows-[auto_auto_minmax(0,1fr)]"
+						: "grid-rows-[auto_minmax(0,1fr)]"
 			)}
 			aria-label="任務"
 		>
-			<header className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:sr-only", isTitleInTabs && "sr-only")}>
-				<div className={cn("min-w-[min(12rem,50%)] flex-1", headerStatus && "flex h-6 items-center gap-3")}>
-					<h1 className={cn("text-base font-semibold leading-6 max-sm:leading-5", headerStatus && "min-w-[5.5rem] flex-1 truncate")} title={taskTitle}>
+			<header
+				className={cn("flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2", !isCapstoneTask && !headerNotice && "short:sr-only", (isTitleInTabs || isHeaderHidden) && "sr-only")}
+			>
+				<div className="min-w-[min(12rem,50%)] flex-1">
+					<h1 className="text-base font-semibold leading-6 max-sm:leading-5" title={taskTitle}>
 						{taskTitle}
 					</h1>
-					{/* One line of fixed height: the notice takes room only from the task name, never from the lists below. */}
-					{isNoticeBesideTitle && <div className="min-w-0">{headerNotice}</div>}
 				</div>
-				{headerNotice && !isNoticeBesideTitle && <div className="order-last basis-full">{headerNotice}</div>}
-				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !headerNotice && !headerStatus && "short:hidden")}>
+				{headerNotice && <div className="order-last basis-full">{headerNotice}</div>}
+				<div className={cn("flex shrink-0 flex-wrap items-center justify-end gap-2", !isCapstoneTask && !headerNotice && "short:hidden")}>
 					{phase1BuilderEnabled && (
 						<Button
 							type="button"
@@ -1681,7 +1707,6 @@ function TaskWorkspace({
 					)}
 					{isCapstoneItemListLoaded && isCapstoneUploadAvailable && <CapstoneUploadButton onUpload={onCapstoneItemUpload} isReplacing />}
 					{completionVote}
-					{headerStatus}
 				</div>
 			</header>
 			{phase1BuilderEnabled && phase1Builder && isTaskReferenceOpen && !isNarrowLayout && !isReferenceInInstructions && <TaskReferencePanel id={taskReferencePanelId} builder={phase1Builder} />}
@@ -1783,7 +1808,7 @@ function TaskWorkspace({
 									)}
 								</button>
 							))}
-							{phase1BuilderEnabled && !headerNotice && !headerStatus && (
+							{phase1BuilderEnabled && !headerNotice && (
 								<Button type="button" variant="outline" size="sm" className="hidden h-8 shrink-0 gap-1.5 self-center px-2 short:inline-flex" onClick={() => setIsTaskReferenceOpen(true)}>
 									<Info className="h-3.5 w-3.5" aria-hidden="true" />
 									看海報與元件
@@ -2082,7 +2107,7 @@ function TaskPane({
 	);
 }
 
-export default function MeetingRoom() {
+export default function MeetingRoom({ onLeave }: { onLeave: () => void }) {
 	const [micMode, setMicMode] = useState<MicMode>("private");
 	const [taskId, setTaskId] = useState("lost-at-sea");
 	const [taskTitle, setTaskTitle] = useState("Lost at Sea");
@@ -2106,22 +2131,22 @@ export default function MeetingRoom() {
 	const [previewItem, setPreviewItem] = useState<LostAtSeaItem | null>(null);
 	const [jitsiStatus, setJitsiStatus] = useState<JitsiConnectionStatus>("loading");
 	const [jitsiAudioSnapshot, setJitsiAudioSnapshot] = useState<JitsiAudioSnapshot>(EMPTY_JITSI_AUDIO_SNAPSHOT);
-	const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
 	const [isPrivateBoardCollapsed, setIsPrivateBoardCollapsed] = useState(false);
 	const [privateBoardIdeaBlockUnreadState, setPrivateBoardIdeaBlockUnreadState] = useState<IdeaBlockUnreadState>({ count: 0, latestBlockId: null });
 	const [privateBoardPublicChatUnreadCount, setPrivateBoardPublicChatUnreadCount] = useState(0);
-	const [isJitsiCollapsed, setIsJitsiCollapsed] = useState(shouldDefaultCollapseJitsi);
-	const [isJitsiFocused, setIsJitsiFocused] = useState(false);
-	const [privateBoardWidth, setPrivateBoardWidth] = useState(() => {
-		const storedWidth = Number(window.localStorage.getItem(PRIVATE_BOARD_WIDTH_STORAGE_KEY));
-		return clampPrivateBoardWidth(Number.isFinite(storedWidth) ? storedWidth : DEFAULT_PRIVATE_BOARD_WIDTH);
-	});
-	const [jitsiHeight, setJitsiHeight] = useState(() => {
-		return getPreferredJitsiHeight();
-	});
+	const [areTilesHidden, setAreTilesHidden] = useState(shouldHideTilesAtFirst);
+	const [isPeoplePanelOpen, setIsPeoplePanelOpen] = useState(false);
+	// Desktop: the task with a column of tiles, or the tiles alone.
+	const [stageLayout, setStageLayout] = useState<"task" | "people">("task");
+	const [isCaptionOn, setIsCaptionOn] = useState(true);
+	const [hasCallVideo, setHasCallVideo] = useState(false);
+	const [isCallViewChosen, setIsCallViewChosen] = useState(false);
+	const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
+	const [privateBoardWidth, setPrivateBoardWidth] = useState(getInitialPrivateBoardWidth);
 	const [boardTab, setBoardTab] = useState<BoardTab>("ideablock");
 	const [cueSlot, setCueSlot] = useState<HTMLDivElement | null>(null);
 	const [captionSlot, setCaptionSlot] = useState<HTMLDivElement | null>(null);
+	const [stageCaptionSlot, setStageCaptionSlot] = useState<HTMLDivElement | null>(null);
 	const [activeView, setActiveView] = useState<MeetingView>("task");
 	const [taskLoadStatus, setTaskLoadStatus] = useState<TaskLoadStatus>("loading");
 	const [taskLoadAttempt, setTaskLoadAttempt] = useState(0);
@@ -2130,7 +2155,7 @@ export default function MeetingRoom() {
 	const [rankingError, setRankingError] = useState<string | null>(null);
 	const [isConnectionLost, setIsConnectionLost] = useState(false);
 	const [isFullscreen, setIsFullscreen] = useState(false);
-	const [resizeCursor, setResizeCursor] = useState<"col-resize" | "row-resize" | null>(null);
+	const [isResizing, setIsResizing] = useState(false);
 	const isDraggingRef = useRef<Record<RankingScope, boolean>>({ public: false, private: false });
 	const privateBoardRef = useRef<PrivateBoardHandle | null>(null);
 	const pendingRankingRef = useRef<Record<RankingScope, RankingSnapshot | null>>({ public: null, private: null });
@@ -2178,8 +2203,10 @@ export default function MeetingRoom() {
 	const isCompactLayout = useMediaQuery("(max-width: 1279px)");
 	// Same condition as the `rail:` variant in tailwind.config.js.
 	const isRailLayout = useMediaQuery("(max-height: 500px) and (min-width: 640px) and (max-width: 1279px)");
-	const isBoardHidden = isCompactLayout ? activeView !== "board" : isPrivateBoardCollapsed;
-	const isVideoCollapsed = isJitsiCollapsed && !isCompactLayout;
+	const isPeoplePanelShown = isPeoplePanelOpen && !isCompactLayout && !isPrivateBoardCollapsed;
+	const isBoardHidden = isCompactLayout ? activeView !== "board" : isPrivateBoardCollapsed || isPeoplePanelShown;
+	const isPeopleStage = !isCompactLayout && stageLayout === "people";
+	const areTilesOffStage = isCompactLayout ? activeView !== "video" : !isPeopleStage && areTilesHidden;
 	const isConnectionStopped = hasGivenUp && !isConnected;
 	// Moves made while the socket is down never reach the server, so the lists stay locked until it is back.
 	const rankingPausedReason = isConnected ? undefined : "連線恢復後才能調整排序";
@@ -2231,16 +2258,27 @@ export default function MeetingRoom() {
 		publicListRef.current = { items: publicItems, changeCount: publicChangeCount };
 	}, [publicChangeCount, publicItems]);
 	const privateChangeCount = normalizeRankingChangeCount(privateRankingChangeCount, privateRankingLimit, privateItems.length);
-	const meetingLayoutStyle = {
-		// The video and the notes share the right column; it closes only when both are hidden.
-		"--private-board-width": `${isJitsiFocused ? 0 : isPrivateBoardCollapsed && isVideoCollapsed ? 18 : privateBoardWidth}px`,
-		"--jitsi-height": isVideoCollapsed ? "0px" : isPrivateBoardCollapsed ? "minmax(0,1fr)" : `${jitsiHeight}px`,
-		"--notes-height": isPrivateBoardCollapsed && !isVideoCollapsed ? "0px" : "minmax(0,1fr)"
-	} as CSSProperties;
 	const displayedJitsiAudioSnapshot = useMemo(
 		() => withLocalSpeakingParticipant(jitsiAudioSnapshot, displayName, micMode === "public" && isLocalSpeaking),
 		[displayName, isLocalSpeaking, jitsiAudioSnapshot, micMode]
 	);
+	const tiles = useMemo(() => {
+		const people = displayedJitsiAudioSnapshot.participants;
+		// Until the call answers, the only person known for sure is the one at the keyboard.
+		const shown = people.length > 0 ? people : [{ id: "self", displayName, isMuted: true, isLocal: true, isDominant: false }];
+		return sortPeople(shown).map(person => ({
+			id: person.id,
+			name: person.displayName,
+			initial: getPersonInitial(person.displayName),
+			color: getPersonColor(person.displayName),
+			isSelf: person.isLocal,
+			isSpeaking: person.isDominant && !person.isMuted,
+			isMuted: person.isMuted
+		}));
+	}, [displayName, displayedJitsiAudioSnapshot]);
+	const ownVoice = isWhisperRecording ? "whisper" : micMode === "public" && !isCallDown ? "public" : "off";
+	// Jitsi's own view: while it loads or fails, when somebody sends a picture, or when it was asked for.
+	const isCallViewShown = jitsiStatus !== "connected" || hasCallVideo || isCallViewChosen;
 	const showRankingCompleteButton = taskId === CAPSTONE_TASK_ID && taskItems.length > 0 && currentPhase !== "reflect" && rankingCompletionState?.has_next_phase === true;
 	const rankingCompletionCount = rankingCompletionState?.completed_count ?? 0;
 	const rankingCompletionTotal = rankingCompletionState?.total_count ?? 0;
@@ -2268,23 +2306,6 @@ export default function MeetingRoom() {
 		const timer = window.setTimeout(() => setPhaseNotice(null), PHASE_NOTICE_MS);
 		return () => window.clearTimeout(timer);
 	}, [phaseNotice]);
-
-	useEffect(() => {
-		if (!isShortcutHelpOpen) {
-			return;
-		}
-		const closeShortcutHelp = (event: Event) => {
-			if (event instanceof KeyboardEvent ? event.key === "Escape" : !(event.target instanceof Element && event.target.closest("[data-shortcut-help]"))) {
-				setIsShortcutHelpOpen(false);
-			}
-		};
-		window.addEventListener("pointerdown", closeShortcutHelp);
-		window.addEventListener("keydown", closeShortcutHelp);
-		return () => {
-			window.removeEventListener("pointerdown", closeShortcutHelp);
-			window.removeEventListener("keydown", closeShortcutHelp);
-		};
-	}, [isShortcutHelpOpen]);
 
 	const toggleFullscreen = async () => {
 		if (!document.fullscreenElement) {
@@ -2516,28 +2537,15 @@ export default function MeetingRoom() {
 				return;
 			}
 
-			if (isJitsiFocused && event.key === "Escape") {
+			if (isPeopleStage && event.key === "Escape") {
 				event.preventDefault();
-				setIsJitsiFocused(false);
-				setJitsiHeight(getPreferredJitsiHeight());
+				setStageLayout("task");
 			}
 		};
 
 		window.addEventListener("keydown", handleMicShortcutKeyDown, true);
 		return () => window.removeEventListener("keydown", handleMicShortcutKeyDown, true);
-	}, [handlePublicMicActivation, isJitsiFocused, isKeyboardNavigationRef]);
-
-	useEffect(() => {
-		if (!isJitsiFocused) {
-			return;
-		}
-
-		const previousOverflow = document.body.style.overflow;
-		document.body.style.overflow = "hidden";
-		return () => {
-			document.body.style.overflow = previousOverflow;
-		};
-	}, [isJitsiFocused]);
+	}, [handlePublicMicActivation, isKeyboardNavigationRef, isPeopleStage]);
 
 	const applyRankingSnapshot = useCallback(
 		(scope: RankingScope, snapshot: RankingSnapshot) => {
@@ -2690,7 +2698,6 @@ export default function MeetingRoom() {
 	useEffect(() => {
 		const handleResize = () => {
 			setPrivateBoardWidth(current => clampPrivateBoardWidth(current));
-			setJitsiHeight(current => clampJitsiHeight(current));
 		};
 		const visualViewport = window.visualViewport;
 
@@ -2702,9 +2709,12 @@ export default function MeetingRoom() {
 		};
 	}, []);
 
-	useEffect(() => {
-		window.localStorage.setItem(PRIVATE_BOARD_WIDTH_STORAGE_KEY, String(privateBoardWidth));
-	}, [privateBoardWidth]);
+	const resizePrivateBoard = (width: number) => {
+		const nextWidth = clampPrivateBoardWidth(width);
+		setPrivateBoardWidth(nextWidth);
+		// Only a width somebody chose is kept; the default follows the size of the window.
+		window.localStorage.setItem(PRIVATE_BOARD_WIDTH_STORAGE_KEY, String(nextWidth));
+	};
 
 	const handlePrivateBoardResizeStart = (event: React.PointerEvent<HTMLButtonElement>) => {
 		event.preventDefault();
@@ -2714,14 +2724,14 @@ export default function MeetingRoom() {
 		const startWidth = privateBoardWidth;
 
 		const handlePointerMove = (moveEvent: PointerEvent) => {
-			setPrivateBoardWidth(clampPrivateBoardWidth(startWidth - (moveEvent.clientX - startX)));
+			resizePrivateBoard(startWidth - (moveEvent.clientX - startX));
 		};
 
 		const handlePointerUp = () => {
 			if (resizeHandle.hasPointerCapture(event.pointerId)) {
 				resizeHandle.releasePointerCapture(event.pointerId);
 			}
-			setResizeCursor(null);
+			setIsResizing(false);
 			document.body.style.cursor = "";
 			document.body.style.userSelect = "";
 			window.removeEventListener("pointermove", handlePointerMove);
@@ -2729,7 +2739,7 @@ export default function MeetingRoom() {
 			window.removeEventListener("pointercancel", handlePointerUp);
 		};
 
-		setResizeCursor("col-resize");
+		setIsResizing(true);
 		document.body.style.cursor = "col-resize";
 		document.body.style.userSelect = "none";
 		window.addEventListener("pointermove", handlePointerMove);
@@ -2744,84 +2754,59 @@ export default function MeetingRoom() {
 
 		event.preventDefault();
 		const direction = event.key === "ArrowLeft" ? 1 : -1;
-		setPrivateBoardWidth(current => clampPrivateBoardWidth(current + direction * 24));
+		resizePrivateBoard(privateBoardWidth + direction * 24);
 	};
 
 	const openPrivateBoard = useCallback(() => {
 		setActiveView("board");
 		setIsPrivateBoardCollapsed(false);
+		setIsPeoplePanelOpen(false);
 		window.setTimeout(() => privateBoardRef.current?.markVisiblePublicChatRead(), 0);
 	}, []);
 
-	const openUnreadIdeaBlocks = useCallback(() => {
-		setActiveView("board");
-		setIsPrivateBoardCollapsed(false);
-		window.setTimeout(() => privateBoardRef.current?.openLatestUnreadIdeaBlock(), 0);
-	}, []);
-
 	const openIdeaComposer = useCallback(() => {
-		setIsJitsiFocused(false);
-		setActiveView("board");
-		setIsPrivateBoardCollapsed(false);
+		openPrivateBoard();
 		window.setTimeout(() => privateBoardRef.current?.focusIdeaComposer(), 0);
-	}, []);
+	}, [openPrivateBoard]);
 
 	const openUnreadPublicChat = useCallback(() => {
-		setActiveView("board");
-		setIsPrivateBoardCollapsed(false);
+		openPrivateBoard();
 		window.setTimeout(() => privateBoardRef.current?.openPublicChat(), 0);
-	}, []);
+	}, [openPrivateBoard]);
 
-	const handleJitsiResizeStart = (event: React.PointerEvent<HTMLButtonElement>) => {
-		event.preventDefault();
-		setIsJitsiFocused(false);
-		const resizeHandle = event.currentTarget;
-		resizeHandle.setPointerCapture(event.pointerId);
-		const startY = event.clientY;
-		const startHeight = jitsiHeight;
-
-		const handlePointerMove = (moveEvent: PointerEvent) => {
-			setJitsiHeight(clampJitsiHeight(startHeight + (moveEvent.clientY - startY)));
-		};
-
-		const handlePointerUp = () => {
-			if (resizeHandle.hasPointerCapture(event.pointerId)) {
-				resizeHandle.releasePointerCapture(event.pointerId);
-			}
-			setResizeCursor(null);
-			document.body.style.cursor = "";
-			document.body.style.userSelect = "";
-			window.removeEventListener("pointermove", handlePointerMove);
-			window.removeEventListener("pointerup", handlePointerUp);
-			window.removeEventListener("pointercancel", handlePointerUp);
-		};
-
-		setResizeCursor("row-resize");
-		document.body.style.cursor = "row-resize";
-		document.body.style.userSelect = "none";
-		window.addEventListener("pointermove", handlePointerMove);
-		window.addEventListener("pointerup", handlePointerUp);
-		window.addEventListener("pointercancel", handlePointerUp);
+	const openSidePanel: "notes" | "chat" | "people" | null = isPrivateBoardCollapsed ? null : isPeoplePanelOpen ? "people" : boardTab === "public-chat" ? "chat" : "notes";
+	const closeSidePanel = () => {
+		if (!openSidePanel) return;
+		// The panel takes the focused button with it.
+		document.querySelector<HTMLElement>(`[data-side="${openSidePanel}"]`)?.focus();
+		setIsPrivateBoardCollapsed(true);
 	};
-
-	const handleJitsiResizeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-		if (event.key !== "ArrowUp" && event.key !== "ArrowDown") {
+	const toggleSidePanel = (panel: "notes" | "chat" | "people") => {
+		if (openSidePanel === panel) {
+			closeSidePanel();
 			return;
 		}
-
-		event.preventDefault();
-		setIsJitsiFocused(false);
-		const direction = event.key === "ArrowDown" ? 1 : -1;
-		setJitsiHeight(current => clampJitsiHeight(current + direction * 24));
+		if (panel === "people") {
+			setIsPrivateBoardCollapsed(false);
+			setIsPeoplePanelOpen(true);
+			return;
+		}
+		if (panel === "chat") {
+			openUnreadPublicChat();
+			return;
+		}
+		openPrivateBoard();
+		if (boardTab === "public-chat") privateBoardRef.current?.openIdeaBlocks();
 	};
 
-	const handleJitsiFocusToggle = () => {
-		const shouldFocusJitsi = !isJitsiFocused;
-		setIsJitsiCollapsed(false);
-		setIsJitsiFocused(shouldFocusJitsi);
-		if (!shouldFocusJitsi) {
-			setJitsiHeight(getPreferredJitsiHeight());
+	const closeLeaveConfirm = useCallback(() => setIsLeaveConfirmOpen(false), []);
+	const leaveDialogRef = useDialogFocus<HTMLDivElement>(isLeaveConfirmOpen, closeLeaveConfirm);
+	const handleLeave = () => {
+		if (privateBoardRef.current?.hasUnsavedText()) {
+			setIsLeaveConfirmOpen(true);
+			return;
 		}
+		onLeave();
 	};
 
 	useEffect(() => {
@@ -2971,8 +2956,6 @@ export default function MeetingRoom() {
 	}, [announceMoveByOthers, applyRankingSnapshot, applyUploadedTaskItems, lastMessage, participantId]);
 
 	const privateBoardUnreadCount = privateBoardIdeaBlockUnreadState.count;
-	const privateBoardUnreadCountLabel = formatUnreadCount(privateBoardUnreadCount);
-	const privateBoardPublicChatUnreadCountLabel = formatUnreadCount(privateBoardPublicChatUnreadCount);
 
 	const rankingEmptyMessage = taskId === CAPSTONE_TASK_ID ? "上傳題目清單後就能開始排序。" : "目前沒有可排序的項目。";
 	const selectView = (view: MeetingView) => {
@@ -2988,7 +2971,7 @@ export default function MeetingRoom() {
 
 	if (!isParticipantIdValid) {
 		return (
-			<main className="grid min-h-screen place-items-center bg-background p-4 text-foreground">
+			<main className="meet-root meet-light grid min-h-screen place-items-center p-4">
 				<section className="grid max-w-md gap-4 rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
 					<div className="flex items-center gap-3">
 						<AlertCircle className="h-5 w-5 text-destructive" aria-hidden="true" />
@@ -3008,7 +2991,7 @@ export default function MeetingRoom() {
 
 	if (isJoinRejected) {
 		return (
-			<main className="grid min-h-screen place-items-center bg-background p-4 text-foreground">
+			<main className="meet-root meet-light grid min-h-screen place-items-center p-4">
 				<section className="grid max-w-md gap-4 rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
 					<div className="flex items-center gap-3">
 						<AlertCircle className="h-5 w-5 text-destructive" aria-hidden="true" />
@@ -3032,237 +3015,368 @@ export default function MeetingRoom() {
 		);
 	}
 
-	return (
-		<main
-			className={cn(
-				"grid h-[100dvh] grid-cols-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-y-2 overflow-hidden bg-background p-2 text-foreground sm:p-3 xl:grid-cols-[minmax(0,1fr)_var(--private-board-width)] xl:grid-rows-[var(--jitsi-height)_auto_var(--notes-height)_auto] xl:gap-x-4 xl:gap-y-0 xl:p-4 short:gap-1.5 short:p-1.5 rail:grid-cols-[4.25rem_minmax(0,1fr)_11rem] rail:grid-rows-[auto_minmax(0,1fr)]",
-				// At high zoom the page scrolls instead of leaving no room for the task. Enlarged video always fits the window.
-				isJitsiFocused ? "xl:gap-x-0" : "max-sm:min-h-[30rem] rail:min-h-[20rem]"
-			)}
-			style={meetingLayoutStyle}
-		>
-			{/* The task name is only shown with the task itself; the other phone views need a main heading as well. */}
-			{isCompactLayout && activeView !== "task" && <h1 className="sr-only">{taskTitle}</h1>}
-			{resizeCursor && <div className="fixed inset-0 z-50 touch-none select-none" style={{ cursor: resizeCursor }} />}
-			<nav
-				className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:left-2 focus-within:top-2 focus-within:z-[80] focus-within:flex focus-within:gap-2 focus-within:rounded-md focus-within:border focus-within:bg-background focus-within:p-2 focus-within:shadow-md"
-				aria-label="快速跳轉"
-			>
-				{!isMicDisabledForRole && (
-					<Button type="button" size="sm" variant="outline" onClick={() => document.getElementById("speech-controls")?.querySelector("button")?.focus()}>
-						跳到發言控制
-					</Button>
+	const speechControls = isMicDisabledForRole ? (
+		<p className="min-w-0 flex-1 rounded-full bg-muted px-5 py-3 text-center text-sm rail:rounded-xl rail:px-3 rail:py-2 rail:text-left">不會收音，也不會產生逐字稿</p>
+	) : (
+		<div className="flex min-w-0 items-center gap-2 max-sm:flex-1 max-sm:gap-1.5 rail:grid rail:gap-1.5" id="speech-controls" role="group" aria-label="發言方式">
+			<button
+				type="button"
+				className={cn(
+					SPEECH_BUTTON,
+					isPublicSpeechLocked || (isCallDown && micMode !== "public") ? SPEECH_BUTTON_TONES.unavailable : micMode === "public" ? SPEECH_BUTTON_TONES.live : SPEECH_BUTTON_TONES.default
 				)}
-				<Button type="button" size="sm" variant="outline" onClick={openIdeaComposer}>
-					跳到想法輸入
-				</Button>
-			</nav>
-			{(!isJitsiFocused || !isCompactLayout) && (
+				aria-pressed={micMode === "public"}
+				aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : isPublicSpeechLocked ? `公開發言，${publicSpeechLockReason}` : "公開發言"}
+				title={isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}
+				disabled={isPublicSpeechLocked}
+				onClick={handlePublicMicActivation}
+			>
+				{isPublicSpeechLocked || isCallDown ? <MicOff className={SPEECH_ICON} aria-hidden="true" /> : <Mic className={SPEECH_ICON} aria-hidden="true" />}
+				{micMode === "public" ? "結束公開發言" : "公開發言"}
+				{!isPublicSpeechLocked && !isCompactLayout && (
+					<span className="rounded border border-current px-1.5 text-xs leading-5 opacity-80 touch:hidden max-[1359px]:hidden" aria-hidden="true">
+						Space
+					</span>
+				)}
+			</button>
+			<button
+				type="button"
+				className={cn(SPEECH_BUTTON, isWhisperRecording ? SPEECH_BUTTON_TONES.on : micMode === "private" ? SPEECH_BUTTON_TONES.unavailable : SPEECH_BUTTON_TONES.default)}
+				aria-pressed={micMode === "private" && !isMicBlocked}
+				disabled={isMicBlocked || (micMode === "private" && participantTranscriptionEnabled !== true)}
+				onClick={() => void handleMic("private")}
+			>
+				{micMode === "private" && !isWhisperRecording && micCapture !== "stalled" ? <MicOff className={SPEECH_ICON} aria-hidden="true" /> : <Radio className={SPEECH_ICON} aria-hidden="true" />}
+				悄悄話
+				{isWhisperRecording && (
+					<span className="rounded bg-[#062e6f] px-1.5 text-xs font-medium leading-5 text-[#d3e3fd]" aria-hidden="true">
+						目前
+					</span>
+				)}
+			</button>
+		</div>
+	);
+
+	const menuItems: MeetMenuItem[] = [];
+	if (isCompactLayout) {
+		menuItems.push({ id: "captions", label: isCaptionOn ? "關閉字幕" : "開啟字幕", icon: Captions, onSelect: () => setIsCaptionOn(current => !current) });
+	} else if (!isPeopleStage) {
+		menuItems.push({ id: "tiles", label: areTilesHidden ? "在任務旁顯示參與者" : "隱藏任務旁的參與者", icon: PanelRightDashed, onSelect: () => setAreTilesHidden(current => !current) });
+	}
+	if (jitsiStatus === "connected" && !hasCallVideo) {
+		menuItems.push({
+			id: "call-view",
+			label: isCallViewChosen ? "改回參與者格狀畫面" : "顯示原始視訊畫面",
+			icon: Video,
+			onSelect: () => {
+				setIsCallViewChosen(!isCallViewChosen);
+				if (isCallViewChosen) return;
+				setStageLayout("people");
+				if (isCompactLayout) setActiveView("video");
+			}
+		});
+	}
+	if (document.fullscreenEnabled) {
+		menuItems.push({ id: "fullscreen", label: isFullscreen ? "退出全螢幕" : "全螢幕", icon: isFullscreen ? Minimize : Maximize, onSelect: () => void toggleFullscreen() });
+	}
+
+	return (
+		<MeetShell
+			isPanelOpen={isCompactLayout || !isPrivateBoardCollapsed}
+			panelWidth={privateBoardWidth}
+			floating={
+				<>
+					{/* The task name is only shown with the task itself; the other views need a main heading as well. */}
+					{(isCompactLayout ? activeView !== "task" : isPeopleStage) && <h1 className="sr-only">{taskTitle}</h1>}
+					{isResizing && <div className="fixed inset-0 z-50 cursor-col-resize touch-none select-none" />}
+					<nav
+						className="sr-only focus-within:not-sr-only focus-within:fixed focus-within:left-2 focus-within:top-2 focus-within:z-[80] focus-within:flex focus-within:gap-2 focus-within:rounded-xl focus-within:border focus-within:bg-background focus-within:p-2 focus-within:shadow-md"
+						aria-label="快速跳轉"
+					>
+						{!isMicDisabledForRole && (
+							<Button type="button" size="sm" variant="outline" onClick={() => document.getElementById("speech-controls")?.querySelector("button")?.focus()}>
+								跳到發言控制
+							</Button>
+						)}
+						<Button type="button" size="sm" variant="outline" onClick={openIdeaComposer}>
+							跳到想法輸入
+						</Button>
+					</nav>
+					{previewItem && isPreviewOpen && (
+						<div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/60 p-4" onClick={closePreview}>
+							<div
+								ref={previewDialogRef}
+								role="dialog"
+								aria-modal="true"
+								aria-labelledby="item-preview-title"
+								tabIndex={-1}
+								className="meet-light grid w-full max-w-md gap-3 rounded-2xl p-4 shadow-lg"
+								onClick={event => event.stopPropagation()}
+							>
+								<TaskItemImage item={previewItem} className="max-h-[55dvh] min-h-20 w-full rounded-md border bg-white object-contain" />
+								<div className="grid gap-1">
+									<h2 id="item-preview-title" className="text-base font-semibold leading-6">
+										{previewItem.label}
+									</h2>
+									{previewItem.imageTitle !== previewItem.label && <p className="text-xs text-muted-foreground">{previewItem.imageTitle}</p>}
+									{previewItem.description && <p className="mt-1 text-sm leading-6 text-foreground/90">{previewItem.description}</p>}
+								</div>
+								<Button type="button" variant="outline" onClick={closePreview}>
+									關閉
+								</Button>
+							</div>
+						</div>
+					)}
+
+					{isLeaveConfirmOpen && (
+						<div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/60 p-4" onClick={closeLeaveConfirm}>
+							<div
+								ref={leaveDialogRef}
+								role="alertdialog"
+								aria-modal="true"
+								aria-labelledby="leave-title"
+								aria-describedby="leave-detail"
+								tabIndex={-1}
+								className="meet-light grid w-full max-w-sm gap-2 rounded-2xl p-6 shadow-lg"
+								onClick={event => event.stopPropagation()}
+							>
+								<h2 id="leave-title" className="text-lg font-medium">
+									還有文字沒有送出
+								</h2>
+								<p id="leave-detail" className="text-sm leading-6 text-muted-foreground">
+									離開後，輸入框裡還沒送出的內容不會保留。
+								</p>
+								<div className="mt-3 flex flex-wrap justify-end gap-2">
+									<Button type="button" variant="outline" onClick={closeLeaveConfirm}>
+										留在會議
+									</Button>
+									<Button type="button" variant="destructive" onClick={onLeave}>
+										仍要離開
+									</Button>
+								</div>
+							</div>
+						</div>
+					)}
+				</>
+			}
+			compactNav={
 				<MeetingViewNav
 					activeView={activeView === "board" && boardTab === "public-chat" ? "chat" : activeView}
 					unreadCounts={{ board: privateBoardUnreadCount, chat: privateBoardPublicChatUnreadCount }}
 					onSelect={selectView}
 					status={<CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} />}
 				/>
-			)}
-			{isCompactLayout && <div ref={setCueSlot} className={cn("col-start-1 row-start-2 -mb-2 min-w-0 rail:col-start-2 rail:row-start-1 rail:-mb-1.5", isJitsiFocused && "hidden")} />}
-			<div className="contents text-card-foreground">
-				<div
-					className={cn("col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:row-span-3 xl:row-start-1", activeView !== "task" && "max-xl:hidden", isJitsiFocused && "hidden")}
-				>
-					<TaskWorkspace
-						currentPhase={currentPhase}
-						taskTitle={taskTitle}
-						taskDetail={taskDetail}
-						referenceImageSrc={taskReferenceImageSrc}
-						referenceImageAlt={taskReferenceImageAlt}
-						sessionId={sessionId}
-						participantId={participantId}
-						taskId={taskId}
-						phase1Builder={phase1BuilderConfig}
-						phaseLayoutConfig={phaseLayoutConfigById[currentPhase]}
-						capstoneItemCount={taskItems.length}
-						capstoneUploadError={capstoneUploadError}
-						notice={phaseNotice && <StatusBanner tone="info" isSingleLine title={`已進入 ${getSessionPhaseLabel(phaseNotice)}`} detail={getSessionPhaseHint(phaseNotice)} />}
-						loadStatus={taskLoadStatus}
-						headerStatus={isCompactLayout ? null : <CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} isInline />}
-						completionVote={
-							showRankingCompleteButton ? (
-								<div className="flex items-center gap-2">
-									<Button
-										type="button"
-										variant={isRankingCompleteVoted ? "outline" : "default"}
-										size="sm"
-										className="gap-1.5 text-sm"
-										aria-pressed={isRankingCompleteVoted}
-										disabled={!isConnected || isRankingCompleteVoted || rankingCompletionTotal <= 0}
-										onClick={handleRankingComplete}
-									>
-										<CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-										{isRankingCompleteVoted ? "已送出完成" : "我排好了"}
-									</Button>
-									<span className="whitespace-nowrap text-sm font-medium tabular-nums">
-										{rankingCompletionCount}/{rankingCompletionTotal} 人完成
-									</span>
-								</div>
-							) : null
-						}
-						onRetryLoad={() => {
-							setTaskLoadStatus("loading");
-							setTaskLoadAttempt(current => current + 1);
-						}}
-						onCapstoneItemUpload={handleCapstoneItemUpload}
-						renderPublicRanking={() => (
-							// The lists change places between phases. Without a key React would hand a held item from one list to the other.
-							<LostAtSeaRankingPanel
-								key="public"
-								scope="public"
-								title="Public 排序"
-								status="協作中"
-								items={publicItems}
-								sensors={sensors}
-								onDragStart={() => {
-									isDraggingRef.current.public = true;
-								}}
-								onDragCancel={() => handleRankingDragCancel("public")}
-								onDragEnd={event => handleRankingDragEnd("public", event)}
-								onSelectRank={(itemId, value) => handleRankSelect("public", itemId, value)}
-								showImages={taskId !== "enhance-the-poster"}
-								onPreviewItem={setPreviewItem}
-								rankingLimit={publicRankingLimit}
-								changeCount={publicChangeCount}
-								scrollContainerRef={publicRankingScrollRef}
+			}
+			compactNotices={isCompactLayout && <div ref={setCueSlot} className="col-start-1 row-start-2 -mb-2 min-w-0 rail:col-start-2 rail:row-start-1 rail:-mb-1.5" />}
+			stage={
+				<div className="relative flex h-full min-h-0 flex-col">
+					<div className="relative min-h-0 flex-1 xl:flex xl:justify-center xl:gap-3">
+						{/* On very wide windows the lists stop growing and the tiles take the rest. */}
+						<div className={cn("meet-light h-full min-h-0 min-w-0 rounded-2xl max-xl:rounded-xl xl:flex-[0_1_88rem]", activeView !== "task" && "max-xl:hidden", isPeopleStage && "xl:hidden")}>
+							<TaskWorkspace
+								currentPhase={currentPhase}
+								taskTitle={taskTitle}
+								taskDetail={taskDetail}
+								referenceImageSrc={taskReferenceImageSrc}
+								referenceImageAlt={taskReferenceImageAlt}
+								sessionId={sessionId}
 								participantId={participantId}
-								participantDisplayName={displayName}
-								emptyMessage={rankingEmptyMessage}
-								pausedReason={rankingPausedReason}
-								readOnly={publicRankingInteractionState === "readonly"}
-							/>
-						)}
-						renderPrivateRanking={() => (
-							<LostAtSeaRankingPanel
-								key="private"
-								scope="private"
-								title="Private 排序"
-								status={`${displayName} (${participantId})`}
-								items={privateItems}
-								sensors={sensors}
-								onDragStart={() => {
-									isDraggingRef.current.private = true;
+								taskId={taskId}
+								phase1Builder={phase1BuilderConfig}
+								phaseLayoutConfig={phaseLayoutConfigById[currentPhase]}
+								capstoneItemCount={taskItems.length}
+								capstoneUploadError={capstoneUploadError}
+								notice={phaseNotice && isCompactLayout && <StatusBanner tone="info" isSingleLine title={`已進入 ${getSessionPhaseLabel(phaseNotice)}`} detail={getSessionPhaseHint(phaseNotice)} />}
+								loadStatus={taskLoadStatus}
+								isTitleElsewhere={!isCompactLayout}
+								completionVote={
+									showRankingCompleteButton ? (
+										<div className="flex items-center gap-2">
+											<Button
+												type="button"
+												variant={isRankingCompleteVoted ? "outline" : "default"}
+												size="sm"
+												className="gap-1.5 text-sm"
+												aria-pressed={isRankingCompleteVoted}
+												disabled={!isConnected || isRankingCompleteVoted || rankingCompletionTotal <= 0}
+												onClick={handleRankingComplete}
+											>
+												<CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+												{isRankingCompleteVoted ? "已送出完成" : "我排好了"}
+											</Button>
+											<span className="whitespace-nowrap text-sm font-medium tabular-nums">
+												{rankingCompletionCount}/{rankingCompletionTotal} 人完成
+											</span>
+										</div>
+									) : null
+								}
+								onRetryLoad={() => {
+									setTaskLoadStatus("loading");
+									setTaskLoadAttempt(current => current + 1);
 								}}
-								onDragCancel={() => handleRankingDragCancel("private")}
-								onDragEnd={event => handleRankingDragEnd("private", event)}
-								onSelectRank={(itemId, value) => handleRankSelect("private", itemId, value)}
-								showImages={taskId !== "enhance-the-poster"}
-								onPreviewItem={setPreviewItem}
-								rankingLimit={privateRankingLimit}
-								changeCount={privateChangeCount}
-								scrollContainerRef={privateRankingScrollRef}
-								participantId={participantId}
-								participantDisplayName={displayName}
-								emptyMessage={rankingEmptyMessage}
-								pausedReason={rankingPausedReason}
-								getRankDelta={item => {
-									if (!shouldHighlightRankConflict) {
-										return undefined;
-									}
-									const publicRank = publicRankIndexById.get(item.id);
-									return publicRank == null ? undefined : item.rank - publicRank;
-								}}
+								onCapstoneItemUpload={handleCapstoneItemUpload}
+								renderPublicRanking={() => (
+									// The lists change places between phases. Without a key React would hand a held item from one list to the other.
+									<LostAtSeaRankingPanel
+										key="public"
+										scope="public"
+										title="Public 排序"
+										status="協作中"
+										items={publicItems}
+										sensors={sensors}
+										onDragStart={() => {
+											isDraggingRef.current.public = true;
+										}}
+										onDragCancel={() => handleRankingDragCancel("public")}
+										onDragEnd={event => handleRankingDragEnd("public", event)}
+										onSelectRank={(itemId, value) => handleRankSelect("public", itemId, value)}
+										showImages={taskId !== "enhance-the-poster"}
+										onPreviewItem={setPreviewItem}
+										rankingLimit={publicRankingLimit}
+										changeCount={publicChangeCount}
+										scrollContainerRef={publicRankingScrollRef}
+										participantId={participantId}
+										participantDisplayName={displayName}
+										emptyMessage={rankingEmptyMessage}
+										pausedReason={rankingPausedReason}
+										readOnly={publicRankingInteractionState === "readonly"}
+									/>
+								)}
+								renderPrivateRanking={() => (
+									<LostAtSeaRankingPanel
+										key="private"
+										scope="private"
+										title="Private 排序"
+										status={`${displayName} (${participantId})`}
+										items={privateItems}
+										sensors={sensors}
+										onDragStart={() => {
+											isDraggingRef.current.private = true;
+										}}
+										onDragCancel={() => handleRankingDragCancel("private")}
+										onDragEnd={event => handleRankingDragEnd("private", event)}
+										onSelectRank={(itemId, value) => handleRankSelect("private", itemId, value)}
+										showImages={taskId !== "enhance-the-poster"}
+										onPreviewItem={setPreviewItem}
+										rankingLimit={privateRankingLimit}
+										changeCount={privateChangeCount}
+										scrollContainerRef={privateRankingScrollRef}
+										participantId={participantId}
+										participantDisplayName={displayName}
+										emptyMessage={rankingEmptyMessage}
+										pausedReason={rankingPausedReason}
+										getRankDelta={item => {
+											if (!shouldHighlightRankConflict) {
+												return undefined;
+											}
+											const publicRank = publicRankIndexById.get(item.id);
+											return publicRank == null ? undefined : item.rank - publicRank;
+										}}
+									/>
+								)}
 							/>
-						)}
-					/>
-				</div>
-
-				<div className={cn("hidden h-4 grid-cols-[1fr_auto_1fr] items-center gap-2 xl:col-start-2 xl:row-start-2", !isVideoCollapsed && !isJitsiFocused && !isPrivateBoardCollapsed && "xl:grid")}>
-					<div />
-					{!isVideoCollapsed && (
-						<button
-							type="button"
-							className="group relative grid h-4 w-20 cursor-row-resize before:absolute before:-inset-1 place-items-center rounded-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-							aria-label="調整視訊區塊高度"
-							aria-orientation="horizontal"
-							aria-valuemin={MIN_JITSI_HEIGHT}
-							aria-valuenow={jitsiHeight}
-							role="separator"
-							onPointerDown={handleJitsiResizeStart}
-							onKeyDown={handleJitsiResizeKeyDown}
+						</div>
+						{/* Kept mounted (not display:none) while something else is shown, so the call keeps running. */}
+						<div
+							className={cn(
+								"min-h-0 min-w-0",
+								areTilesOffStage
+									? "pointer-events-none invisible absolute inset-0"
+									: cn("max-xl:absolute max-xl:inset-0 xl:relative", isPeopleStage ? "xl:flex-1" : isCallViewShown ? "xl:flex-[1_0_15rem]" : "xl:flex-[1_0_9rem]")
+							)}
+							role="region"
+							aria-label="視訊"
 						>
-							<span className="h-0.5 w-20 rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-primary/60" aria-hidden="true" />
-						</button>
+							<div className={cn("meet-dark absolute inset-0 overflow-hidden rounded-2xl", !isCallViewShown && "invisible")}>
+								<JitsiRoom
+									meetingDomain={jitsiBaseUrl}
+									roomName={roomName}
+									displayName={displayName}
+									micMode={micMode}
+									isLocalSpeaking={isLocalSpeaking}
+									allowInteraction={isPeopleStage || isCompactLayout}
+									onStatusChange={setJitsiStatus}
+									onAudioParticipantsChange={handleJitsiAudioParticipantsChange}
+									onVideoActivityChange={setHasCallVideo}
+								/>
+							</div>
+							{!isCallViewShown && !areTilesOffStage && <MeetTiles tiles={tiles} layout={isPeopleStage || isCompactLayout ? "grid" : "strip"} ownVoice={ownVoice} />}
+						</div>
+					</div>
+					{!isCompactLayout && <div ref={setStageCaptionSlot} />}
+					{/* Lies over the captions, or the end of the list, and lets every click through: it never moves the lists. */}
+					{phaseNotice && !isCompactLayout && (
+						<p
+							className="meet-light meet-snack pointer-events-none absolute bottom-1.5 left-1.5 z-30 max-w-[calc(100%-0.75rem)] rounded-lg px-4 py-3 text-sm leading-5 shadow-[0_2px_8px_rgba(0,0,0,0.45)]"
+							data-phase-notice
+						>
+							<span className="font-medium">已進入 {getSessionPhaseLabel(phaseNotice)}</span>
+							<span className="text-muted-foreground"> · {getSessionPhaseHint(phaseNotice)}</span>
+						</p>
 					)}
-					<div />
 				</div>
-
-				<div
-					className={cn(
-						"relative col-start-1 row-start-3 min-h-0 overflow-hidden bg-muted rail:col-start-2 rail:row-start-2 xl:col-start-2 xl:row-start-1",
-						// Kept mounted (not display:none) so the call keeps running while another view is open.
-						activeView !== "video" && !isJitsiFocused && "max-xl:pointer-events-none max-xl:invisible",
-						!isJitsiFocused && "rounded-lg border",
-						isJitsiFocused && "bg-black max-xl:row-span-2 max-xl:row-start-2 rail:col-span-2 rail:col-start-1 rail:row-span-2 rail:row-start-1 xl:col-span-2 xl:col-start-1 xl:row-span-3",
-						isVideoCollapsed && !isJitsiFocused && "border-transparent bg-transparent"
-					)}
-					role="region"
-					aria-label={isJitsiFocused ? "視訊放大模式" : "視訊"}
+			}
+			panelResizer={
+				<button
+					type="button"
+					className="group absolute -left-4 top-1/2 hidden h-20 w-4 -translate-y-1/2 cursor-col-resize place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:grid"
+					aria-label="調整右側欄寬度"
+					aria-orientation="vertical"
+					aria-valuemin={MIN_PRIVATE_BOARD_WIDTH}
+					aria-valuenow={privateBoardWidth}
+					role="separator"
+					onPointerDown={handlePrivateBoardResizeStart}
+					onKeyDown={handlePrivateBoardResizeKeyDown}
 				>
-					<div className={cn("absolute inset-0", isVideoCollapsed && "invisible")}>
-						<JitsiRoom
-							meetingDomain={jitsiBaseUrl}
-							roomName={roomName}
-							displayName={displayName}
+					<span className="h-12 w-1 rounded-full bg-[#747775] transition-colors group-hover:bg-[#a8c7fa]" aria-hidden="true" />
+				</button>
+			}
+			panel={
+				<aside
+					className={cn("meet-light relative h-full min-h-0 min-w-0 rounded-2xl max-xl:rounded-xl", activeView !== "board" && "max-xl:hidden", isPrivateBoardCollapsed && "xl:hidden")}
+					aria-label={isPeoplePanelShown ? "參與者" : "個人筆記與聊天"}
+				>
+					{isPeoplePanelShown && (
+						<section className="meet-fade-in flex h-full min-h-0 flex-col">
+							<MeetPanelHeader title="參與者" onClose={closeSidePanel} />
+							<div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 pt-2">
+								<PeoplePanel ownVoice={ownVoice} people={jitsiAudioSnapshot.connected ? tiles : []} emptyText={isCallDown ? "視訊沒有連線，暫時看不到名單。" : "視訊連線中，名單稍後出現。"} />
+							</div>
+						</section>
+					)}
+					{/* Not display:none behind the participants, because the cues it holds have to stay visible. */}
+					<div className={cn("h-full", isPeoplePanelShown && "invisible absolute inset-0")}>
+						<PrivateBoard
+							ref={privateBoardRef}
+							sessionId={sessionId}
+							participantId={participantId}
+							lastMessage={lastMessage}
+							lastAudioMessage={lastAudioMessage}
+							isConnected={isConnected}
 							micMode={micMode}
-							isLocalSpeaking={isLocalSpeaking}
-							allowInteraction={isJitsiFocused}
-							onStatusChange={setJitsiStatus}
-							onAudioParticipantsChange={handleJitsiAudioParticipantsChange}
+							onMicModeChange={handleMic}
+							onSendBoardMessage={sendMessage}
+							displayName={displayName}
+							currentPhase={currentPhase}
+							onCollapse={isCompactLayout ? undefined : closeSidePanel}
+							isCollapsed={isBoardHidden}
+							isCompactLayout={isCompactLayout}
+							cueSlot={cueSlot}
+							captionSlot={captionSlot}
+							stageCaptionSlot={stageCaptionSlot}
+							isCaptionOn={isCaptionOn}
+							isVoiceAvailable={!isMicDisabledForRole && micCapture === "ok"}
+							showCaptionStrip={isCompactLayout && activeView === "task"}
+							onActiveTabChange={setBoardTab}
+							onRequestOpen={openPrivateBoard}
+							onIdeaBlockUnreadStateChange={setPrivateBoardIdeaBlockUnreadState}
+							onPublicChatUnreadCountChange={setPrivateBoardPublicChatUnreadCount}
 						/>
 					</div>
-					{!isVideoCollapsed && (
-						<>
-							{!isJitsiFocused && !isCompactLayout && (
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									className="absolute left-2 top-2 z-40 h-8 gap-1.5 bg-background/90 shadow-sm backdrop-blur"
-									aria-label="收合視訊"
-									title="收合視訊"
-									aria-expanded="true"
-									onClick={() => {
-										setIsJitsiFocused(false);
-										setIsJitsiCollapsed(true);
-									}}
-								>
-									<PanelTopClose className="h-4 w-4" aria-hidden="true" />
-									<span className="xl:[@media(max-height:799px)]:sr-only">收合</span>
-								</Button>
-							)}
-							{isJitsiFocused && (
-								<div className="absolute left-2 top-2 z-40">
-									<CompactPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} isInline />
-								</div>
-							)}
-							{(isJitsiFocused || jitsiStatus !== "unavailable") && (
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									className="absolute right-2 top-2 z-40 h-8 gap-1.5 bg-background/90 shadow-sm backdrop-blur"
-									aria-label={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
-									title={isJitsiFocused ? "退出視訊放大模式" : "放大視訊"}
-									aria-pressed={isJitsiFocused}
-									onClick={handleJitsiFocusToggle}
-								>
-									{isJitsiFocused ? <Minimize2 className="h-4 w-4" aria-hidden="true" /> : <Maximize2 className="h-4 w-4" aria-hidden="true" />}
-									<span className={cn(!isJitsiFocused && "xl:[@media(max-height:799px)]:sr-only")}>{isJitsiFocused ? "退出放大" : "放大"}</span>
-								</Button>
-							)}
-						</>
-					)}
-				</div>
-
-				<div className="col-start-1 row-start-4 grid gap-1.5 rail:col-start-3 rail:row-span-2 rail:row-start-1 rail:content-between rail:overflow-y-auto rail:pl-1 xl:row-start-4 xl:pt-1.5">
+				</aside>
+			}
+			banners={
+				<div className="meet-light grid gap-1.5 rounded-xl p-1.5 empty:hidden xl:mt-1.5">
 					{(isConnectionStopped || isConnectionLost) && (
 						<StatusBanner
 							tone="error"
@@ -3301,255 +3415,91 @@ export default function MeetingRoom() {
 							)}
 						</StatusBanner>
 					)}
-					<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] rail:grid-cols-1">
-						<div className="flex min-w-0 items-center gap-2">
-							{isVideoCollapsed && (
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									className="shrink-0 gap-1.5"
-									aria-label="展開視訊"
-									aria-expanded="false"
-									onClick={() => {
-										setIsJitsiFocused(false);
-										setIsJitsiCollapsed(false);
-										setJitsiHeight(getPreferredJitsiHeight());
-									}}
-								>
-									<Video className="h-4 w-4" aria-hidden="true" />
-									視訊
-									<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-								</Button>
-							)}
-							<MicStatusIndicator
-								snapshot={displayedJitsiAudioSnapshot}
-								isCallDown={isCallDown}
-								isSessionDown={isConnectionLost || isConnectionStopped}
-								isPublic={micMode === "public"}
-								ownStatus={ownMicStatus}
-								ownTone={isMicDisabledForRole ? "idle" : micCapture === "stalled" ? "warning" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
-							/>
-						</div>
-						{isMicDisabledForRole ? (
-							<p className="order-last col-span-2 rounded-lg bg-muted px-3 py-2 text-center text-sm sm:order-none sm:col-span-1 rail:text-left">不會收音，也不會產生逐字稿</p>
-						) : (
-							<div
-								className="order-last col-span-2 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:order-none sm:col-span-1 sm:flex sm:justify-center rail:grid rail:grid-cols-1 rail:touch:[&_button]:min-h-11"
-								id="speech-controls"
-								role="group"
-								aria-label="發言方式"
-							>
-								<Button
-									type="button"
-									variant={micMode === "public" ? "destructive" : "outline"}
-									className={cn(
-										"h-9 gap-2 px-4 text-sm",
-										isPublicSpeechLocked
-											? "border-dashed text-muted-foreground disabled:opacity-70"
-											: micMode !== "public" && (isCallDown ? "border-dashed text-muted-foreground" : "border-primary/60")
-									)}
-									aria-pressed={micMode === "public"}
-									aria-label={micMode === "public" ? "結束公開發言，切回悄悄話" : isPublicSpeechLocked ? `公開發言，${publicSpeechLockReason}` : "公開發言"}
-									title={isPublicSpeechLocked ? publicSpeechLockReason : publicMicToggleLabel}
-									disabled={isPublicSpeechLocked}
-									onClick={handlePublicMicActivation}
-								>
-									{isPublicSpeechLocked || isCallDown ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-									{micMode === "public" ? "結束公開發言" : "公開發言"}
-									{!isPublicSpeechLocked && (
-										<span className="touch:hidden">
-											<ShortcutKey label="Space" />
-										</span>
-									)}
-								</Button>
-								<Button
-									type="button"
-									className={cn("h-9 gap-2 px-4 text-sm", !isWhisperRecording && micMode === "private" && "border-dashed text-muted-foreground disabled:opacity-70")}
-									variant={isWhisperRecording ? "current" : "outline"}
-									aria-pressed={micMode === "private" && !isMicBlocked}
-									disabled={isMicBlocked || (micMode === "private" && participantTranscriptionEnabled !== true)}
-									onClick={() => void handleMic("private")}
-								>
-									{micMode === "private" && !isWhisperRecording && micCapture !== "stalled" ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
-									悄悄話
-									{isWhisperRecording && (
-										<span className="rounded bg-primary px-1.5 text-primary-foreground text-xs font-medium leading-4" aria-hidden="true">
-											目前
-										</span>
-									)}
-								</Button>
-							</div>
-						)}
-						<div className="flex min-w-0 items-center justify-end gap-1">
-							<div className="relative hidden xl:block" data-shortcut-help="true">
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									className="gap-1.5 px-2 text-muted-foreground"
-									aria-expanded={isShortcutHelpOpen}
-									onClick={() => setIsShortcutHelpOpen(current => !current)}
-								>
-									<Keyboard className="h-4 w-4" aria-hidden="true" />
-									快捷鍵
-								</Button>
-								{isShortcutHelpOpen && (
-									<dl className="absolute bottom-full right-0 z-30 mb-1 grid w-72 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md border bg-popover p-3 text-[13px] text-popover-foreground shadow-md">
-										<dt>切換發言狀態</dt>
-										<dd>
-											<ShortcutKey label="Space" />
-										</dd>
-										<dt>逐字稿、Idea Blocks、聊天室</dt>
-										<dd>
-											<ShortcutKey label="1/2/3" />
-										</dd>
-										<dt>開始輸入</dt>
-										<dd>
-											<ShortcutKey label="Enter" />
-										</dd>
-									</dl>
-								)}
-							</div>
-							{document.fullscreenEnabled && (
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon"
-									className="h-8 w-8 text-muted-foreground"
-									aria-label={isFullscreen ? "退出全螢幕" : "全螢幕"}
-									title={isFullscreen ? "退出全螢幕" : "全螢幕"}
-									onClick={() => void toggleFullscreen()}
-								>
-									{isFullscreen ? <Minimize className="h-4 w-4" aria-hidden="true" /> : <Maximize className="h-4 w-4" aria-hidden="true" />}
-								</Button>
-							)}
-						</div>
-					</div>
-					{isRailLayout && <div ref={setCaptionSlot} className={cn("min-w-0", (isConnectionLost || isConnectionStopped) && "hidden")} />}
 				</div>
-			</div>
-
-			{previewItem && isPreviewOpen && (
-				<div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-foreground/40 p-4" onClick={closePreview}>
-					<div
-						ref={previewDialogRef}
-						role="dialog"
-						aria-modal="true"
-						aria-labelledby="item-preview-title"
-						tabIndex={-1}
-						className="grid w-full max-w-md gap-3 rounded-lg border bg-card p-4 shadow-lg"
-						onClick={event => event.stopPropagation()}
-					>
-						<TaskItemImage item={previewItem} className="max-h-[55dvh] min-h-20 w-full rounded-md border bg-white object-contain" />
-						<div className="grid gap-1">
-							<h2 id="item-preview-title" className="text-base font-semibold leading-6">
-								{previewItem.label}
-							</h2>
-							{previewItem.imageTitle !== previewItem.label && <p className="text-xs text-muted-foreground">{previewItem.imageTitle}</p>}
-							{previewItem.description && <p className="mt-1 text-sm leading-6 text-foreground/90">{previewItem.description}</p>}
+			}
+			status={
+				<>
+					{!isCompactLayout && (
+						<div className="mb-0.5 flex min-w-0 items-center gap-3 text-base font-medium leading-6 text-white">
+							<BarPhaseStatus phase={currentPhase} endTimeMs={timerEndTime} />
+							<span className="h-4 w-px shrink-0 bg-white/40" aria-hidden="true" />
+							<span className="min-w-0 truncate" title={taskTitle} aria-hidden="true">
+								{taskTitle}
+							</span>
 						</div>
-						<Button type="button" variant="outline" onClick={closePreview}>
-							關閉
-						</Button>
-					</div>
-				</div>
-			)}
-
-			<aside
-				className={cn(
-					"relative col-start-1 row-start-3 min-h-0 min-w-0 rail:col-start-2 rail:row-start-2 xl:col-start-2 xl:row-span-2 xl:row-start-3 xl:min-w-[var(--private-board-width)]",
-					activeView !== "board" && "max-xl:hidden",
-					isJitsiFocused && "hidden"
-				)}
-				aria-label="個人筆記與聊天"
-			>
-				{!isPrivateBoardCollapsed && (
-					<button
-						type="button"
-						className="group absolute -left-4 top-1/2 hidden h-20 w-4 -translate-y-1/2 cursor-col-resize place-items-center rounded-sm transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:grid"
-						aria-label="調整右側欄寬度"
-						aria-orientation="vertical"
-						aria-valuemin={MIN_PRIVATE_BOARD_WIDTH}
-						aria-valuenow={privateBoardWidth}
-						role="separator"
-						onPointerDown={handlePrivateBoardResizeStart}
-						onKeyDown={handlePrivateBoardResizeKeyDown}
-					>
-						<span className="h-20 w-0.5 rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-primary/60" aria-hidden="true" />
-					</button>
-				)}
-				{isPrivateBoardCollapsed && !isCompactLayout && (
-					<div className={cn("z-20 gap-2", isVideoCollapsed ? "absolute -right-2 top-3 grid justify-items-end" : "flex h-full items-end justify-end pb-1.5")}>
-						<Button
-							type="button"
-							variant="outline"
-							size={isVideoCollapsed ? "icon" : "sm"}
-							className={cn("h-8 shadow-sm", isVideoCollapsed ? "w-8" : "order-last gap-1.5")}
-							aria-label="展開筆記"
-							title="展開筆記"
-							aria-expanded="false"
-							onClick={openPrivateBoard}
-						>
-							{!isVideoCollapsed && "筆記與聊天室"}
-							<PanelRightOpen className="h-4 w-4" aria-hidden="true" />
-						</Button>
-						{privateBoardUnreadCount > 0 && (
-							<Button
-								type="button"
-								size="sm"
-								className="h-8 min-w-8 gap-1 rounded-full px-2 text-xs font-semibold shadow-sm"
-								aria-label={`${privateBoardUnreadCount} 個新的 Idea Blocks，開啟最新項目`}
-								title="開啟新的 Idea Blocks"
-								onClick={openUnreadIdeaBlocks}
-							>
-								<Bell className="h-3.5 w-3.5" />
-								{privateBoardUnreadCountLabel}
-							</Button>
-						)}
-						{privateBoardPublicChatUnreadCount > 0 && (
-							<Button
-								type="button"
-								size="sm"
-								className="h-8 min-w-8 gap-1 rounded-full px-2 text-xs font-semibold shadow-sm"
-								aria-label={`${privateBoardPublicChatUnreadCount} 則未讀聊天室訊息，開啟聊天室`}
-								title="開啟聊天室"
-								onClick={openUnreadPublicChat}
-							>
-								<MessageSquare className="h-3.5 w-3.5" />
-								{privateBoardPublicChatUnreadCountLabel}
-							</Button>
-						)}
-					</div>
-				)}
-				<div className={cn("h-full", isPrivateBoardCollapsed && !isCompactLayout && "hidden")}>
-					<PrivateBoard
-						ref={privateBoardRef}
-						sessionId={sessionId}
-						participantId={participantId}
-						lastMessage={lastMessage}
-						lastAudioMessage={lastAudioMessage}
-						isConnected={isConnected}
-						micMode={micMode}
-						onMicModeChange={handleMic}
-						onSendBoardMessage={sendMessage}
-						displayName={displayName}
-						currentPhase={currentPhase}
-						onCollapse={isCompactLayout ? undefined : () => setIsPrivateBoardCollapsed(true)}
-						isCollapsed={isBoardHidden}
-						isCompactLayout={isCompactLayout}
-						cueSlot={cueSlot}
-						captionSlot={isJitsiFocused ? null : captionSlot}
-						isCueSlotVisible={!isJitsiFocused}
-						isVoiceAvailable={!isMicDisabledForRole && micCapture === "ok"}
-						showCaptionStrip={isCompactLayout && activeView === "task"}
-						onActiveTabChange={setBoardTab}
-						onRequestOpen={openPrivateBoard}
-						onIdeaBlockUnreadStateChange={setPrivateBoardIdeaBlockUnreadState}
-						onPublicChatUnreadCountChange={setPrivateBoardPublicChatUnreadCount}
+					)}
+					<MicStatusIndicator
+						snapshot={displayedJitsiAudioSnapshot}
+						isCallDown={isCallDown}
+						isSessionDown={isConnectionLost || isConnectionStopped}
+						isPublic={micMode === "public"}
+						isOneLine={!isCompactLayout}
+						ownStatus={ownMicStatus}
+						ownTone={isMicDisabledForRole ? "idle" : micCapture === "stalled" ? "warning" : micCapture !== "ok" ? "error" : isAudioStreaming ? "active" : "idle"}
 					/>
-				</div>
-			</aside>
-		</main>
+				</>
+			}
+			controls={
+				<>
+					{speechControls}
+					<div className="flex shrink-0 items-center gap-2 max-sm:gap-1.5 rail:justify-between">
+						{!isCompactLayout && (
+							<>
+								<MeetControlButton
+									id="captions"
+									label={isCaptionOn ? "關閉字幕" : "開啟字幕"}
+									icon={Captions}
+									tone={isCaptionOn ? "on" : "default"}
+									aria-pressed={isCaptionOn}
+									onClick={() => setIsCaptionOn(current => !current)}
+								/>
+								<MeetControlButton
+									id="layout"
+									label={isPeopleStage ? "回到任務" : "放大參與者畫面"}
+									icon={LayoutGrid}
+									tone={isPeopleStage ? "on" : "default"}
+									aria-pressed={isPeopleStage}
+									onClick={() => setStageLayout(isPeopleStage ? "task" : "people")}
+								/>
+							</>
+						)}
+						<MeetMenu items={menuItems} shortcuts={isCompactLayout ? [] : SHORTCUTS} />
+						<MeetControlButton id="leave" label="離開會議" icon={Phone} tone="danger" onClick={handleLeave} />
+					</div>
+				</>
+			}
+			sideButtons={
+				isCompactLayout ? (
+					isRailLayout && <div ref={setCaptionSlot} className={cn("min-w-0 flex-1", (isConnectionLost || isConnectionStopped) && "hidden")} />
+				) : (
+					<>
+						<MeetSideButton
+							id="notes"
+							label="筆記"
+							icon={NotebookPen}
+							isActive={openSidePanel === "notes"}
+							onClick={() => toggleSidePanel("notes")}
+							badge={{ count: privateBoardUnreadCount, tone: "unread", label: `${privateBoardUnreadCount} 個新想法` }}
+						/>
+						<MeetSideButton
+							id="chat"
+							label="聊天室"
+							icon={MessageSquare}
+							isActive={openSidePanel === "chat"}
+							onClick={() => toggleSidePanel("chat")}
+							badge={{ count: privateBoardPublicChatUnreadCount, tone: "unread", label: `${privateBoardPublicChatUnreadCount} 則未讀` }}
+						/>
+						<MeetSideButton
+							id="people"
+							label="參與者"
+							icon={Users}
+							isActive={openSidePanel === "people"}
+							onClick={() => toggleSidePanel("people")}
+							badge={{ count: jitsiAudioSnapshot.connected ? tiles.length : 0, tone: "count", label: `通話中 ${tiles.length} 人` }}
+						/>
+					</>
+				)
+			}
+		/>
 	);
 }

@@ -3,7 +3,7 @@ import "./App.css";
 import { AdminPage } from "./components/AdminPage";
 import { HomePage } from "./components/HomePage";
 import { LiveAnnouncer } from "./components/LiveAnnouncer";
-import MeetingRoom from "./components/MeetingRoom";
+import { MeetingEntry } from "./components/MeetingEntry";
 import { getDefaultRoomName } from "./lib/defaultRoomName";
 
 function getRoomNameFromParams(params: URLSearchParams) {
@@ -33,7 +33,7 @@ function App() {
 	return (
 		<>
 			<LiveAnnouncer />
-			{isAdminPage ? <AdminPage /> : shouldOpenMeeting ? <MeetingRoom /> : <HomePage />}
+			{isAdminPage ? <AdminPage /> : shouldOpenMeeting ? <MeetingEntry /> : <HomePage />}
 		</>
 	);
 }

@@ -72,7 +72,7 @@ export function PublicChatMessages({ messages }: { messages: PublicChatMessage[]
 						) : (
 							<div
 								className={cn(
-									"grid min-w-0 max-w-[86%] gap-1 rounded-lg border px-3 py-2 text-sm",
+									"grid min-w-0 max-w-[86%] gap-1 rounded-2xl border px-3 py-2 text-sm",
 									message.isOwn ? "bg-primary text-primary-foreground" : "bg-background",
 									message.isPending && "opacity-80"
 								)}
@@ -114,8 +114,9 @@ export const PublicChatComposer = forwardRef<HTMLTextAreaElement, PublicChatComp
 			return;
 		}
 
-		textarea.style.height = "44px";
-		textarea.style.height = `${Math.max(44, textarea.scrollHeight)}px`;
+		textarea.style.height = "0px";
+		// The smallest height comes from the styles.
+		textarea.style.height = `${textarea.scrollHeight + 2}px`;
 	}, [messageText]);
 
 	return (
@@ -125,7 +126,7 @@ export const PublicChatComposer = forwardRef<HTMLTextAreaElement, PublicChatComp
 					<textarea
 						ref={setTextareaRef}
 						aria-label="公開訊息"
-						className="block min-h-11 w-full resize-none overflow-hidden rounded-md border border-input bg-background px-3 py-2.5 pr-24 text-sm leading-6 disabled:bg-muted/50 touch:pr-3 touch:text-base outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
+						className="block min-h-11 w-full resize-none overflow-hidden rounded-[1.375rem] border border-input bg-background px-4 py-2.5 pr-28 xl:min-h-10 xl:py-[0.4375rem] text-sm leading-6 disabled:bg-muted/50 touch:pr-3 touch:text-base outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
 						placeholder={isConnected ? "傳送公開訊息" : "連線恢復後才能傳送訊息"}
 						value={messageText}
 						maxLength={2000}
@@ -143,10 +144,10 @@ export const PublicChatComposer = forwardRef<HTMLTextAreaElement, PublicChatComp
 						}}
 						disabled={!isConnected}
 					/>
-					{!messageText.trim() && isConnected && <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-muted-foreground touch:hidden">shift + enter 換行</span>}
+					{!messageText.trim() && isConnected && <span className="pointer-events-none absolute bottom-3 right-4 text-xs text-muted-foreground touch:hidden">shift + enter 換行</span>}
 				</div>
 				<Button
-					className="h-11 w-11 shrink-0 p-0"
+					className="h-11 w-11 shrink-0 p-0 xl:h-10 xl:w-10"
 					onClick={onSend}
 					disabled={!messageText.trim() || !isConnected}
 					aria-label={isSending ? "傳送中" : "傳送公開訊息"}

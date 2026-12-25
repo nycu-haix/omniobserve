@@ -15,6 +15,8 @@ interface JitsiRoomProps {
 	onApiReady?: (api: IJitsiMeetExternalApi) => void;
 	onStatusChange?: (status: JitsiConnectionStatus) => void;
 	onAudioParticipantsChange?: (snapshot: JitsiAudioSnapshot) => void;
+	/** Whether anyone in the call sends a picture, as far as Jitsi has reported. */
+	onVideoActivityChange?: (hasVideo: boolean) => void;
 }
 
 export type JitsiConnectionStatus = "loading" | "connected" | "closed" | "unavailable";
@@ -209,7 +211,7 @@ function loadJitsiExternalApi(endpoint: JitsiEndpoint): Promise<JitsiMeetExterna
 
 function renderJitsiError(detail: string, onRetry?: () => void) {
 	return (
-		<div className="grid h-full min-h-24 place-items-center overflow-y-auto p-4 text-center" role="alert">
+		<div className="grid h-full min-h-24 place-items-center overflow-y-auto p-2 text-center" role="alert">
 			<div className="grid max-w-md justify-items-center gap-2">
 				<VideoOff className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
 				<div className="text-base font-semibold text-foreground">視訊暫時無法使用</div>
@@ -251,7 +253,8 @@ export function JitsiRoom({
 	allowInteraction = false,
 	onApiReady,
 	onStatusChange,
-	onAudioParticipantsChange
+	onAudioParticipantsChange,
+	onVideoActivityChange
 }: JitsiRoomProps) {
 	const apiRef = useRef<IJitsiMeetExternalApi | null>(null);
 	const containerRef = useRef<HTMLDivElement | null>(null);
@@ -264,6 +267,7 @@ export function JitsiRoom({
 	const localParticipantIdRef = useRef<string | null>(null);
 	const audioConnectedRef = useRef(false);
 	const onAudioParticipantsChangeRef = useRef(onAudioParticipantsChange);
+	const videoSourcesRef = useRef<Set<string>>(new Set());
 	const [readyMeetingKey, setReadyMeetingKey] = useState<string | null>(null);
 	const [initError, setInitError] = useState<string | null>(null);
 	const [loadAttempt, setLoadAttempt] = useState(0);
@@ -315,13 +319,25 @@ export function JitsiRoom({
 		});
 	}, []);
 
+	const setVideoSource = useCallback(
+		(source: string, isOn: boolean) => {
+			const sources = videoSourcesRef.current;
+			const hadVideo = sources.size > 0;
+			if (isOn) sources.add(source);
+			else sources.delete(source);
+			if (sources.size > 0 !== hadVideo) onVideoActivityChange?.(sources.size > 0);
+		},
+		[onVideoActivityChange]
+	);
+
 	const resetAudioSnapshot = useCallback(() => {
+		Array.from(videoSourcesRef.current).forEach(source => setVideoSource(source, false));
 		audioParticipantsRef.current.clear();
 		dominantSpeakerIdRef.current = null;
 		localParticipantIdRef.current = null;
 		audioConnectedRef.current = false;
 		emitAudioSnapshot();
-	}, [emitAudioSnapshot]);
+	}, [emitAudioSnapshot, setVideoSource]);
 
 	const resolveAudioParticipantId = useCallback((id: string | undefined) => {
 		const participantId = id?.trim();
@@ -603,6 +619,12 @@ export function JitsiRoom({
 						syncJitsiAudioMuted("audioMuteStatusChanged");
 					}
 				};
+				const handleVideoMuteStatusChanged = (event: JitsiAudioMuteStatusEvent) => {
+					const reportedMuted = typeof event.muted === "boolean" ? event.muted : event.isMuted;
+					if (typeof reportedMuted === "boolean") {
+						setVideoSource("video:local", !reportedMuted);
+					}
+				};
 				const handleParticipantJoined = (event: JitsiParticipantJoinedEvent) => {
 					upsertAudioParticipant(event.id, {
 						displayName: event.displayName,
@@ -617,6 +639,8 @@ export function JitsiRoom({
 						return;
 					}
 					audioParticipantsRef.current.delete(participantId);
+					setVideoSource(`video:${participantId}`, false);
+					setVideoSource(`desktop:${participantId}`, false);
 					if (dominantSpeakerIdRef.current === participantId) {
 						dominantSpeakerIdRef.current = null;
 					}
@@ -632,16 +656,17 @@ export function JitsiRoom({
 					});
 				};
 				const handleParticipantMuted = (event: JitsiParticipantMutedEvent) => {
-					if (event.mediaType && event.mediaType !== "audio") {
-						return;
-					}
-
 					const reportedMuted = typeof event.isMuted === "boolean" ? event.isMuted : event.muted;
 					if (typeof reportedMuted !== "boolean") {
 						return;
 					}
 
 					const eventParticipantId = event.participantId ?? event.id;
+					if (event.mediaType && event.mediaType !== "audio") {
+						setVideoSource(`${event.mediaType}:${eventParticipantId}`, !reportedMuted);
+						return;
+					}
+
 					const participantId = resolveAudioParticipantId(eventParticipantId);
 					const isLocalParticipant = eventParticipantId === "local" || participantId === localParticipantIdRef.current;
 					if (reportedMuted && participantId && dominantSpeakerIdRef.current === participantId) {
@@ -682,6 +707,7 @@ export function JitsiRoom({
 				const listeners: [string, JitsiEventListener][] = [
 					["videoConferenceJoined", handleVideoConferenceJoined as JitsiEventListener],
 					["audioMuteStatusChanged", handleAudioMuteStatusChanged as JitsiEventListener],
+					["videoMuteStatusChanged", handleVideoMuteStatusChanged as JitsiEventListener],
 					["participantJoined", handleParticipantJoined as JitsiEventListener],
 					["participantLeft", handleParticipantLeft as JitsiEventListener],
 					["displayNameChange", handleDisplayNameChange as JitsiEventListener],
@@ -732,6 +758,7 @@ export function JitsiRoom({
 		refreshAudioParticipantsFromRooms,
 		resetAudioSnapshot,
 		resolveAudioParticipantId,
+		setVideoSource,
 		syncJitsiAudioMuted,
 		syncJitsiNoiseSuppression,
 		syncJitsiRemoteParticipantVolumes,

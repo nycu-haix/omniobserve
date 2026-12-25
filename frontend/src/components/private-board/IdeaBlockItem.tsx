@@ -77,16 +77,17 @@ export function IdeaBlockItem({
 	const shouldShowSimilarityReasonShareAction = shouldShowCue && !isGenerating && !isDeleted;
 	const canShareSimilarityReason = shouldShowSimilarityReasonShareAction && !!onShareSimilarityReason && !!(block.aiSummary?.trim() || block.summary.trim());
 	const hasMixedSimilarityReasons = hasSameSimilarityReason && hasDifferentSimilarityReason;
+	// The tags keep the typeface they were studied with.
 	const similarityReasonTag =
 		!hasSameSimilarityReason && !hasDifferentSimilarityReason
 			? null
 			: {
 					label: hasMixedSimilarityReasons ? "same + different" : hasSameSimilarityReason ? "same reason" : "different reason",
 					className: hasMixedSimilarityReasons
-						? "border-neutral-900/30 bg-[#ffeace] text-neutral-900"
+						? "font-sans border-neutral-900/30 bg-[#ffeace] text-neutral-900"
 						: hasSameSimilarityReason
-							? "border-green-700/30 bg-green-100 text-green-900"
-							: "border-yellow-700/30 bg-yellow-100 text-yellow-900"
+							? "font-sans border-green-700/30 bg-green-100 text-green-900"
+							: "font-sans border-yellow-700/30 bg-yellow-100 text-yellow-900"
 				};
 	const similarityReasonTitleColor =
 		shouldShowCue && (hasSameSimilarityReason || hasDifferentSimilarityReason)
@@ -298,7 +299,7 @@ export function IdeaBlockItem({
 		<div
 			className={cn(
 				"relative flex min-h-8 w-full flex-wrap items-center gap-x-2 rounded-lg border bg-background px-2.5 py-1.5 touch:py-0.5 text-left transition-colors",
-				shouldShowCue && "border-primary bg-accent",
+				shouldShowCue && "border-[#0f172a] bg-accent",
 				shouldShowPublicContext && "border-neutral-900/70 pt-5",
 				similarityReasonTitleColor,
 				isDeleted && "border-muted bg-muted/35 text-muted-foreground",
@@ -444,7 +445,7 @@ export function IdeaBlockItem({
 	return (
 		<div
 			ref={itemRootRef}
-			className={cn(isExpanded ? "rounded-lg border bg-background" : "grid gap-2", isExpanded && shouldShowCue && "border-primary", isExpanded && isHighlighted && "ring-2 ring-primary")}
+			className={cn(isExpanded ? "rounded-lg border bg-background" : "grid gap-2", isExpanded && shouldShowCue && "border-[#0f172a]", isExpanded && isHighlighted && "ring-2 ring-primary")}
 		>
 			{shouldShowCue && block.cueText ? (
 				<TooltipProvider>

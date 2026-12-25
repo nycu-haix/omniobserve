@@ -52,6 +52,8 @@ export default {
 	plugins: [
 		tailwindcssAnimate,
 		plugin(({ addVariant }) => {
+			// Large screens such as 2560×1440, usually seen from further away.
+			addVariant("huge", "@media (min-width: 1920px) and (min-height: 1200px) { :root & }");
 			addVariant("touch", "@media (pointer: coarse)");
 			addVariant("short", "@media (max-height: 500px)");
 			// Phones held sideways: navigation and speech controls move beside the task.
