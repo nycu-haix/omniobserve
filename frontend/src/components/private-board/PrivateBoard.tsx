@@ -1,6 +1,9 @@
-import { AlertTriangle, CheckCircle2, ChevronRight, Eye, Loader2, RotateCcw, X } from "lucide-react";
+import { AlertTriangle, Captions, CheckCircle2, Eye, Loader2, RotateCcw, X } from "lucide-react";
 import type { UIEvent } from "react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { isPressableTarget, useKeyboardNavigationRef } from "../../hooks/useKeyboardNavigationRef";
+import { announce } from "../../lib/announce";
 import {
 	activeCompletionTargetKey,
 	completionTargetKeys,
@@ -10,10 +13,12 @@ import {
 	matchingDraftCompletionTargetKeys
 } from "../../lib/audioCompletionTargets";
 import { buildIdeaBlockChatMessage, MAX_PUBLIC_CHAT_MESSAGE_LENGTH, parseIdeaBlockChatMessage } from "../../lib/chatMessages";
+import { placeFloatingCues } from "../../lib/cuePlacement";
 import { getDisplayedIdeaBlocks } from "../../lib/ideaBlockDisplay";
 import { hasIdeaBlockJumpTarget } from "../../lib/ideaBlockJumpTargets";
+import { getPersonColor, getPersonInitial } from "../../lib/meetPeople";
 import { NOTIFICATION_AUTO_DISMISS_MS } from "../../lib/notificationTiming";
-import { DEFAULT_SESSION_PHASE, getSessionPhaseLabel, isGroupPhase, normalizeSessionPhase, type SessionPhase } from "../../lib/sessionPhase";
+import { DEFAULT_SESSION_PHASE, isGroupPhase, normalizeSessionPhase, type SessionPhase } from "../../lib/sessionPhase";
 import { canShareSimilarityReasonInPhase, getUnrespondedSimilarityPairCues, isSimilarityCueDisplayPhase, removeSimilarityPairCues } from "../../lib/similarityCueLifecycle";
 import { getTranscriptIdeaBlockStatus, getTranscriptIdeaBlockTargetId, linkTranscriptLinesToReadyBlocks } from "../../lib/transcriptIdeaBlockDisplay";
 import {
@@ -27,6 +32,10 @@ import { cn } from "../../lib/utils";
 import { ENABLE_PRIVATE_BOARD_MOCK_DATA, MOCK_IDEA_BLOCKS, MOCK_SIMILARITY_CUES, MOCK_TRANSCRIPT_LINES } from "../../mock/privateBoard";
 import { apiUrl } from "../../services/api";
 import type { BoardTab, IdeaBlock, MicMode, PublicChatMessage, SimilarityCueData, SimilarityPairCueData, SimilarityReasonSharedData, TranscriptLine as TranscriptLineType } from "../../types";
+import { PanelTabs } from "../meet/MeetPanels";
+import { MeetPanelHeader } from "../meet/MeetShell";
+import { MeetCaptions } from "../meet/MeetStage";
+import { ItemsBelowHint } from "../meeting/ItemsBelowHint";
 import { Button } from "../ui/Button";
 import { ScrollArea } from "../ui/ScrollArea";
 import { IdeaBlockItem } from "./IdeaBlockItem";
@@ -34,12 +43,16 @@ import { PublicChatComposer, PublicChatMessages } from "./PublicChatPanel";
 import { SimilarityCue } from "./SimilarityCue";
 import { TranscriptLine } from "./TranscriptLine";
 import { shouldClearPublicChatUnreadCount, shouldCountPublicChatMessageUnread } from "./publicChatUnread";
-import { formatUnreadCount, getIdeaBlockUnreadState, type IdeaBlockUnreadState } from "./unreadIdeaBlocks";
+import { getIdeaBlockUnreadState, type IdeaBlockUnreadState } from "./unreadIdeaBlocks";
 
 export interface PrivateBoardHandle {
 	openLatestUnreadIdeaBlock: () => void;
+	openIdeaBlocks: () => void;
 	openPublicChat: () => void;
+	focusIdeaComposer: () => void;
 	markVisiblePublicChatRead: () => void;
+	/** Typed text that only exists on this page. */
+	hasUnsavedText: () => boolean;
 }
 
 interface PrivateBoardProps {
@@ -53,9 +66,20 @@ interface PrivateBoardProps {
 	onSendBoardMessage: (message: object) => void;
 	displayName: string;
 	currentPhase?: SessionPhase;
-	timerEndTime?: number;
+	/** Desktop only: closes the side panel. */
 	onCollapse?: () => void;
 	isCollapsed?: boolean;
+	isCompactLayout?: boolean;
+	cueSlot?: HTMLElement | null;
+	isCueSlotVisible?: boolean;
+	showCaptionStrip?: boolean;
+	/** Where the latest caption goes on phones held sideways, outside the task and the notes. */
+	captionSlot?: HTMLElement | null;
+	/** Where the captions go on desktop, under the stage. */
+	stageCaptionSlot?: HTMLElement | null;
+	isCaptionOn?: boolean;
+	isVoiceAvailable?: boolean;
+	onActiveTabChange?: (tab: BoardTab) => void;
 	onRequestOpen?: () => void;
 	onIdeaBlockUnreadStateChange?: (state: IdeaBlockUnreadState) => void;
 	onPublicChatUnreadCountChange?: (count: number) => void;
@@ -293,6 +317,8 @@ type AudioTranscriptMessage =
 type AudioDraftTargetMessage = AudioTranscriptMessage | AudioTranscriptBoundaryMessage;
 
 const AUTO_SCROLL_BOTTOM_THRESHOLD = 48;
+// Bottom padding of `.scroll-fade` in index.css; it lies behind the cues and counts towards their room.
+const SCROLL_FADE_HEIGHT = 12;
 const AUDIO_FINAL_DUPLICATE_WINDOW_MS = 5000;
 const MAX_SPEECH_TRANSCRIPT_REASON = "max_speech_ms";
 const LIVE_TRANSCRIPT_REASON = "sliding_window";
@@ -312,6 +338,13 @@ function createClientNoticeId(prefix: string): string {
 interface PhaseTransitionCueBatch {
 	cues: SimilarityPairCueData[];
 	timeoutId: number | null;
+}
+
+function getCueOverlap(viewport: HTMLElement, cueStack: HTMLElement | null): number {
+	const cueRect = cueStack?.getBoundingClientRect();
+	const listRect = viewport.getBoundingClientRect();
+	if (!cueRect || cueRect.height === 0 || cueRect.right <= listRect.left) return 0;
+	return Math.max(0, Math.round(listRect.bottom - cueRect.top));
 }
 
 interface WhisperTransient {
@@ -472,17 +505,6 @@ function buildIdeaBlockDetailUrl(sessionId: string, participantId: string, ideaB
 function buildChatMessagesUrl(sessionId: string): string {
 	const encodedSessionId = encodeURIComponent(sessionId);
 	return apiUrl(`/api/sessions/${encodedSessionId}/chat-messages`);
-}
-
-async function getResponseErrorMessage(response: Response, fallback: string): Promise<string> {
-	try {
-		const payload = (await response.json()) as { detail?: unknown; message?: unknown };
-		const detail = typeof payload.detail === "string" ? payload.detail : undefined;
-		const message = typeof payload.message === "string" ? payload.message : undefined;
-		return detail || message || `${fallback} (${response.status})`;
-	} catch {
-		return `${fallback} (${response.status})`;
-	}
 }
 
 function isOwnTranscriptUser(userId: string | number | null | undefined, participantId: string): boolean {
@@ -1286,6 +1308,40 @@ function linkTranscriptLinesToBlocks(lines: TranscriptLineType[], blocks: IdeaBl
 	return linkTranscriptLinesToReadyBlocks(lines, blocks);
 }
 
+function CaptionStrip({ captions, className, onOpen }: { captions: TranscriptLineType[]; className?: string; onOpen: () => void }) {
+	return (
+		<button
+			type="button"
+			className={cn(
+				"flex w-full min-w-0 shrink-0 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-left text-sm leading-5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 short:touch:min-h-8",
+				className
+			)}
+			aria-label={`公開討論字幕，${captions.map(caption => `${caption.displayName || "參與者"}：${caption.text}`).join("；")}。開啟逐字稿`}
+			title="查看逐字稿"
+			onClick={onOpen}
+		>
+			<Captions className="h-4 w-4 shrink-0 self-start text-muted-foreground max-xl:self-center rail:self-start" aria-hidden="true" />
+			<span className="grid min-w-0 flex-1 gap-0.5">
+				{captions.map(caption => (
+					<span key={caption.id} className={cn("line-clamp-2", captions.length === 1 && "short:line-clamp-1 rail:line-clamp-3")}>
+						{caption.displayName && <span className="font-semibold text-muted-foreground">{caption.displayName}: </span>}
+						{caption.text}
+					</span>
+				))}
+			</span>
+		</button>
+	);
+}
+
+function EmptyBoardState({ title, detail }: { title: string; detail: string }) {
+	return (
+		<div className="grid min-h-40 place-content-center gap-1 rounded-lg border border-dashed p-4 text-center">
+			<p className="text-sm font-medium">{title}</p>
+			<p className="text-balance text-sm leading-6 text-muted-foreground">{detail}</p>
+		</div>
+	);
+}
+
 function TranscriptLines({
 	lines,
 	emptyText,
@@ -1306,7 +1362,7 @@ function TranscriptLines({
 
 	return (
 		<div className="grid gap-1">
-			{lines.length === 0 && <div className="grid min-h-40 place-items-center rounded-lg border border-dashed text-muted-foreground">{emptyText}</div>}
+			{lines.length === 0 && <EmptyBoardState title={emptyText} detail="你的悄悄話和大家的公開發言會依時間出現在這裡。" />}
 			{lines.map((line, index) => (
 				<div
 					key={line.id}
@@ -1361,7 +1417,7 @@ function IdeaBlockChatShareCueContent({
 				const ideaBlockMessage = parseIdeaBlockChatMessage(notice.message);
 				const preview = ideaBlockMessage ? `Idea block：${ideaBlockMessage.title}` : notice.message.trim();
 				return (
-					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={notice.id} role="status" aria-live="polite">
+					<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-lg border bg-background p-3 shadow-lg" key={notice.id} data-notice-id={notice.id} role="status" aria-live="polite">
 						<div className="mb-3 flex items-start gap-2 text-sm">
 							{notice.status === "sending" ? (
 								<Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
@@ -1390,7 +1446,7 @@ function IdeaBlockChatShareCueContent({
 									重試
 								</Button>
 							)}
-							<Button aria-label="Dismiss idea block chat notification" size="icon" variant="ghost" onClick={() => onDismiss(notice.id)}>
+							<Button aria-label="關閉通知" size="icon" variant="ghost" onClick={() => onDismiss(notice.id)}>
 								<X className="h-4 w-4" />
 							</Button>
 						</div>
@@ -1412,9 +1468,17 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		onSendBoardMessage,
 		displayName,
 		currentPhase: controlledPhase,
-		timerEndTime: controlledTimerEndTime,
 		onCollapse,
 		isCollapsed = false,
+		isCompactLayout = false,
+		cueSlot = null,
+		isCueSlotVisible = true,
+		showCaptionStrip = false,
+		captionSlot,
+		stageCaptionSlot = null,
+		isCaptionOn = true,
+		isVoiceAvailable = true,
+		onActiveTabChange,
 		onRequestOpen,
 		onIdeaBlockUnreadStateChange,
 		onPublicChatUnreadCountChange
@@ -1424,9 +1488,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [activeTab, setActiveTab] = useState<BoardTab>("ideablock");
 	const [currentPhase, setCurrentPhase] = useState<SessionPhase>(DEFAULT_SESSION_PHASE);
 	const [cueCondition, setCueCondition] = useState<CueCondition>("experimental");
-	const [timerEndTime, setTimerEndTime] = useState<number>(0);
 	const visiblePhase = controlledPhase ?? currentPhase;
-	const visibleTimerEndTime = controlledTimerEndTime ?? timerEndTime;
 	const canShowSimilarityCues = cueCondition === "experimental";
 	const visibleActiveTab = activeTab;
 	const [ideaBlocks, setIdeaBlocks] = useState<IdeaBlock[]>(ENABLE_PRIVATE_BOARD_MOCK_DATA ? MOCK_IDEA_BLOCKS : []);
@@ -1437,6 +1499,15 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const [highlightedTranscriptId, setHighlightedTranscriptId] = useState<string | null>(null);
 	const [manualIdeaText, setManualIdeaText] = useState("");
 	const [manualIdeaError, setManualIdeaError] = useState<string | null>(null);
+	const [unsavedIdeas, setUnsavedIdeas] = useState<string[]>([]);
+	const manualIdeaTextRef = useRef("");
+
+	// The ref changes together with the state, so two saves failing at once cannot both see an empty draft.
+	const updateManualIdeaText = (text: string) => {
+		manualIdeaTextRef.current = text;
+		setManualIdeaText(text);
+	};
+
 	const [ideaBlockNotice, setIdeaBlockNotice] = useState<IdeaBlockNotice | null>(null);
 	const [ideaBlockChatShareNotices, setIdeaBlockChatShareNotices] = useState<IdeaBlockChatShareNotice[]>([]);
 	const [publicChatText, setPublicChatText] = useState("");
@@ -1449,6 +1520,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const previousIdeaBlockTopsRef = useRef<Record<string, number>>({});
 	const transcriptRefs = useRef<Record<string, HTMLDivElement | null>>({});
 	const manualIdeaTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+	const isKeyboardNavigationRef = useKeyboardNavigationRef();
 	const publicChatTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 	const ideaBlocksRef = useRef<IdeaBlock[]>(ENABLE_PRIVATE_BOARD_MOCK_DATA ? MOCK_IDEA_BLOCKS : []);
 	const activeTranscriptDraftsRef = useRef<Map<string, { id: string; text: string; source?: TranscriptLineType["source"]; userId?: string; timestampMs?: number; isFinal?: boolean }>>(new Map());
@@ -1458,6 +1530,13 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const voiceGeneratingTimeoutsRef = useRef<Map<string, number>>(new Map());
 	const transcriptScrollViewportRef = useRef<HTMLDivElement | null>(null);
 	const ideaBlocksScrollViewportRef = useRef<HTMLDivElement | null>(null);
+	const [cueStack, setCueStack] = useState<HTMLDivElement | null>(null);
+	// How far floating cues reach over the idea list on desktop. The list keeps this much room below its last item.
+	const [cueOverlap, setCueOverlap] = useState(0);
+	const previousCueOverlapRef = useRef(0);
+	const [maxCuesHeight, setMaxCuesHeight] = useState<number>();
+	const [maxCueNoticesHeight, setMaxCueNoticesHeight] = useState<number>();
+	const [cueBesideOffset, setCueBesideOffset] = useState<number>();
 	const publicChatScrollViewportRef = useRef<HTMLDivElement | null>(null);
 	const previousVisiblePhaseRef = useRef<SessionPhase>(visiblePhase);
 	const phaseTransitionCueBatchRef = useRef<PhaseTransitionCueBatch | null>(null);
@@ -1465,6 +1544,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	const setTranscriptRef = useCallback((lineId: string, node: HTMLDivElement | null) => {
 		transcriptRefs.current[lineId] = node;
 	}, []);
+	// Socket messages are handled in microtasks: they run right after the effect, before any re-render or the next
+	// message, so nothing can cancel or overtake them.
 	const lastProcessedBoardMessageRef = useRef<object | null>(null);
 	const lastProcessedAudioMessageRef = useRef<object | null>(null);
 	const lastProcessedAudioBoundaryRef = useRef<object | null>(null);
@@ -1556,8 +1637,10 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	);
 
 	const isIdeaBlocksTabActive = visibleActiveTab === "ideablock";
+	const announcedUnreadChatRef = useRef(0);
 	const ideaBlockUnreadState = useMemo(() => getIdeaBlockUnreadState(ideaBlocks), [ideaBlocks]);
 	const displayedIdeaBlocks = useMemo(() => getDisplayedIdeaBlocks(ideaBlocks), [ideaBlocks]);
+	const noteCount = displayedIdeaBlocks.filter(block => !block.isDeleted).length;
 	const unreadIdeaBlockCount = ideaBlockUnreadState.count;
 	const latestUnreadIdeaBlockId = ideaBlockUnreadState.latestBlockId;
 
@@ -1678,12 +1761,16 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 	}, []);
 
-	const selectBoardTab = useCallback((tab: BoardTab) => {
-		if (tab === "public-chat") {
-			setUnreadPublicChatCount(0);
-		}
-		setActiveTab(tab);
-	}, []);
+	const selectBoardTab = useCallback(
+		(tab: BoardTab) => {
+			if (tab === "public-chat") {
+				setUnreadPublicChatCount(0);
+			}
+			setActiveTab(tab);
+			onActiveTabChange?.(tab);
+		},
+		[onActiveTabChange]
+	);
 
 	const canJumpToRenderedBlock = useCallback((blockId: string) => hasIdeaBlockJumpTarget(ideaBlocks, blockId), [ideaBlocks]);
 	const canJumpToBlock = useCallback((blockId: string) => hasIdeaBlockJumpTarget(ideaBlocksRef.current, blockId), []);
@@ -1725,7 +1812,21 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		}
 	}, [visibleActiveTab]);
 
-	useImperativeHandle(ref, () => ({ openLatestUnreadIdeaBlock, openPublicChat, markVisiblePublicChatRead }), [openLatestUnreadIdeaBlock, openPublicChat, markVisiblePublicChatRead]);
+	const focusIdeaComposer = useCallback(() => {
+		selectBoardTab("ideablock");
+		window.setTimeout(() => manualIdeaTextareaRef.current?.focus(), 0);
+	}, [selectBoardTab]);
+
+	const hasUnsavedText = useCallback(() => !!manualIdeaTextRef.current.trim() || unsavedIdeas.length > 0 || !!publicChatText.trim(), [publicChatText, unsavedIdeas]);
+
+	useImperativeHandle(ref, () => ({ openLatestUnreadIdeaBlock, openIdeaBlocks: () => selectBoardTab("ideablock"), openPublicChat, focusIdeaComposer, markVisiblePublicChatRead, hasUnsavedText }), [
+		openLatestUnreadIdeaBlock,
+		openPublicChat,
+		focusIdeaComposer,
+		markVisiblePublicChatRead,
+		hasUnsavedText,
+		selectBoardTab
+	]);
 
 	useEffect(() => {
 		onIdeaBlockUnreadStateChange?.(ideaBlockUnreadState);
@@ -1733,6 +1834,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	useEffect(() => {
 		onPublicChatUnreadCountChange?.(unreadPublicChatCount);
+		if (unreadPublicChatCount > announcedUnreadChatRef.current) announce("聊天室有新訊息。", { key: "chat", delayMs: 500 });
+		announcedUnreadChatRef.current = unreadPublicChatCount;
 	}, [onPublicChatUnreadCountChange, unreadPublicChatCount]);
 
 	const dismissIdeaBlockChatShareNotice = useCallback((noticeId: string) => {
@@ -2028,21 +2131,40 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				return;
 			}
 
+			// With the panel closed, or showing the participants, the keys open what they switch to.
+			const isOutOfSight = isCollapsed && !isCompactLayout;
+
 			if (event.code === "Digit1") {
 				event.preventDefault();
+				if (isOutOfSight) onRequestOpen?.();
 				selectBoardTab("transcript");
 				return;
 			}
 
 			if (event.code === "Digit2") {
 				event.preventDefault();
+				if (isOutOfSight) onRequestOpen?.();
 				selectBoardTab("ideablock");
 				return;
 			}
 
 			if (event.code === "Digit3") {
 				event.preventDefault();
+				if (isOutOfSight) onRequestOpen?.();
 				selectBoardTab("public-chat");
+				return;
+			}
+
+			// Someone moving through controls with Tab expects Enter to press the focused one.
+			// After a pointer click the shortcut still jumps to the composer.
+			if (event.key === "Enter" && isKeyboardNavigationRef.current && isPressableTarget(event.target)) {
+				return;
+			}
+
+			if (event.key === "Enter" && isOutOfSight) {
+				event.preventDefault();
+				onRequestOpen?.();
+				window.setTimeout(focusActiveComposer, 0);
 				return;
 			}
 
@@ -2053,7 +2175,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 		window.addEventListener("keydown", handleComposerShortcutKeyDown);
 		return () => window.removeEventListener("keydown", handleComposerShortcutKeyDown);
-	}, [focusActiveComposer, selectBoardTab]);
+	}, [focusActiveComposer, isCollapsed, isCompactLayout, isKeyboardNavigationRef, onRequestOpen, selectBoardTab]);
 
 	useEffect(() => {
 		if (ENABLE_PRIVATE_BOARD_MOCK_DATA) {
@@ -2228,43 +2350,40 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (nextPhase) {
 				syncPhaseTransitionCueBatch(nextPhase);
 			}
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				clearAllVoiceGeneratingBlocks();
 				if (nextPhase) setCurrentPhase(nextPhase);
-				setTimerEndTime(lastMessage.end_time_ms || 0);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (lastMessage.type === "countdown_changed") {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 				if (nextPhase) setCurrentPhase(nextPhase);
-				setTimerEndTime(lastMessage.timer_end_time_ms ?? lastMessage.end_time_ms ?? 0);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (lastMessage.type === "board_state") {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextPhase = normalizeSessionPhase(lastMessage.current_phase);
 				if (nextPhase) setCurrentPhase(nextPhase);
-				if (typeof lastMessage.timer_end_time_ms === "number") setTimerEndTime(lastMessage.timer_end_time_ms);
 				if (lastMessage.cue_condition) setCueCondition(lastMessage.cue_condition);
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 
 		if (lastMessage.type === "cue_condition_changed") {
-			const timer = window.setTimeout(() => {
+			queueMicrotask(() => {
 				const nextCondition = lastMessage.cue_condition ?? lastMessage.condition;
 				if (nextCondition) setCueCondition(nextCondition);
 				if (nextCondition === "control") {
 					cuesRef.current = [];
 					setCues([]);
 				}
-			}, 0);
-			return () => window.clearTimeout(timer);
+			});
+			return;
 		}
 	}, [clearAllVoiceGeneratingBlocks, lastMessage, syncPhaseTransitionCueBatch]);
 
@@ -2275,13 +2394,13 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (lastProcessedBoardMessageRef.current === lastMessage) {
 			return;
 		}
-		lastProcessedBoardMessageRef.current = lastMessage;
 
 		if (lastMessage.type === "phase_changed" || lastMessage.type === "board_state" || lastMessage.type === "cue_condition_changed") {
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
+			lastProcessedBoardMessageRef.current = lastMessage;
 			if (lastMessage.type === "public_chat_error") {
 				const failedPendingMessage = lastMessage.clientMessageId
 					? publicChatMessagesRef.current.find(message => message.clientMessageId === lastMessage.clientMessageId && message.isPending)
@@ -2519,9 +2638,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					setUnreadPublicChatCount(current => current + 1);
 				}
 			}
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [
 		canShowSimilarityCues,
 		captureIdeaBlockPositions,
@@ -2545,9 +2662,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (lastProcessedAudioBoundaryRef.current === lastAudioMessage) {
 			return;
 		}
-		lastProcessedAudioBoundaryRef.current = lastAudioMessage;
 
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
+			lastProcessedAudioBoundaryRef.current = lastAudioMessage;
 			const transcriptLine = audioTranscriptMessageToLine(lastAudioMessage);
 			const draftKey = transcriptDraftTargetKey(lastAudioMessage, transcriptLine, participantId);
 			const matchingDraft = activeTranscriptDraftsRef.current.get(draftKey) ?? null;
@@ -2590,9 +2707,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlockStatus: isOwnPrivateBoundary ? "pending" : undefined
 			};
 			setTranscriptLines(prev => linkTranscriptLinesToBlocks(matchingDraft ? replaceTranscriptLine(prev, matchingDraft.id, frozenLine) : appendTranscriptLine(prev, frozenLine), ideaBlocks));
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [displayName, ideaBlocks, lastAudioMessage, participantId, queueVoiceGeneratingIdeaBlock]);
 
 	useEffect(() => {
@@ -2602,9 +2717,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (lastProcessedAudioMessageRef.current === lastAudioMessage) {
 			return;
 		}
-		lastProcessedAudioMessageRef.current = lastAudioMessage;
 
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
+			lastProcessedAudioMessageRef.current = lastAudioMessage;
 			const transcriptLine = audioTranscriptMessageToLine(lastAudioMessage);
 			if (shouldAppendAudioTranscriptToTranscriptTab(lastAudioMessage, transcriptLine, participantId)) {
 				const isLiveTranscriptDraft =
@@ -2799,9 +2914,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					return linkTranscriptLinesToBlocks(replaceDraftLineId ? replaceTranscriptLine(prev, replaceDraftLineId, nextLine) : appendTranscriptLine(prev, nextLine), ideaBlocks);
 				});
 			}
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [displayName, ideaBlocks, lastAudioMessage, participantId, queueVoiceGeneratingIdeaBlock]);
 
 	useEffect(() => {
@@ -2809,7 +2922,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
 			if (lastProcessedProvisionalIdeaBlocksUpdateMessageRef.current === lastAudioMessage) {
 				return;
 			}
@@ -2870,16 +2983,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlocksRef.current = nextBlocks;
 				return nextBlocks;
 			});
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [lastAudioMessage, markTranscriptIdeaBlockStatusByLineIds, registerVoiceGeneratingBlockIds, resolveActiveCompletionSegmentKeys, scheduleVoiceGeneratingTimeout]);
 
 	useEffect(() => {
 		if (!isAudioIdeaBlocksUpdateMessage(lastAudioMessage)) {
 			return;
 		}
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
 			if (lastProcessedIdeaBlocksUpdateMessageRef.current === lastAudioMessage) {
 				return;
 			}
@@ -2947,9 +3058,9 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 					ideaBlocksRef.current = mergedBlocksSnapshot;
 					return mergedBlocksSnapshot;
 				});
-				window.setTimeout(() => {
+				queueMicrotask(() => {
 					setTranscriptLines(lines => linkTranscriptLinesToBlocks(lines, mergedBlocksSnapshot.length > 0 ? mergedBlocksSnapshot : updatedBlocks));
-				}, 0);
+				});
 				shouldRefreshIdeaBlocks = true;
 			}
 
@@ -2980,9 +3091,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (shouldRefreshIdeaBlocks) {
 				setIdeaBlockRefreshKey(current => current + 1);
 			}
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [
 		clearAllVoiceGeneratingBlocks,
 		getTranscriptLineIdsForDraftKeys,
@@ -3002,7 +3111,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 
-		const timer = window.setTimeout(() => {
+		queueMicrotask(() => {
 			const completionSegmentKeys = resolveActiveCompletionSegmentKeys(lastAudioMessage);
 			if (completionSegmentKeys.length === 0) {
 				const allPendingVoiceBlockIds = new Set<string>();
@@ -3019,9 +3128,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			markTranscriptIdeaBlockStatusByLineIds(getTranscriptLineIdsForDraftKeys(completionSegmentKeys), "failed");
 			removeVoiceGeneratingBlocksByIds(pendingVoiceBlockIds);
 			setWhisperTransient(current => (isCurrentWhisperSegmentComplete(current, completionSegmentKeys) ? { status: "idle", text: "" } : current));
-		}, 0);
-
-		return () => window.clearTimeout(timer);
+		});
 	}, [
 		clearAllVoiceGeneratingBlocks,
 		getTranscriptLineIdsForDraftKeys,
@@ -3099,6 +3206,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			return;
 		}
 		const viewportRect = viewport.getBoundingClientRect();
+		const visibleBottom = viewportRect.bottom - getCueOverlap(viewport, isCompactLayout ? null : cueStack);
 		const visibleUnreadBlockIds = new Set<string>();
 		ideaBlocksRef.current.forEach(block => {
 			if (!block.isUnread || block.isDeleted || block.status === "generating") {
@@ -3112,14 +3220,73 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (rect.height <= 0) {
 				return;
 			}
-			const visibleHeight = Math.min(rect.bottom, viewportRect.bottom) - Math.max(rect.top, viewportRect.top);
+			const visibleHeight = Math.min(rect.bottom, visibleBottom) - Math.max(rect.top, viewportRect.top);
 			const minimumVisibleHeight = Math.min(rect.height, 64);
 			if (visibleHeight >= minimumVisibleHeight * 0.5) {
 				visibleUnreadBlockIds.add(block.id);
 			}
 		});
 		markIdeaBlocksRead(visibleUnreadBlockIds);
-	}, [isCollapsed, isIdeaBlocksTabActive, markIdeaBlocksRead]);
+	}, [cueStack, isCollapsed, isCompactLayout, isIdeaBlocksTabActive, markIdeaBlocksRead]);
+
+	useLayoutEffect(() => {
+		const viewport = ideaBlocksScrollViewportRef.current;
+		if (!viewport || !isIdeaBlocksTabActive || isCollapsed) {
+			return;
+		}
+		// Resizing the panel or a new cue changes what can be seen without any scrolling.
+		const update = () => {
+			const floatingCues = isCompactLayout ? null : cueStack;
+			const cueList = floatingCues?.querySelector<HTMLElement>("[data-cue-list]");
+			if (!floatingCues || !cueList) {
+				setCueOverlap(0);
+				setMaxCuesHeight(undefined);
+				setMaxCueNoticesHeight(undefined);
+				setCueBesideOffset(undefined);
+			} else {
+				const listRect = viewport.getBoundingClientRect();
+				const noticesHeight = floatingCues.querySelector<HTMLElement>("[data-cue-notices]")?.scrollHeight ?? 0;
+				const cardHeights = Array.from(cueList.children, card => (card as HTMLElement).offsetHeight);
+				const cuesHeight = cueList.scrollHeight;
+				const placement = placeFloatingCues({ windowHeight: window.innerHeight, listTop: listRect.top, noticesHeight, cardHeights });
+				const columnLeft = viewport.closest("aside")?.getBoundingClientRect().left ?? listRect.left;
+				setMaxCuesHeight(cuesHeight > placement.maxCuesHeight + 1 ? Math.floor(placement.maxCuesHeight) : undefined);
+				setMaxCueNoticesHeight(noticesHeight > placement.maxNoticesHeight + 1 ? Math.floor(placement.maxNoticesHeight) : undefined);
+				setCueBesideOffset(placement.isBeside ? Math.round(document.documentElement.clientWidth - columnLeft + 16) : undefined);
+				// Only the height matters: the cues may still stand beside the list until this update is rendered.
+				setCueOverlap(placement.isBeside ? 0 : Math.max(0, Math.round(listRect.bottom - floatingCues.getBoundingClientRect().top)));
+			}
+			markVisibleUnreadIdeaBlocksRead();
+		};
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(viewport);
+		if (cueStack) observer.observe(cueStack);
+		// Once a part is capped, another card no longer changes any size that the observer above can see.
+		const cardObserver = new MutationObserver(update);
+		if (cueStack) cardObserver.observe(cueStack, { childList: true, subtree: true, characterData: true });
+		return () => {
+			observer.disconnect();
+			cardObserver.disconnect();
+		};
+	}, [cueStack, isCollapsed, isCompactLayout, isIdeaBlocksTabActive, markVisibleUnreadIdeaBlocksRead]);
+
+	const shownNoticeStatesRef = useRef<{ states: Set<string>; latestId: string | null }>({ states: new Set(), latestId: null });
+	useEffect(() => {
+		// A notice that is new or has a new result must be in view, because it may close by itself.
+		const notices = [
+			...(ideaBlockNotice ? [{ id: ideaBlockNotice.id, state: ideaBlockNotice.id }] : []),
+			...ideaBlockChatShareNotices.map(notice => ({ id: notice.id, state: `${notice.id}:${notice.status}` }))
+		];
+		const changed = notices.filter(notice => !shownNoticeStatesRef.current.states.has(notice.state)).at(-1);
+		const previousId = shownNoticeStatesRef.current.latestId;
+		const latestId = changed?.id ?? (notices.some(notice => notice.id === previousId) ? previousId : (notices.at(-1)?.id ?? null));
+		shownNoticeStatesRef.current = { states: new Set(notices.map(notice => notice.state)), latestId };
+		if (maxCueNoticesHeight === undefined || !latestId) {
+			return;
+		}
+		[...(cueStack?.querySelectorAll("[data-notice-id]") ?? [])].find(element => element.getAttribute("data-notice-id") === latestId)?.scrollIntoView({ block: "nearest" });
+	}, [cueStack, ideaBlockChatShareNotices, ideaBlockNotice, maxCueNoticesHeight]);
 
 	const handleIdeaBlocksScroll = useCallback(
 		(event: UIEvent<HTMLDivElement>) => {
@@ -3197,6 +3364,8 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		const didEnterTranscript = lastVisibleActiveTabRef.current !== "transcript" && visibleActiveTab === "transcript";
 		const didEnterPublicChat = lastVisibleActiveTabRef.current !== "public-chat" && visibleActiveTab === "public-chat";
 		lastVisibleActiveTabRef.current = visibleActiveTab;
+		const previousCueOverlap = previousCueOverlapRef.current;
+		previousCueOverlapRef.current = cueOverlap;
 
 		if (didEnterIdeaBlocks) {
 			shouldAutoScrollRef.current.transcript = true;
@@ -3214,8 +3383,17 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			if (transcriptViewport && shouldAutoScrollRef.current.transcript) {
 				transcriptViewport.scrollTop = transcriptViewport.scrollHeight;
 			}
+			// An opened idea is being read or edited; new ones announce themselves with the unread badge instead.
 			if (ideaBlocksViewport && shouldAutoScrollRef.current.ideablock) {
-				ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
+				if (ideaBlocks.some(block => block.expanded && !block.isDeleted)) {
+					// Only make room for cues that now float over the end of the list.
+					// Opening an idea lengthens the list without a scroll event, so check again that this is still its end.
+					const addedRoom = Math.max(0, cueOverlap - previousCueOverlap);
+					const distanceToEnd = ideaBlocksViewport.scrollHeight - ideaBlocksViewport.scrollTop - ideaBlocksViewport.clientHeight - addedRoom;
+					if (distanceToEnd <= AUTO_SCROLL_BOTTOM_THRESHOLD) ideaBlocksViewport.scrollTop += addedRoom;
+				} else {
+					ideaBlocksViewport.scrollTop = ideaBlocksViewport.scrollHeight;
+				}
 			}
 			return;
 		}
@@ -3236,7 +3414,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		if (publicChatViewport && shouldAutoScrollRef.current["public-chat"]) {
 			publicChatViewport.scrollTop = publicChatViewport.scrollHeight;
 		}
-	}, [isIdeaBlocksTabActive, visibleActiveTab, ideaBlocks, publicChatMessages, transcriptLines]);
+	}, [isIdeaBlocksTabActive, visibleActiveTab, ideaBlocks, publicChatMessages, transcriptLines, cueOverlap]);
 
 	useLayoutEffect(() => {
 		const frameId = window.requestAnimationFrame(markVisibleUnreadIdeaBlocksRead);
@@ -3245,13 +3423,15 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	const toggleBlock = (id: string) => {
 		setIdeaBlocks(prev => prev.map(block => (block.id === id && !block.isDeleted ? { ...block, expanded: !block.expanded, isUnread: false } : block)));
+		// Keep the title of the opened idea in view together with its content.
+		window.requestAnimationFrame(() => blockRefs.current[id]?.scrollIntoView({ block: isCompactLayout ? "start" : "nearest" }));
 	};
 
 	const saveIdeaBlock = async (id: string, values: { summary: string; aiSummary: string; transcript: string; updateTitle?: boolean }) => {
 		const normalizedContent = values.aiSummary.trim();
 		const currentBlock = ideaBlocks.find(block => block.id === id);
 		if (currentBlock?.isDeleted) {
-			throw new Error("Deleted idea blocks cannot be edited");
+			throw new Error("已刪除的想法不能編輯，請先復原。");
 		}
 
 		const isDraft = currentBlock ? !!currentBlock.isDraft : id.startsWith("draft-");
@@ -3301,7 +3481,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 
 		if (!response.ok) {
-			throw new Error(await getResponseErrorMessage(response, "Failed to save idea block"));
+			throw new Error("儲存失敗，請稍後再試一次。");
 		}
 
 		const savedIdeaBlockResponse = (await response.json()) as IdeaBlockResponse;
@@ -3363,10 +3543,11 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 
 		if (!response.ok) {
-			throw new Error("Failed to delete idea block");
+			throw new Error("刪除失敗，請稍後再試一次。");
 		}
 
 		setIdeaBlocks(prev => sortIdeaBlocks(prev.map(block => (block.id === id ? { ...block, expanded: false, isDeleted: true } : block))));
+		announce(`已刪除想法「${currentBlock?.summary ?? ""}」，可以復原。`);
 	};
 
 	const restoreIdeaBlock = async (id: string) => {
@@ -3380,7 +3561,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 		});
 
 		if (!response.ok) {
-			throw new Error(await getResponseErrorMessage(response, "Failed to restore idea block"));
+			throw new Error("復原失敗，請稍後再試一次。");
 		}
 
 		const restoredBlock = ideaBlockResponseToBlock((await response.json()) as IdeaBlockResponse);
@@ -3399,16 +3580,21 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)
 			)
 		);
+		announce(`已復原想法「${restoredBlock.summary}」。`);
 		setIdeaBlockRefreshKey(current => current + 1);
 	};
 
-	const addManualIdeaBlock = async () => {
-		const normalizedContent = manualIdeaText.trim();
+	const addManualIdeaBlock = async (retryText?: string) => {
+		const normalizedContent = (retryText ?? manualIdeaText).trim();
 		if (!normalizedContent) {
 			return;
 		}
 
-		setManualIdeaText("");
+		if (retryText === undefined) {
+			updateManualIdeaText("");
+		} else {
+			setUnsavedIdeas(current => current.filter(text => text !== retryText));
+		}
 		setManualIdeaError(null);
 		window.requestAnimationFrame(() => manualIdeaTextareaRef.current?.focus());
 		const generatingBlock = createGeneratingIdeaBlock(normalizedContent);
@@ -3450,7 +3636,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 			});
 
 			if (!response.ok) {
-				throw new Error(await getResponseErrorMessage(response, "Failed to save idea block"));
+				throw new Error("儲存失敗，請稍後再試一次。");
 			}
 
 			const savedIdeaBlockResponse = (await response.json()) as IdeaBlockResponse;
@@ -3462,6 +3648,7 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlocksRef.current = nextBlocks;
 				return nextBlocks;
 			});
+			if (!isDuplicateBlock) announce(`已新增想法「${savedBlock.summary || normalizedContent.slice(0, 20)}」。`);
 			if (isDuplicateBlock) {
 				setIdeaBlockNotice(buildDuplicateIdeaBlockNotice(savedBlock));
 				jumpToBlock(savedBlock.id);
@@ -3475,7 +3662,15 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				ideaBlocksRef.current = nextBlocks;
 				return nextBlocks;
 			});
-			setManualIdeaError(error instanceof Error ? error.message : "Failed to save idea block");
+			// Give the text back so nothing the participant wrote is lost.
+			if (retryText === undefined && !manualIdeaTextRef.current.trim()) {
+				updateManualIdeaText(normalizedContent);
+				setManualIdeaError("沒有儲存成功，內容已放回輸入框，請再按一次「新增」。");
+			} else {
+				// The next idea is already being typed, so keep the failed one beside it.
+				setUnsavedIdeas(current => [...current.filter(text => text !== normalizedContent), normalizedContent]);
+			}
+			console.error("Failed to save idea block", error);
 		}
 	};
 
@@ -3613,21 +3808,21 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 	};
 
 	const publicTranscriptLines = transcriptLines.filter(line => line.source === "public");
-	const publicSubtitleLines = micMode === "private" ? publicTranscriptLines.filter(line => line.text.trim()).slice(-2) : [];
+	const publicSubtitleLines = micMode === "private" && isCaptionOn ? publicTranscriptLines.filter(line => line.text.trim()).slice(-2) : [];
+	const latestCaption = publicSubtitleLines[publicSubtitleLines.length - 1];
 	const showPublicSubtitlePanel = isIdeaBlocksTabActive && publicSubtitleLines.length > 0;
 	const whisperStatusLabel = whisperTransient.status === "listening" ? "正在聽悄悄話" : whisperTransient.status === "generating" ? "正在生成" : null;
 	const whisperTransientText = whisperTransient.text.trim();
 	const showWhisperTransient = isIdeaBlocksTabActive && whisperTransient.status === "listening" && !!whisperTransientText;
-	const unreadIdeaBlockCountLabel = formatUnreadCount(unreadIdeaBlockCount);
-	const unreadPublicChatCountLabel = unreadPublicChatCount > 99 ? "99+" : String(unreadPublicChatCount);
 	const visibleSimilarityCues = canShowSimilarityCues && isSimilarityCueDisplayPhase(visiblePhase) ? cues : [];
+	// Desktop cues float above the lower part of this list, so leave room to scroll every idea clear of them.
 	const ideaBlockChatShareCueContent =
 		ideaBlockChatShareNotices.length > 0 ? (
 			<IdeaBlockChatShareCueContent notices={ideaBlockChatShareNotices} onView={viewIdeaBlockChatShareNotice} onRetry={retryIdeaBlockChatShareNotice} onDismiss={dismissIdeaBlockChatShareNotice} />
 		) : undefined;
 	const ideaBlockNoticeBlockId = ideaBlockNotice?.blockId;
 	const ideaBlockNoticeContent = ideaBlockNotice ? (
-		<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-md border bg-card p-3 text-card-foreground shadow-lg" role="status" aria-live="polite">
+		<div className="animate-in slide-in-from-right-4 fade-in-0 rounded-md border bg-card p-3 text-card-foreground shadow-lg" role="status" aria-live="polite" data-notice-id={ideaBlockNotice.id}>
 			<div className="flex items-start gap-3">
 				{ideaBlockNoticeBlockId ? (
 					<button type="button" className="min-w-0 flex-1 text-left" onClick={() => jumpToBlock(ideaBlockNoticeBlockId)}>
@@ -3656,85 +3851,43 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 
 	return (
 		<>
-			<section className="flex h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-lg border bg-card text-card-foreground">
-				<header className="private-board-header border-b p-3">
-					<div className="private-board-toolbar">
-						{onCollapse && (
-							<Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" aria-label="收合 Private Board" title="收合 Private Board" onClick={onCollapse}>
-								<ChevronRight className="h-4 w-4" />
-							</Button>
-						)}
-						<div className="grid min-w-0 grid-cols-3 rounded-lg bg-muted p-1">
-							<Button
-								aria-pressed={visibleActiveTab === "transcript"}
-								size="sm"
-								className={cn(
-									"min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "transcript" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
-								)}
-								variant={visibleActiveTab === "transcript" ? "default" : "ghost"}
-								onClick={() => selectBoardTab("transcript")}
-							>
-								逐字稿
-							</Button>
-							<Button
-								aria-pressed={visibleActiveTab === "ideablock"}
-								size="sm"
-								className={cn(
-									"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "ideablock" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
-								)}
-								variant={visibleActiveTab === "ideablock" ? "default" : "ghost"}
-								onClick={() => {
-									if (unreadIdeaBlockCount > 0) {
-										openLatestUnreadIdeaBlock();
-										return;
-									}
-									selectBoardTab("ideablock");
-								}}
-							>
-								Idea Blocks
-								{unreadIdeaBlockCount > 0 && (
-									<span
-										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
-										aria-label={`${unreadIdeaBlockCount} unread idea blocks`}
-									>
-										{unreadIdeaBlockCountLabel}
-									</span>
-								)}
-							</Button>
-							<Button
-								aria-pressed={visibleActiveTab === "public-chat"}
-								size="sm"
-								className={cn(
-									"relative min-w-0 px-2 text-xs transition-all active:translate-y-px active:scale-[0.98]",
-									visibleActiveTab === "public-chat" && "translate-y-px bg-primary text-primary-foreground shadow-inner ring-2 ring-primary/20 hover:bg-primary/90"
-								)}
-								variant={visibleActiveTab === "public-chat" ? "default" : "ghost"}
-								onClick={() => selectBoardTab("public-chat")}
-							>
-								聊天室
-								{unreadPublicChatCount > 0 && (
-									<span
-										className="absolute -right-1.5 -top-1.5 grid min-h-5 min-w-5 place-items-center rounded-full border-2 border-card bg-destructive px-1 text-[10px] font-semibold leading-none text-destructive-foreground shadow-sm"
-										aria-label={`${unreadPublicChatCount} unread chat messages`}
-									>
-										{unreadPublicChatCountLabel}
-									</span>
-								)}
-							</Button>
-						</div>
-						<div className="private-board-status flex shrink-0 items-center gap-2">
-							<PhaseBadge phase={visiblePhase} />
-							{visibleTimerEndTime > 0 && <PhaseTimer endTimeMs={visibleTimerEndTime} />}
-							<span className={`hidden h-2 w-2 rounded-full ${isConnected ? "bg-primary" : "bg-muted-foreground"}`} />
-						</div>
-					</div>
-				</header>
+			<section className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-card text-card-foreground max-xl:rounded-xl">
+				{onCollapse && <MeetPanelHeader title={visibleActiveTab === "public-chat" ? "聊天室" : "筆記"} onClose={onCollapse} />}
+				{visibleActiveTab !== "public-chat" && (
+					<PanelTabs
+						label="筆記"
+						activeId={visibleActiveTab}
+						tabs={[
+							{ id: "transcript", label: "逐字稿" },
+							{
+								id: "ideablock",
+								label: (
+									<>
+										Idea Blocks
+										{/* Sideways phones have no room for a line that says how many notes follow. Deleted ones only wait to be restored. */}
+										{isCompactLayout && noteCount > 1 && (
+											<span className="hidden font-normal short:inline" aria-hidden="true">
+												&nbsp;· {noteCount} 則
+											</span>
+										)}
+									</>
+								),
+								badge: { count: unreadIdeaBlockCount, label: `${unreadIdeaBlockCount} 個未讀想法` }
+							}
+						]}
+						onChange={tab => {
+							if (tab === "ideablock" && unreadIdeaBlockCount > 0) {
+								openLatestUnreadIdeaBlock();
+								return;
+							}
+							selectBoardTab(tab as BoardTab);
+						}}
+					/>
+				)}
 
 				{visibleActiveTab === "transcript" && (
-					<section className="m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-background">
-						<div className="border-b px-3 py-2 text-sm font-medium">逐字稿</div>
+					<section className="flex min-h-0 flex-1 flex-col overflow-hidden">
+						<h2 className="sr-only">逐字稿</h2>
 						<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={transcriptScrollViewportRef} viewportProps={{ onScroll: handleTranscriptScroll }}>
 							<TranscriptLines
 								lines={transcriptLines}
@@ -3749,41 +3902,35 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 
 				{isIdeaBlocksTabActive && (
-					<div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
-						{showPublicSubtitlePanel && (
-							<section className="shrink-0 overflow-hidden rounded-lg border bg-muted/35 px-3 py-2" aria-label="公開討論字幕">
-								<div className="mb-1 flex items-center justify-between gap-3">
-									<div className="text-xs font-semibold text-muted-foreground">公開討論字幕</div>
-									<Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => selectBoardTab("transcript")}>
-										查看逐字稿
-									</Button>
-								</div>
-								<div className="grid gap-1">
-									{publicSubtitleLines.map(line => (
-										<div key={line.id} className="min-w-0 text-sm leading-6">
-											{line.displayName && <span className="mr-1 font-semibold text-muted-foreground">{line.displayName}:</span>}
-											<span className="overflow-hidden text-ellipsis [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2]">{line.text}</span>
-										</div>
-									))}
-								</div>
-							</section>
+					<div className="flex min-h-0 flex-1 flex-col gap-1 p-2 pb-1">
+						{showPublicSubtitlePanel && isCompactLayout && !captionSlot && latestCaption && (
+							<CaptionStrip
+								captions={[latestCaption]}
+								className="max-sm:min-h-8 max-sm:border-transparent max-sm:bg-transparent max-sm:py-0 max-sm:[&_.line-clamp-2]:line-clamp-1"
+								onOpen={() => selectBoardTab("transcript")}
+							/>
 						)}
-						<section className="flex min-h-0 flex-col overflow-hidden rounded-lg border bg-background">
-							<div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-								<div className="text-sm font-medium">Idea Blocks</div>
+						<section className="-mx-2 flex min-h-0 flex-1 flex-col overflow-hidden">
+							<div className={cn("flex items-center justify-end px-3", whisperStatusLabel && "pt-1")}>
+								<h2 className="sr-only">Idea Blocks</h2>
 								{whisperStatusLabel && (
 									<span className="inline-flex shrink-0 items-center rounded-full border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{whisperStatusLabel}</span>
 								)}
 							</div>
-							<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll }}>
-								<div className="grid gap-2 pb-3">
-									{ideaBlocks.length === 0 && <div className="grid min-h-40 place-items-center rounded-lg border border-dashed text-muted-foreground">尚無 Idea Blocks</div>}
+							<ScrollArea className="min-h-0 flex-1 py-1" viewportRef={ideaBlocksScrollViewportRef} viewportProps={{ onScroll: handleIdeaBlocksScroll, className: "scroll-fade" }}>
+								<div className="grid gap-2 px-2 pb-2">
+									{ideaBlocks.length === 0 && (
+										<EmptyBoardState title="尚無 Idea Blocks" detail={isVoiceAvailable ? "用悄悄話說出想法，或在下方輸入文字，都會整理在這裡。" : "在下方輸入文字，想法會整理在這裡。"} />
+									)}
 									{displayedIdeaBlocks.map(block => (
 										<div
 											key={block.id}
 											ref={node => {
 												blockRefs.current[block.id] = node;
 											}}
+											data-idea-row
+											className="scroll-mt-2"
+											style={{ scrollMarginBottom: cueOverlap + 8 }}
 										>
 											<IdeaBlockItem
 												block={block}
@@ -3809,11 +3956,21 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 										</div>
 									)}
 								</div>
+								{cueOverlap > 0 && <div style={{ height: Math.max(0, cueOverlap - SCROLL_FADE_HEIGHT) }} />}
 							</ScrollArea>
+							{/* Sideways phones need every line for the opened idea itself. */}
+							{isCompactLayout && (
+								<div className="short:hidden">
+									<ItemsBelowHint containerRef={ideaBlocksScrollViewportRef} itemCount={displayedIdeaBlocks.length} rowSelector="[data-idea-row]" isCompact />
+								</div>
+							)}
 						</section>
 					</div>
 				)}
 
+				{visibleActiveTab === "public-chat" && onCollapse && (
+					<p className="mx-4 mb-1 shrink-0 rounded-lg bg-muted px-3 py-2 text-center text-[13px] leading-5 text-muted-foreground">公開訊息，所有人都看得到</p>
+				)}
 				{visibleActiveTab === "public-chat" && (
 					<ScrollArea className="min-h-0 flex-1 p-3" viewportRef={publicChatScrollViewportRef} viewportProps={{ onScroll: handlePublicChatScroll }}>
 						<PublicChatMessages messages={publicChatMessages} />
@@ -3821,18 +3978,22 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 
 				{isIdeaBlocksTabActive && (
-					<footer className="border-t bg-card p-3">
-						<div className="grid gap-2">
+					<footer className="border-t bg-card p-2 rail:p-1 xl:px-3 xl:py-[0.3125rem]">
+						<div className="grid gap-1.5">
+							<label htmlFor="manual-idea-input" className="text-xs font-medium text-muted-foreground md:text-[13px] short:sr-only xl:sr-only">
+								新增 Idea Block
+							</label>
 							<div className="flex items-end gap-2">
 								<div className="relative flex-1">
 									<textarea
 										ref={manualIdeaTextareaRef}
-										aria-label="Manual idea block input"
-										className="block h-11 w-full resize-none overflow-hidden rounded-md border bg-background px-3 py-2.5 pr-24 text-sm leading-6 outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
-										placeholder="手動輸入 idea block"
+										id="manual-idea-input"
+										aria-label="手動輸入 Idea Block"
+										className="block h-11 w-full resize-none overflow-hidden xl:h-10 xl:py-[0.4375rem] rounded-[1.375rem] border border-input bg-background px-4 py-2.5 pr-28 text-sm leading-6 outline-none touch:pr-3 touch:text-base transition-colors focus:border-ring focus:ring-1 focus:ring-ring"
+										placeholder="手動輸入 Idea Block"
 										value={manualIdeaText}
 										onChange={event => {
-											setManualIdeaText(event.target.value);
+											updateManualIdeaText(event.target.value);
 											setManualIdeaError(null);
 										}}
 										onKeyDown={event => {
@@ -3846,19 +4007,32 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 											}
 										}}
 									/>
-									{!manualIdeaText.trim() && <span className="pointer-events-none absolute bottom-2 right-3 text-xs text-muted-foreground">shift + enter 換行</span>}
+									{!manualIdeaText.trim() && <span className="pointer-events-none absolute bottom-3 right-4 text-xs text-muted-foreground touch:hidden">shift + enter 換行</span>}
 								</div>
-								<Button className="h-11 shrink-0 px-4" onClick={() => void addManualIdeaBlock()} disabled={!manualIdeaText.trim()}>
+								<Button className="h-11 shrink-0 px-4 xl:h-10" onClick={() => void addManualIdeaBlock()} disabled={!manualIdeaText.trim()}>
 									新增
 								</Button>
 							</div>
-							{manualIdeaError && <p className="text-xs text-destructive">{manualIdeaError}</p>}
+							{unsavedIdeas.map(text => (
+								<div key={text} className="flex items-center gap-2 text-xs leading-5 text-destructive" role="alert">
+									<span className="line-clamp-2 min-w-0 flex-1">沒有儲存成功：「{text}」</span>
+									<Button size="sm" variant="outline" className="shrink-0" onClick={() => void addManualIdeaBlock(text)}>
+										重試
+									</Button>
+								</div>
+							))}
+							{manualIdeaError && (
+								<p className="text-xs leading-5 text-destructive" role="alert">
+									{manualIdeaError}
+								</p>
+							)}
 						</div>
 					</footer>
 				)}
 				{visibleActiveTab === "public-chat" && (
-					<footer className="border-t bg-card p-3">
-						<div className="grid gap-2">
+					<footer className="border-t bg-card p-2 xl:px-3 xl:py-[0.3125rem]">
+						<div className="grid gap-1.5">
+							<p className="xl:hidden text-xs font-medium text-muted-foreground md:text-[13px] short:sr-only">公開訊息，所有人都看得到</p>
 							<PublicChatComposer
 								ref={publicChatTextareaRef}
 								messageText={publicChatText}
@@ -3876,6 +4050,52 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				)}
 			</section>
 
+			{captionSlot &&
+				latestCaption &&
+				(showCaptionStrip || (!isCollapsed && isIdeaBlocksTabActive)) &&
+				createPortal(
+					<CaptionStrip
+						captions={[latestCaption]}
+						className="items-start px-2"
+						onOpen={() => {
+							onRequestOpen?.();
+							selectBoardTab("transcript");
+						}}
+					/>,
+					captionSlot
+				)}
+			{stageCaptionSlot &&
+				isCaptionOn &&
+				publicTranscriptLines.length > 0 &&
+				createPortal(
+					<MeetCaptions
+						lines={publicSubtitleLines.map(line => {
+							const speaker = line.displayName || "參與者";
+							return { id: line.id, speaker, initial: getPersonInitial(speaker), color: getPersonColor(speaker), text: line.text };
+						})}
+						onOpen={() => {
+							onRequestOpen?.();
+							selectBoardTab("transcript");
+						}}
+					/>,
+					stageCaptionSlot
+				)}
+			{cueSlot &&
+				!captionSlot &&
+				showCaptionStrip &&
+				latestCaption &&
+				createPortal(
+					<CaptionStrip
+						captions={[latestCaption]}
+						// Beside a cue the caption gives up its box and height, so more of the task stays visible.
+						className="mb-2 short:[&:not(:only-child)]:hidden max-sm:[&:not(:only-child)]:mb-1 max-sm:[&:not(:only-child)]:min-h-7 max-sm:[&:not(:only-child)]:border-transparent max-sm:[&:not(:only-child)]:bg-transparent max-sm:[&:not(:only-child)]:py-0.5 max-sm:[&:not(:only-child)_.line-clamp-2]:line-clamp-1"
+						onOpen={() => {
+							onRequestOpen?.();
+							selectBoardTab("transcript");
+						}}
+					/>,
+					cueSlot
+				)}
 			<SimilarityCue
 				cues={visibleSimilarityCues}
 				onJump={viewSimilarityCue}
@@ -3883,42 +4103,14 @@ export const PrivateBoard = forwardRef<PrivateBoardHandle, PrivateBoardProps>(fu
 				onShareReason={shareSimilarityReason}
 				canJumpToBlock={canJumpToRenderedBlock}
 				topContent={notificationCueContent}
+				isCompactLayout={isCompactLayout}
+				cueSlot={cueSlot}
+				isCueSlotVisible={isCueSlotVisible}
+				onStackChange={setCueStack}
+				maxCuesHeight={maxCuesHeight}
+				maxNoticesHeight={maxCueNoticesHeight}
+				besideOffset={cueBesideOffset}
 			/>
 		</>
 	);
 });
-
-function PhaseBadge({ phase }: { phase: SessionPhase }) {
-	const label = getSessionPhaseLabel(phase);
-	return (
-		<div
-			className={cn(
-				"shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold uppercase tracking-wide",
-				isGroupPhase(phase) ? "border-primary/25 bg-primary/10 text-primary" : "border-muted-foreground/20 bg-muted text-muted-foreground"
-			)}
-		>
-			{label}
-		</div>
-	);
-}
-
-function PhaseTimer({ endTimeMs }: { endTimeMs: number }) {
-	const [timeLeft, setTimeLeft] = useState(() => Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000)));
-
-	useEffect(() => {
-		const updateTimer = () => {
-			setTimeLeft(Math.max(0, Math.floor((endTimeMs - Date.now()) / 1000)));
-		};
-		updateTimer();
-		const interval = setInterval(updateTimer, 1000);
-		return () => clearInterval(interval);
-	}, [endTimeMs]);
-
-	const m = Math.floor(timeLeft / 60);
-	const s = timeLeft % 60;
-	return (
-		<div className="shrink-0 whitespace-nowrap rounded-md bg-secondary px-2.5 py-1 font-mono text-sm font-medium tabular-nums text-secondary-foreground shadow-sm">
-			{m}:{s.toString().padStart(2, "0")}
-		</div>
-	);
-}

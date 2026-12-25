@@ -92,3 +92,17 @@ export function isPrivatePhase2(phase: SessionPhase): boolean {
 export function isReflectPhase(phase: SessionPhase): boolean {
 	return phase === "reflect";
 }
+
+/** Shown briefly when the host moves the session on, so the change of list ownership is not missed. */
+export function getSessionPhaseHint(phase: SessionPhase): string {
+	if (phase === "group") {
+		return "現在全組一起調整 Public 排序。";
+	}
+	if (phase === "reflect") {
+		return "現在調整自己的 Private 排序，Public 排序僅供參考。";
+	}
+	if (phase === "private_phase_1") {
+		return "現在列出自己的改善項目。";
+	}
+	return "現在調整自己的 Private 排序。";
+}

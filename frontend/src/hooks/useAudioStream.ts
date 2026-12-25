@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AUDIO_TRANSCRIPTION_DISABLED_MESSAGE, AUDIO_TRANSCRIPTION_PENDING_MESSAGE } from "../lib/audioErrorMessage";
 import { AUDIO_TRANSCRIPT_STALL_MESSAGE, observeAudioTranscriptChunk, shouldAcceptTranscriptWatchdogMessage, shouldReportAudioTranscriptStall } from "../lib/audioTranscriptWatchdog";
 import { normalizeAudioWsBaseUrl } from "../lib/audioWsBaseUrl";
+import { useMessageQueue } from "./useMessageQueue";
 
 export type AudioStreamMode = "public" | "private";
 
@@ -24,8 +26,6 @@ const FINAL_AUDIO_DRAIN_MS = 150;
 const FINAL_AUDIO_PADDING_SAMPLES = OUTPUT_CHUNK_SIZE;
 const LOCAL_SPEAKING_RMS_THRESHOLD = 0.012;
 const LOCAL_SPEAKING_RELEASE_MS = 650;
-const AUDIO_TRANSCRIPTION_DISABLED_MESSAGE = "Audio transcription is disabled for this role.";
-const AUDIO_TRANSCRIPTION_PENDING_MESSAGE = "Waiting for participant role before starting audio.";
 
 function makeClientId(): string {
 	if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -126,7 +126,7 @@ export function useAudioStream(
 	const [isAudioStreaming, setIsAudioStreaming] = useState(false);
 	const [isAudioConnected, setIsAudioConnected] = useState(false);
 	const [isLocalSpeaking, setIsLocalSpeaking] = useState(false);
-	const [lastAudioMessage, setLastAudioMessage] = useState<AudioStreamMessage | null>(null);
+	const [lastAudioMessage, enqueueAudioMessage] = useMessageQueue<AudioStreamMessage>();
 	const [audioError, setAudioError] = useState<string | null>(null);
 
 	const socketRef = useRef<WebSocket | null>(null);
@@ -631,10 +631,10 @@ export function useAudioStream(
 						if (shouldAcceptTranscriptWatchdogMessage({ isCurrentSocket: socketRef.current === socket, message: parsedMessage })) {
 							markTranscriptReceived();
 						}
-						setLastAudioMessage(parsedMessage);
+						enqueueAudioMessage(parsedMessage);
 					} catch {
 						console.info("[audio-ws] receive raw", event.data);
-						setLastAudioMessage({
+						enqueueAudioMessage({
 							type: "raw_message",
 							payload: event.data,
 							local_mic_mode: currentMode
@@ -680,6 +680,7 @@ export function useAudioStream(
 			clearLocalSpeakingReleaseTimer,
 			displayName,
 			drainActiveAudioSocket,
+			enqueueAudioMessage,
 			markTranscriptReceived,
 			participantId,
 			resetTranscriptWatchdog,

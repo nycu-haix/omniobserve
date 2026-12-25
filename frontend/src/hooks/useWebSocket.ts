@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useMessageQueue } from "./useMessageQueue";
 
 interface WebSocketMessage {
 	type?: string;
@@ -11,18 +12,25 @@ export function useWebSocket(
 	participantId?: string,
 	displayName?: string
 ): {
-	sendMessage: (msg: object) => void;
+	/** Returns false when the socket is closed and the message was not sent. */
+	sendMessage: (msg: object) => boolean;
 	lastMessage: object | null;
 	isConnected: boolean;
+	hasGivenUp: boolean;
+	reconnect: () => void;
+	reconnectKey: number;
 } {
-	const [lastMessage, setLastMessage] = useState<object | null>(null);
+	const [lastMessage, enqueueMessage] = useMessageQueue<object>();
 	const [isConnected, setIsConnected] = useState(false);
+	const [hasGivenUp, setHasGivenUp] = useState(false);
+	const [reconnectKey, setReconnectKey] = useState(0);
 	const socketRef = useRef<WebSocket | null>(null);
 	const retryCountRef = useRef(0);
 	const retryTimerRef = useRef<number | null>(null);
 
 	useEffect(() => {
 		let disposed = false;
+		retryCountRef.current = 0;
 
 		const connect = () => {
 			if (!sessionId || !participantId || disposed) {
@@ -39,6 +47,7 @@ export function useWebSocket(
 
 			socket.onopen = () => {
 				retryCountRef.current = 0;
+				setHasGivenUp(false);
 				setIsConnected(true);
 				const joinMessage = {
 					type: "join",
@@ -54,10 +63,10 @@ export function useWebSocket(
 				try {
 					const parsedMessage = JSON.parse(event.data) as WebSocketMessage;
 					console.info("[board-ws] receive", parsedMessage);
-					setLastMessage(parsedMessage);
+					enqueueMessage(parsedMessage);
 				} catch {
 					console.info("[board-ws] receive raw", event.data);
-					setLastMessage({ type: "raw_message", payload: event.data });
+					enqueueMessage({ type: "raw_message", payload: event.data });
 				}
 			};
 
@@ -71,11 +80,16 @@ export function useWebSocket(
 				if (event.code === 1008) {
 					return;
 				}
-				if (!disposed && retryCountRef.current < 5) {
+				if (disposed) {
+					return;
+				}
+				if (retryCountRef.current < 5) {
 					retryCountRef.current += 1;
 					console.info("[board-ws] reconnect scheduled", { retry: retryCountRef.current });
 					retryTimerRef.current = window.setTimeout(connect, 3000);
+					return;
 				}
+				setHasGivenUp(true);
 			};
 
 			socket.onerror = event => {
@@ -94,19 +108,25 @@ export function useWebSocket(
 			socketRef.current?.close();
 			socketRef.current = null;
 		};
-	}, [displayName, participantId, sessionId]);
+	}, [displayName, enqueueMessage, participantId, reconnectKey, sessionId]);
 
 	const sendMessage = useCallback((msg: object) => {
 		if (socketRef.current?.readyState === WebSocket.OPEN) {
 			console.info("[board-ws] send", msg);
 			socketRef.current.send(JSON.stringify(msg));
-			return;
+			return true;
 		}
 		console.warn("[board-ws] send skipped because socket is not open", {
 			readyState: socketRef.current?.readyState,
 			msg
 		});
+		return false;
 	}, []);
 
-	return { sendMessage, lastMessage, isConnected };
+	const reconnect = useCallback(() => {
+		setHasGivenUp(false);
+		setReconnectKey(current => current + 1);
+	}, []);
+
+	return { sendMessage, lastMessage, isConnected, hasGivenUp, reconnect, reconnectKey };
 }

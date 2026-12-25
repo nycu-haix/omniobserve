@@ -1,100 +1,540 @@
 <!doctype html>
-<html>
-	<head>
-		<meta charset="UTF-8" />
-		<title>Public Audio Agent</title>
-		<style>
-			body {
-				font-family: Arial, sans-serif;
-				padding: 16px;
-			}
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OmniObserve 音訊測試 · 公開發言</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8fafc;
+        color: #0f172a;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 32px 24px;
+      }
+      h1,
+      h2,
+      p,
+      pre {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(22px, 3vw, 28px);
+        line-height: 1.25;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      header {
+        margin-bottom: 20px;
+      }
+      p,
+      small {
+        font-size: 14px;
+        color: #475569;
+      }
+      header p {
+        margin-top: 8px;
+      }
+      section {
+        min-width: 0;
+        border: 1px solid #dbe3ed;
+        border-radius: 8px;
+        background: white;
+        padding: 18px;
+      }
+      .layout,
+      .stack,
+      .fields {
+        display: grid;
+        gap: 16px;
+        align-items: start;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .layout {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .wide {
+        grid-column: 1/-1;
+      }
+      label {
+        display: grid;
+        gap: 5px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button,
+      input,
+      select {
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 10px;
+        color: inherit;
+        background: white;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font: inherit;
+      }
+      input,
+      select {
+        width: 100%;
+        border-color: #768498;
+        font-size: 16px;
+        font-weight: 400;
+      }
+      button {
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button.primary {
+        color: white;
+        background: #0f172a;
+        border-color: #0f172a;
+      }
+      input::placeholder {
+        color: #475569;
+        opacity: 1;
+      }
+      button:hover:enabled {
+        box-shadow: 0 0 0 1px #475569;
+      }
+      button:disabled,
+      .actions:not(:has(button:enabled:not([hidden]))) {
+        display: none;
+      }
+      :focus-visible {
+        outline: 3px solid #0369a1;
+        outline-offset: 2px;
+      }
+      .actions,
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        flex: 1 1 auto;
+      }
+      .notice {
+        background: #f1f5f9;
+        border-radius: 6px;
+        color: #334155;
+        padding: 10px 12px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .error > div + div {
+        margin-top: 6px;
+      }
+      .error {
+        background: #fef2f2;
+        color: #991b1b;
+      }
+      .running,
+      .public {
+        background: #ecfdf5;
+        color: #065f46;
+      }
+      pre {
+        margin-top: 12px;
+        max-height: 42vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 6px;
+        padding: 14px;
+        font:
+          13px/22px ui-monospace,
+          monospace;
+      }
+      /* Keep the inset outside the scrolling text so auto-scroll shows whole lines. */
+      pre:not(:empty) {
+        box-sizing: content-box;
+        padding-block: 0;
+        border-block: 14px solid #0f172a;
+        max-height: 16lh;
+        max-height: round(down, calc(42vh - 28px), 1lh);
+      }
 
-			button {
-				padding: 8px 14px;
-				margin-bottom: 12px;
-			}
+      .actions[hidden] {
+        display: none;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 44px;
+      }
+      pre:empty {
+        padding: 26px 14px;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        color: #475569;
+        text-align: center;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      pre:empty::before {
+        content: "啟動後，這裡會顯示連線與音訊事件。";
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 18px 12px;
+        }
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        section {
+          padding: 14px;
+        }
+        .stack,
+        .layout {
+          gap: 12px;
+        }
+      }
+      @media (max-height: 480px) {
+        main {
+          padding: 14px;
+        }
+        header {
+          margin-bottom: 12px;
+        }
+        pre:not(:empty) {
+          max-height: 9lh;
+          max-height: round(down, calc(60vh - 28px), 1lh);
+        }
+      }
+      .brand {
+        margin: 0 0 4px;
+        font-weight: 600;
+      }
+      .test {
+        border-top: 3px solid #0f172a;
+        gap: 12px;
+      }
+      #testResult {
+        font-size: 18px;
+        line-height: 1.4;
+      }
+      /* One result pattern on all four pages: the heading and the top edge carry the verdict. */
+      .test[data-state="idle"] {
+        border-top-color: #94a3b8;
+      }
+      .test[data-state="fail"] {
+        border-top-color: #b91c1c;
+      }
+      .test[data-state="fail"] #testResult {
+        color: #991b1b;
+      }
+      .test[data-state="warn"] {
+        border-top-color: #b45309;
+      }
+      .test[data-state="warn"] #testResult {
+        color: #92400e;
+      }
+      .test[data-state="pass"] {
+        border-top-color: #047857;
+      }
+      .test[data-state="pass"] #testResult {
+        color: #065f46;
+      }
+      .events {
+        grid-column: 1 / -1;
+      }
+      @media (max-height: 480px) {
+        header .brand {
+          display: none;
+        }
+        header p {
+          margin-top: 2px;
+        }
+        section {
+          padding: 12px;
+        }
+      }
+      .level {
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+      }
+      .level output {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        color: #475569;
+      }
+      progress {
+        display: block;
+        margin-top: 6px;
+        accent-color: #047857;
+        width: 100%;
+        height: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="brand">OmniObserve 音訊測試</p>
+        <h1>公開發言</h1>
+        <p>接收 Jitsi 會議中的遠端音訊。請先確認會議網址，並允許瀏覽器播放音訊。</p>
+      </header>
+      <div class="layout">
+        <section class="stack test">
+          <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
+          <div class="notice" role="status" id="connection">正在載入 Jitsi…</div>
+          <div id="recovery" class="actions" hidden>
+            <button id="checkBtn" hidden>檢查音訊網址</button>
+            <button id="retryBtn" class="primary">再試一次</button>
+          </div>
+          <div class="actions">
+            <button id="startBtn" class="primary" disabled>開始測試</button>
+            <button id="stopBtn" class="primary" disabled>停止測試</button>
+          </div>
+          <div class="level">
+            <div class="row">
+              <h2 id="levelTitle">遠端音訊峰值</h2>
+              <output id="levelLabel" aria-live="off">等待音訊</output>
+            </div>
+            <progress id="level" aria-labelledby="levelTitle" value="0" max="1"></progress>
+          </div>
+        </section>
+        <section class="stack">
+          <h2>公開發言設定</h2>
+          <label>Jitsi 會議網址
+            <input id="jitsiUrl" type="url" />
+          </label>
+          <details>
+            <summary>音訊服務設定</summary>
+            <label>音訊網址（WebSocket）
+              <input id="apiWsUrl" type="url" />
+            </label>
+          </details>
+        </section>
+        <section class="events">
+          <div class="row">
+            <h2>事件紀錄</h2>
+            <button id="clearLogBtn">清除紀錄</button>
+          </div>
+          <pre id="log" role="region" tabindex="0" aria-label="技術紀錄"></pre>
+        </section>
+      </div>
+    </main>
+    <script>
+      // Colours the result card from its verdict; the wording stays the only source of truth.
+      (() => {
+        const result = document.getElementById("testResult");
+        const card = result.closest(".test");
+        const update = () => {
+          const text = result.textContent;
+          const level = document.getElementById("levelLabel") || document.getElementById("volume");
+          if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = "未啟動";
+          if (text.includes("測試中") && ["未啟動", "已停止"].includes(level.textContent)) level.textContent = "等待音訊";
+          card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
+        };
+        new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
+        update();
+        document.getElementById("clearLogBtn").addEventListener("click", () => {
+          document.getElementById("log").textContent = "";
+        });
+      })();
+    </script>
+    <script>
+      // Display the existing PCM peak only while samples are arriving.
+      const levelBar = document.getElementById("level");
+      const levelLabel = document.getElementById("levelLabel");
+      let resetLevel;
+      function showLevel(peak) {
+        levelBar.value = peak;
+        levelLabel.textContent = (100 * peak).toFixed(1) + "%";
+        clearTimeout(resetLevel);
+        resetLevel = setTimeout(() => {
+          levelBar.value = 0;
+          levelLabel.textContent = document.querySelector(".test").dataset.state === "fail" ? "已停止" : "等待音訊";
+        }, 800);
+      }
+      const addressFields = ["jitsiUrl", "apiWsUrl"].map(id => document.getElementById(id));
+      const primary = document.getElementById("startBtn");
+      const retry = document.getElementById("retryBtn");
+      const check = document.getElementById("checkBtn");
+      const originalLabel = primary.textContent;
+      const hasEdits = () => addressFields.some(field => field.value.trim() !== field.defaultValue);
 
-			pre {
-				background: #111;
-				color: #eee;
-				padding: 12px;
-				white-space: pre-wrap;
-				min-height: 300px;
-				max-height: 600px;
-				overflow-y: auto;
-			}
-		</style>
-	</head>
-	<body>
-		<h1>Public Audio Agent</h1>
+      function reloadSettings() {
+        const url = new URL(location.href);
+        for (const field of addressFields) {
+          if (field.value.trim() !== field.defaultValue) url.searchParams.set(field.id, field.value.trim());
+        }
+        location.assign(url.href);
+      }
+      for (const field of addressFields) {
+        field.oninput = () => {
+          primary.textContent = hasEdits() ? "套用網址並重新載入" : originalLabel;
+          if (retry.dataset.action) retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        };
+      }
+      primary.addEventListener("click", event => {
+        if (!hasEdits()) return;
+        event.stopImmediatePropagation();
+        reloadSettings();
+      }, true);
+      const failures = new Map();
+      const result = document.getElementById("testResult");
+      let recognized = false;
+      function showRecognition() {
+        recognized = true;
+        if (!failures.size) result.textContent = "測試結果 · 通過，已收到逐字稿";
+      }
+      function showAgentStatus(message, state = "", reload = false, source = "會議程式") {
+        const failedBeforeStop = state === "stopped" && failures.size > 0;
+        if (state === "error") failures.set(source, message);
+        else if (state === "connecting" || state === "stopped") failures.clear();
+        else if ((state === "running" || state === "pending") && failures.delete(source) && !failures.size && !recognized) result.textContent = "測試結果 · 測試中，等待逐字稿";
+        if (failures.size) state = "error";
+        if (state === "error") result.textContent = "測試結果 · 未通過：" + [...failures.keys()].join("、");
+        else if (state === "connecting") {
+          recognized = false;
+          result.textContent = "測試結果 · 測試中，等待逐字稿";
+        } else if (state === "stopped" && !recognized && !failedBeforeStop) result.textContent = "測試結果 · 已停止，未收到逐字稿";
+        const status = document.getElementById("connection");
+        status.className = ("notice " + state).trim();
+        document.getElementById("stopBtn").classList.toggle("primary", state !== "error");
+        status.textContent = message;
+        document.getElementById("recovery").hidden = state !== "error";
+        primary.hidden = state === "error";
+        if (state !== "error") return;
+        status.replaceChildren();
+        for (const [name, advice] of failures) {
+          const row = document.createElement("div");
+          const label = document.createElement("strong");
+          label.textContent = name + " · ";
+          row.append(label, advice);
+          status.append(row);
+        }
+        message = [...failures.values()].join(" ");
+        const meeting = failures.has("會議程式");
+        check.hidden = !meeting && !/音訊網址|音訊服務網址|音訊設定/.test(message);
+        check.textContent = meeting ? "檢查會議網址" : "檢查音訊網址";
+        check.onclick = () => {
+          const field = document.getElementById(meeting ? "jitsiUrl" : "apiWsUrl");
+          const panel = field.closest("details");
+          if (panel) panel.open = true;
+          field.focus();
+        };
+        retry.dataset.action = reload ? (meeting ? "重新載入 Jitsi 程式" : "重新載入音訊程式") : "再試一次";
+        retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        retry.onclick = async () => {
+          if (reload || hasEdits()) return reloadSettings();
+          document.getElementById("recovery").hidden = true;
+          await stopAgent();
+          await startAgent();
+        };
+      }
+      function agentLoadError(message = "測試程式載入失敗，請檢查網路連線。") {
+        showAgentStatus(message, "error", true, /會議|Jitsi/.test(message) ? "會議程式" : "測試程式");
+        document.getElementById("startBtn").disabled = true;
+      }
+    </script>
+    <script>
+      (() => {
+        const pageLogBox = document.getElementById("log");
 
-		<button id="startBtn">Start Public Agent</button>
-		<button id="stopBtn" disabled>Stop Public Agent</button>
+        function pageLog(message) {
+          console.log(message);
+          pageLogBox.textContent += `[${new Date().toTimeString().slice(0, 8)}] ${message}\n`;
+          pageLogBox.scrollTop = pageLogBox.scrollHeight;
+        }
+        window.pageLog = pageLog;
 
-		<pre id="log"></pre>
+        window.addEventListener("error", (event) => {
+          agentLoadError("測試程式執行失敗，請檢查事件紀錄。");
+          pageLog("程式執行失敗\n  技術細節：" + event.message);
+        });
 
-		<script>
-			(() => {
-				const pageLogBox = document.getElementById("log");
+        window.addEventListener("unhandledrejection", (event) => {
+          agentLoadError("連線或音訊操作失敗，請檢查事件紀錄。");
+          pageLog("連線或音訊操作失敗\n  技術細節：" + (event.reason?.message || event.reason));
+        });
 
-				function pageLog(message) {
-					console.log(message);
-					pageLogBox.textContent += "\n" + message;
-					pageLogBox.scrollTop = pageLogBox.scrollHeight;
-				}
-				window.pageLog = pageLog;
+        const pageParams = new URLSearchParams(window.location.search);
 
-				window.addEventListener("error", event => {
-					pageLog("❌ JS error: " + event.message);
-				});
+        const finalJitsiUrl = pageParams.get("jitsiUrl") || "https://omni.observe.tw/lost-at-sea";
 
-				window.addEventListener("unhandledrejection", event => {
-					pageLog("❌ Promise error: " + (event.reason?.message || event.reason));
-				});
+        const finalApiWsUrl = pageParams.get("apiWsUrl") || "ws://" + window.location.hostname + ":8001/ws/audio";
 
-				const pageParams = new URLSearchParams(window.location.search);
+        window.AGENT_JITSI_URL = finalJitsiUrl;
+        document.getElementById("jitsiUrl").defaultValue = finalJitsiUrl;
+        document.getElementById("apiWsUrl").defaultValue = finalApiWsUrl;
+        let jitsiDomain;
+        try {
+          const meeting = new URL(finalJitsiUrl);
+          if (!meeting.hostname || !meeting.pathname.replace(/^\/+/, "")) throw new Error("Missing meeting");
+          jitsiDomain = meeting.hostname;
+        } catch {
+          agentLoadError("會議網址格式錯誤，請輸入含會議名稱的完整會議網址。");
+          return;
+        }
+        window.AGENT_API_WS_URL = finalApiWsUrl;
 
-				const finalJitsiUrl = pageParams.get("jitsiUrl") || "https://omni.observe.tw/lost-at-sea";
+        const jitsiScript = document.createElement("script");
+        jitsiScript.src = `https://${jitsiDomain}/libs/lib-jitsi-meet.min.js`;
 
-				const finalApiWsUrl = pageParams.get("apiWsUrl") || "ws://" + window.location.hostname + ":8001/ws/audio";
+        jitsiScript.onload = () => {
+          if (!window.JitsiMeetJS) return agentLoadError("Jitsi 程式未正確載入，請確認會議網址。");
+          const configScript = document.createElement("script");
+          configScript.src = `https://${jitsiDomain}/config.js`;
 
-				window.AGENT_JITSI_URL = finalJitsiUrl;
-				window.AGENT_API_WS_URL = finalApiWsUrl;
+          configScript.onload = () => {
+            // pageLog("✅ Jitsi config.js loaded");
 
-				const jitsiDomain = new URL(finalJitsiUrl).hostname;
-				const jitsiScript = document.createElement("script");
-				jitsiScript.src = `https://${jitsiDomain}/libs/lib-jitsi-meet.min.js`;
+            const agentScript = document.createElement("script");
+            agentScript.src = "./public_agent_gateway.js?v=" + Date.now();
 
-				jitsiScript.onload = () => {
-					const configScript = document.createElement("script");
-					configScript.src = `https://${jitsiDomain}/config.js`;
+            agentScript.onload = () => {
+              if (!document.getElementById("connection").classList.contains("error")) {
+                document.getElementById("startBtn").disabled = false;
+                showAgentStatus("已就緒，可開始接收公開發言音訊。");
+              }
+            };
+            agentScript.onerror = () => {
+              agentLoadError();
+              pageLog("無法載入 public_agent_gateway.js");
+            };
 
-					configScript.onload = () => {
-						// pageLog("✅ Jitsi config.js loaded");
+            document.body.appendChild(agentScript);
+          };
 
-						const agentScript = document.createElement("script");
-						agentScript.src = "./public_agent_gateway.js?v=" + Date.now();
+          configScript.onerror = () => {
+            agentLoadError("Jitsi 設定檔載入失敗，請檢查會議網址與網路。");
+            pageLog("無法載入 Jitsi 設定檔\n  技術細節：" + configScript.src);
+          };
 
-						agentScript.onerror = () => {
-							pageLog("Failed to load public_agent_gateway.js");
-						};
+          document.head.appendChild(configScript);
+        };
 
-						document.body.appendChild(agentScript);
-					};
+        jitsiScript.onerror = () => {
+          agentLoadError("Jitsi 程式載入失敗，請檢查會議網址與網路。");
+          pageLog("無法載入 Jitsi 程式\n  技術細節：" + jitsiScript.src);
+        };
 
-					configScript.onerror = () => {
-						pageLog("❌ Failed to load Jitsi config.js from " + configScript.src);
-					};
-
-					document.head.appendChild(configScript);
-				};
-
-				jitsiScript.onerror = () => {
-					pageLog("Failed to load lib-jitsi-meet from " + jitsiScript.src);
-				};
-
-				document.head.appendChild(jitsiScript);
-			})();
-		</script>
-	</body>
+        document.head.appendChild(jitsiScript);
+      })();
+    </script>
+  </body>
 </html>

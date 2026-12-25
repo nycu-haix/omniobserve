@@ -1,95 +1,545 @@
 <!doctype html>
-<html>
-	<head>
-		<meta charset="UTF-8" />
-		<title>Private Audio Agent</title>
-		<style>
-			body {
-				font-family: Arial, sans-serif;
-				padding: 16px;
-			}
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OmniObserve 音訊測試 · 悄悄話</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8fafc;
+        color: #0f172a;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 32px 24px;
+      }
+      h1,
+      h2,
+      p,
+      pre {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(22px, 3vw, 28px);
+        line-height: 1.25;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      header {
+        margin-bottom: 20px;
+      }
+      p,
+      small {
+        font-size: 14px;
+        color: #475569;
+      }
+      header p {
+        margin-top: 8px;
+      }
+      section {
+        min-width: 0;
+        border: 1px solid #dbe3ed;
+        border-radius: 8px;
+        background: white;
+        padding: 18px;
+      }
+      details #retryBtn {
+        width: 100%;
+        margin-top: 8px;
+      }
+      .layout,
+      .stack,
+      .fields {
+        display: grid;
+        gap: 16px;
+        align-items: start;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .layout {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .wide {
+        grid-column: 1/-1;
+      }
+      label {
+        display: grid;
+        gap: 5px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button,
+      input,
+      select {
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 10px;
+        color: inherit;
+        background: white;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font: inherit;
+      }
+      input,
+      select {
+        width: 100%;
+        border-color: #768498;
+        font-size: 16px;
+        font-weight: 400;
+      }
+      button {
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button.primary {
+        color: white;
+        background: #0f172a;
+        border-color: #0f172a;
+      }
+      input::placeholder {
+        color: #475569;
+        opacity: 1;
+      }
+      button:hover:enabled {
+        box-shadow: 0 0 0 1px #475569;
+      }
+      button:disabled,
+      .actions:not(:has(button:enabled:not([hidden]))) {
+        display: none;
+      }
+      :focus-visible {
+        outline: 3px solid #0369a1;
+        outline-offset: 2px;
+      }
+      .actions,
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        flex: 1 1 auto;
+      }
+      .notice {
+        background: #f1f5f9;
+        border-radius: 6px;
+        color: #334155;
+        padding: 10px 12px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .checkStatus {
+        color: #334155;
+      }
+      .error > div + div {
+        margin-top: 6px;
+      }
+      .error {
+        background: #fef2f2;
+        color: #991b1b;
+      }
+      .running,
+      .public {
+        background: #ecfdf5;
+        color: #065f46;
+      }
+      pre {
+        margin-top: 12px;
+        max-height: 42vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 6px;
+        padding: 14px;
+        font:
+          13px/22px ui-monospace,
+          monospace;
+      }
+      /* Keep the inset outside the scrolling text so auto-scroll shows whole lines. */
+      pre:not(:empty) {
+        box-sizing: content-box;
+        padding-block: 0;
+        border-block: 14px solid #0f172a;
+        max-height: 16lh;
+        max-height: round(down, calc(42vh - 28px), 1lh);
+      }
 
-			button {
-				padding: 8px 14px;
-				margin-right: 8px;
-				margin-bottom: 12px;
-			}
+      .actions[hidden] {
+        display: none;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 14px;
+        line-height: 44px;
+      }
+      pre:empty {
+        padding: 26px 14px;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        color: #475569;
+        text-align: center;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      pre:empty::before {
+        content: "啟動後，這裡會顯示連線與音訊事件。";
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 18px 12px;
+        }
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        section {
+          padding: 14px;
+        }
+        .stack,
+        .layout {
+          gap: 12px;
+        }
+      }
+      @media (max-height: 480px) {
+        main {
+          padding: 14px;
+        }
+        header {
+          margin-bottom: 12px;
+        }
+        pre:not(:empty) {
+          max-height: 9lh;
+          max-height: round(down, calc(60vh - 28px), 1lh);
+        }
+      }
+      .brand {
+        margin: 0 0 4px;
+        font-weight: 600;
+      }
+      .test {
+        border-top: 3px solid #0f172a;
+        gap: 12px;
+      }
+      #testResult {
+        font-size: 18px;
+        line-height: 1.4;
+      }
+      /* One result pattern on all four pages: the heading and the top edge carry the verdict. */
+      .test[data-state="idle"] {
+        border-top-color: #94a3b8;
+      }
+      .test[data-state="fail"] {
+        border-top-color: #b91c1c;
+      }
+      .test[data-state="fail"] #testResult {
+        color: #991b1b;
+      }
+      .test[data-state="warn"] {
+        border-top-color: #b45309;
+      }
+      .test[data-state="warn"] #testResult {
+        color: #92400e;
+      }
+      .test[data-state="pass"] {
+        border-top-color: #047857;
+      }
+      .test[data-state="pass"] #testResult {
+        color: #065f46;
+      }
+      .events {
+        grid-column: 1 / -1;
+      }
+      @media (max-height: 480px) {
+        header .brand {
+          display: none;
+        }
+        header p {
+          margin-top: 2px;
+        }
+        section {
+          padding: 12px;
+        }
+      }
+      .level {
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+      }
+      .level output {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        color: #475569;
+      }
+      progress {
+        display: block;
+        margin-top: 6px;
+        accent-color: #047857;
+        width: 100%;
+        height: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="brand">OmniObserve 音訊測試</p>
+        <h1>悄悄話</h1>
+        <p>測試悄悄話模式的麥克風與音訊傳送。開始後請允許瀏覽器使用麥克風。</p>
+      </header>
+      <div class="layout">
+        <section class="stack test">
+          <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
+          <div class="notice" role="status" id="connection">正在載入音訊測試程式…</div>
+          <div id="recovery" class="actions" hidden>
+            <button id="checkBtn" hidden>檢查音訊網址</button>
+            <button id="retryBtn" class="primary">再試一次</button>
+          </div>
+          <div class="actions">
+            <button id="startBtn" class="primary" disabled>開始測試</button>
+            <button id="stopBtn" class="primary" disabled>停止測試</button>
+          </div>
+          <div class="level">
+            <div class="row">
+              <h2 id="levelTitle">麥克風峰值</h2>
+              <output id="levelLabel" aria-live="off">等待音訊</output>
+            </div>
+            <progress id="level" aria-labelledby="levelTitle" value="0" max="1"></progress>
+          </div>
+        </section>
+        <section class="stack">
+          <h2>悄悄話設定</h2>
+          <div class="fields">
+            <label class="wide">
+              會議名稱
+              <input id="roomNameInput" value="lost-at-sea" />
+            </label>
+            <label>
+              參與者編號
+              <input id="userIdInput" value="user_001" />
+            </label>
+            <label>
+              顯示名稱
+              <input id="displayNameInput" value="User 001" />
+            </label>
+          </div>
+          <details>
+            <summary>音訊服務設定</summary>
+            <label>音訊網址（WebSocket）
+              <input id="apiWsUrl" type="url" />
+            </label>
+          </details>
+        </section>
+        <section class="events">
+          <div class="row">
+            <h2>事件紀錄</h2>
+            <button id="clearLogBtn">清除紀錄</button>
+          </div>
+          <pre id="log" role="region" tabindex="0" aria-label="技術紀錄"></pre>
+        </section>
+      </div>
+    </main>
+    <script>
+      // Colours the result card from its verdict; the wording stays the only source of truth.
+      (() => {
+        const result = document.getElementById("testResult");
+        const card = result.closest(".test");
+        const update = () => {
+          const text = result.textContent;
+          const level = document.getElementById("levelLabel") || document.getElementById("volume");
+          if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = "未啟動";
+          if (text.includes("測試中") && ["未啟動", "已停止"].includes(level.textContent)) level.textContent = "等待音訊";
+          card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
+        };
+        new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
+        update();
+        document.getElementById("clearLogBtn").addEventListener("click", () => {
+          document.getElementById("log").textContent = "";
+        });
+      })();
+    </script>
+    <script>
+      // Display the existing PCM peak only while samples are arriving.
+      const levelBar = document.getElementById("level");
+      const levelLabel = document.getElementById("levelLabel");
+      let resetLevel;
+      function showLevel(peak) {
+        levelBar.value = peak;
+        levelLabel.textContent = (100 * peak).toFixed(1) + "%";
+        clearTimeout(resetLevel);
+        resetLevel = setTimeout(() => {
+          levelBar.value = 0;
+          levelLabel.textContent = document.querySelector(".test").dataset.state === "fail" ? "已停止" : "等待音訊";
+        }, 800);
+      }
+      function microphoneFailure(error) {
+        if (!window.isSecureContext) return "無法使用麥克風，請以 HTTPS 或 localhost 開啟。";
+        if (!navigator.mediaDevices?.getUserMedia) return "瀏覽器不支援麥克風存取，請更換瀏覽器。";
+        switch (error.name) {
+          case "NotFoundError":
+          case "DevicesNotFoundError":
+            return "找不到麥克風，請連接裝置後再試。";
+          case "NotAllowedError":
+          case "SecurityError":
+            return "麥克風權限遭拒，請在網站與系統設定中允許存取。";
+          case "NotReadableError":
+          case "TrackStartError":
+            return "無法讀取麥克風，請檢查裝置或關閉其他錄音程式。";
+          case "SyntaxError":
+            return "連線網址格式錯誤，請檢查音訊服務網址。";
+          default:
+            return "音訊初始化失敗，請檢查裝置與事件紀錄。";
+        }
+      }
+      const addressFields = ["apiWsUrl"].map(id => document.getElementById(id));
+      const primary = document.getElementById("startBtn");
+      const retry = document.getElementById("retryBtn");
+      const check = document.getElementById("checkBtn");
+      const recovery = document.getElementById("recovery");
+      const settings = document.querySelector("details");
+      settings.addEventListener("toggle", () => {
+        if (!settings.open) recovery.append(retry);
+      });
+      const originalLabel = primary.textContent;
+      const hasEdits = () => addressFields.some(field => field.value.trim() !== field.defaultValue);
 
-			input {
-				padding: 6px;
-				margin: 4px 0;
-				width: 260px;
-			}
+      function reloadSettings() {
+        const url = new URL(location.href);
+        for (const field of addressFields) {
+          if (field.value.trim() !== field.defaultValue) url.searchParams.set(field.id, field.value.trim());
+        }
+        for (const name of ["userId", "displayName", "roomName"]) {
+          const field = document.getElementById(name + "Input");
+          if (field.value !== field.defaultValue) url.searchParams.set(name, field.value);
+        }
+        location.assign(url.href);
+      }
+      for (const field of addressFields) {
+        field.oninput = () => {
+          primary.textContent = hasEdits() ? "套用網址並重新載入" : originalLabel;
+          if (retry.dataset.action) retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        };
+      }
+      primary.addEventListener("click", event => {
+        if (!hasEdits()) return;
+        event.stopImmediatePropagation();
+        reloadSettings();
+      }, true);
+      const failures = new Map();
+      const result = document.getElementById("testResult");
+      let recognized = false;
+      function showRecognition() {
+        recognized = true;
+        if (!failures.size) result.textContent = "測試結果 · 通過，已收到逐字稿";
+      }
+      function showAgentStatus(message, state = "", reload = false, source = "麥克風") {
+        const failedBeforeStop = state === "stopped" && failures.size > 0;
+        if (state === "error") failures.set(reload ? "測試程式" : source, message);
+        else if (state === "connecting" || state === "stopped") failures.clear();
+        else if ((state === "running" || state === "pending") && failures.delete(source) && !failures.size && !recognized) result.textContent = "測試結果 · 測試中，等待逐字稿";
+        if (failures.size) state = "error";
+        if (state === "error") result.textContent = "測試結果 · 未通過：" + [...failures.keys()].join("、");
+        else if (state === "connecting") {
+          recognized = false;
+          result.textContent = "測試結果 · 測試中，等待逐字稿";
+        } else if (state === "stopped" && !recognized && !failedBeforeStop) result.textContent = "測試結果 · 已停止，未收到逐字稿";
+        const status = document.getElementById("connection");
+        status.className = ("notice " + state).trim();
+        document.getElementById("stopBtn").classList.toggle("primary", state !== "error");
+        status.textContent = message;
+        recovery.hidden = state !== "error";
+        if (state !== "error") recovery.append(retry);
+        primary.hidden = state === "error";
+        if (state !== "error") return;
+        status.replaceChildren();
+        for (const [name, advice] of failures) {
+          const row = document.createElement("div");
+          const label = document.createElement("strong");
+          label.textContent = name + " · ";
+          row.append(label, advice);
+          status.append(row);
+        }
+        if (!reload) {
+          const ok = document.createElement("div");
+          ok.className = "checkStatus";
+          if (!failures.has("音訊服務")) ok.textContent = "音訊服務 · 已連線";
+          if (!failures.has("麥克風")) ok.textContent = "麥克風 · " + (micStream ? "已開啟" : primary.disabled && document.getElementById("stopBtn").disabled ? "尚未測試" : "等待授權");
+          if (ok.textContent) status.prepend(ok);
+        }
+        message = [...failures.values()].join(" ");
+        check.hidden = !message.includes("網址");
+        check.onclick = () => {
+          const field = document.getElementById("apiWsUrl");
+          settings.open = true;
+          settings.append(retry);
+          field.focus({ preventScroll: true });
+          field.scrollIntoView({ block: "center" });
+        };
+        retry.dataset.action = reload ? "重新載入音訊程式" : "再試一次";
+        retry.textContent = hasEdits() ? "套用網址並重新載入" : retry.dataset.action;
+        retry.onclick = async () => {
+          if (reload || hasEdits()) return reloadSettings();
+          document.getElementById("recovery").hidden = true;
+          await stopPrivateAgent();
+          await startPrivateAgent();
+        };
+      }
+      function agentLoadError(message = "測試程式載入失敗，請檢查網路連線。") {
+        showAgentStatus(message, "error", true);
+        document.getElementById("startBtn").disabled = true;
+      }
+    </script>
+    <script>
+      (() => {
+        const pageParams = new URLSearchParams(window.location.search);
 
-			label {
-				display: block;
-				margin-top: 8px;
-			}
+        window.AGENT_API_WS_URL = pageParams.get("apiWsUrl") || "ws://" + window.location.hostname + ":8001/ws/audio";
 
-			pre {
-				background: #111;
-				color: #eee;
-				padding: 12px;
-				white-space: pre-wrap;
-				min-height: 300px;
-				max-height: 600px;
-				overflow-y: auto;
-			}
-		</style>
-	</head>
-	<body>
-		<h1>Private Audio Agent</h1>
+        window.AGENT_USER_ID = pageParams.get("userId") || "user_001";
 
-		<label>
-			User ID:
-			<input id="userIdInput" value="user_001" />
-		</label>
+        window.AGENT_DISPLAY_NAME = pageParams.get("displayName") || "User 001";
 
-		<label>
-			Display Name:
-			<input id="displayNameInput" value="User 001" />
-		</label>
+        window.AGENT_ROOM_NAME = pageParams.get("roomName") || "lost-at-sea";
 
-		<label>
-			Room Name:
-			<input id="roomNameInput" value="lost-at-sea" />
-		</label>
+        const userIdInput = document.getElementById("userIdInput");
+        const displayNameInput = document.getElementById("displayNameInput");
+        const roomNameInput = document.getElementById("roomNameInput");
 
-		<button id="startBtn">Start Private Agent</button>
-		<button id="stopBtn" disabled>Stop Private Agent</button>
+        document.getElementById("apiWsUrl").defaultValue = window.AGENT_API_WS_URL;
+        userIdInput.defaultValue = window.AGENT_USER_ID;
+        displayNameInput.defaultValue = window.AGENT_DISPLAY_NAME;
+        roomNameInput.defaultValue = window.AGENT_ROOM_NAME;
 
-		<pre id="log"></pre>
+        const agentScript = document.createElement("script");
+        agentScript.src = "./private_agent_gateway.js?v=" + Date.now();
 
-		<script>
-			(() => {
-				const pageParams = new URLSearchParams(window.location.search);
+        agentScript.onload = () => {
+          showAgentStatus("已就緒，可開始測試麥克風。");
+          document.getElementById("startBtn").disabled = false;
+        };
+        agentScript.onerror = () => {
+          agentLoadError();
+          const logBox = document.getElementById("log");
+          logBox.textContent += `[${new Date().toTimeString().slice(0, 8)}] 無法載入 private_agent_gateway.js\n`;
+        };
 
-				window.AGENT_API_WS_URL = pageParams.get("apiWsUrl") || "ws://" + window.location.hostname + ":8001/ws/audio";
-
-				window.AGENT_USER_ID = pageParams.get("userId") || "user_001";
-
-				window.AGENT_DISPLAY_NAME = pageParams.get("displayName") || "User 001";
-
-				window.AGENT_ROOM_NAME = pageParams.get("roomName") || "lost-at-sea";
-
-				const userIdInput = document.getElementById("userIdInput");
-				const displayNameInput = document.getElementById("displayNameInput");
-				const roomNameInput = document.getElementById("roomNameInput");
-
-				userIdInput.value = window.AGENT_USER_ID;
-				displayNameInput.value = window.AGENT_DISPLAY_NAME;
-				roomNameInput.value = window.AGENT_ROOM_NAME;
-
-				const agentScript = document.createElement("script");
-				agentScript.src = "./private_agent_gateway.js?v=" + Date.now();
-
-				agentScript.onerror = () => {
-					const logBox = document.getElementById("log");
-					logBox.textContent += "\nFailed to load private_agent_gateway.js";
-				};
-
-				document.body.appendChild(agentScript);
-			})();
-		</script>
-	</body>
+        document.body.appendChild(agentScript);
+      })();
+    </script>
+  </body>
 </html>

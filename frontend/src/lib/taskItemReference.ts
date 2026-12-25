@@ -109,7 +109,7 @@ export function getActionReferenceDescription(option: TaskReferenceOption): stri
 
 	const template = normalizeText(option.template_zh);
 	if (template) {
-		return `範例：${template}`;
+		return `例如：${template.replace("{component}", "主標題").replace("{detail}", "…")}`;
 	}
 
 	return normalizeText(option.label_en) || "尚無補充說明";

@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import "./App.css";
 import { AdminPage } from "./components/AdminPage";
 import { HomePage } from "./components/HomePage";
-import MeetingRoom from "./components/MeetingRoom";
+import { LiveAnnouncer } from "./components/LiveAnnouncer";
+import { MeetingEntry } from "./components/MeetingEntry";
 import { getDefaultRoomName } from "./lib/defaultRoomName";
 
 function getRoomNameFromParams(params: URLSearchParams) {
@@ -26,14 +27,16 @@ function App() {
 			return;
 		}
 
-		document.title = shouldOpenMeeting ? `OmniObserve Meeting - ${roomName}` : "OmniObserve";
+		// The name of the room can say which condition it belongs to.
+		document.title = shouldOpenMeeting ? "OmniObserve Meeting" : "OmniObserve";
 	}, [isAdminPage, roomName, shouldOpenMeeting]);
 
-	if (isAdminPage) {
-		return <AdminPage />;
-	}
-
-	return shouldOpenMeeting ? <MeetingRoom /> : <HomePage />;
+	return (
+		<>
+			<LiveAnnouncer />
+			{isAdminPage ? <AdminPage /> : shouldOpenMeeting ? <MeetingEntry /> : <HomePage />}
+		</>
+	);
 }
 
 export default App;
