@@ -2215,7 +2215,10 @@ export default function MeetingRoom({ onLeave }: { onLeave: () => void }) {
 	// The drop can come from a render before the phase changed.
 	const currentPhaseRef = useRef(currentPhase);
 	useEffect(() => {
+		const isPhaseChange = currentPhaseRef.current !== currentPhase;
 		currentPhaseRef.current = currentPhase;
+		// A list that stays on the screen puts a held item back as well: it was picked up under the rules of the phase before.
+		if (isPhaseChange && (isDraggingRef.current.public || isDraggingRef.current.private)) window.dispatchEvent(new Event("resize"));
 	}, [currentPhase]);
 	const publicServerRankingRef = useRef<ServerRanking | null>(null);
 	const movedByOthersRef = useRef<string | null>(null);
@@ -2263,8 +2266,8 @@ export default function MeetingRoom({ onLeave }: { onLeave: () => void }) {
 		}));
 	}, [displayName, displayedJitsiAudioSnapshot]);
 	const ownVoice = isWhisperRecording ? "whisper" : micMode === "public" && !isCallDown ? "public" : "off";
-	// Jitsi's own view: while it loads or fails, when somebody sends a picture, or when it was asked for.
-	const isCallViewShown = jitsiStatus !== "connected" || hasCallVideo || isCallViewChosen;
+	// Jitsi's own view: until the conference is joined and whenever it is lost, when somebody sends a picture, or when it was asked for.
+	const isCallViewShown = jitsiStatus !== "connected" || !jitsiAudioSnapshot.connected || hasCallVideo || isCallViewChosen;
 	const showRankingCompleteButton = taskId === CAPSTONE_TASK_ID && taskItems.length > 0 && currentPhase !== "reflect" && rankingCompletionState?.has_next_phase === true;
 	const rankingCompletionCount = rankingCompletionState?.completed_count ?? 0;
 	const rankingCompletionTotal = rankingCompletionState?.total_count ?? 0;

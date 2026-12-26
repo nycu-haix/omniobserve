@@ -8,8 +8,6 @@ export interface MeetMenuItem {
 	label: string;
 	icon: LucideIcon;
 	onSelect: () => void;
-	/** For things that can be on or off; left out for plain actions. */
-	isOn?: boolean;
 }
 
 const WINDOW_MARGIN = 8;
@@ -68,12 +66,11 @@ export function MeetMenu({ items, shortcuts }: { items: MeetMenuItem[]; shortcut
 			<MeetControlButton id="more" label="更多選項" icon={MoreVertical} aria-expanded={isOpen} onClick={toggle} />
 			{position && (
 				<div className="meet-light meet-snack fixed z-[60] w-72 overflow-y-auto rounded-xl py-2 text-sm shadow-lg forced-colors:[border:1px_solid]" style={position} role="group" aria-label="更多選項">
-					{items.map(({ id, label, icon: Icon, onSelect, isOn }) => (
+					{items.map(({ id, label, icon: Icon, onSelect }) => (
 						<button
 							key={id}
 							type="button"
 							data-menu={id}
-							aria-pressed={isOn}
 							className="flex min-h-11 w-full items-center gap-3 px-4 text-left hover:bg-black/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#0b57d0]"
 							onClick={() => {
 								setPosition(null);

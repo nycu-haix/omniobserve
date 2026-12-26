@@ -604,6 +604,10 @@ export function JitsiRoom({
 					syncJitsiRemoteParticipantVolumes("videoConferenceJoined");
 					window.setTimeout(() => syncJitsiAudioMuted("videoConferenceJoined-recheck"), JITSI_AUDIO_JOIN_RECHECK_DELAY_MS);
 				};
+				const handleVideoConferenceLeft = () => {
+					audioConnectedRef.current = false;
+					emitAudioSnapshot();
+				};
 				const handleAudioMuteStatusChanged = (event: JitsiAudioMuteStatusEvent) => {
 					const reportedMuted = typeof event.muted === "boolean" ? event.muted : event.isMuted;
 					if (typeof reportedMuted === "boolean") {
@@ -708,6 +712,7 @@ export function JitsiRoom({
 				};
 				const listeners: [string, JitsiEventListener][] = [
 					["videoConferenceJoined", handleVideoConferenceJoined as JitsiEventListener],
+					["videoConferenceLeft", handleVideoConferenceLeft],
 					["audioMuteStatusChanged", handleAudioMuteStatusChanged as JitsiEventListener],
 					["videoMuteStatusChanged", handleVideoMuteStatusChanged as JitsiEventListener],
 					["participantJoined", handleParticipantJoined as JitsiEventListener],

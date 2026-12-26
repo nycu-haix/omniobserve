@@ -139,6 +139,8 @@ export function useAudioStream(
 	const pendingSamplesRef = useRef<Float32Array>(new Float32Array(0));
 	const sentChunksRef = useRef(0);
 	const stoppingRef = useRef(false);
+	// Goes up with every start and stop, so that a start still waiting for the microphone knows it is no longer wanted.
+	const startIdRef = useRef(0);
 	const activeMetaRef = useRef<ActiveAudioMeta | null>(null);
 	const isLocalSpeakingRef = useRef(false);
 	const localSpeakingReleaseTimerRef = useRef<number | null>(null);
@@ -389,6 +391,7 @@ export function useAudioStream(
 	const stopAudioStream = useCallback(
 		async (keepAudioResources = false) => {
 			stoppingRef.current = true;
+			startIdRef.current += 1;
 			const { drainPromise } = await releaseActiveAudioSocketForDrain();
 
 			if (!keepAudioResources) {
@@ -472,8 +475,11 @@ export function useAudioStream(
 				return;
 			}
 
+			const startId = ++startIdRef.current;
+			const isObsolete = () => startIdRef.current !== startId;
 			const hasExistingAudio = !!mediaStreamRef.current;
 			await drainActiveAudioSocket(false);
+			if (isObsolete()) return;
 
 			stoppingRef.current = false;
 			setAudioError(null);
@@ -507,6 +513,13 @@ export function useAudioStream(
 				wsUrl
 			});
 
+			let newMediaStream: MediaStream | null = null;
+			let newAudioContext: AudioContext | null = null;
+			const releaseNewAudio = () => {
+				newMediaStream?.getTracks().forEach(track => track.stop());
+				if (newAudioContext && newAudioContext.state !== "closed") void newAudioContext.close();
+			};
+
 			try {
 				let audioContext = audioContextRef.current;
 				let processorNode = processorNodeRef.current;
@@ -521,7 +534,11 @@ export function useAudioStream(
 						}
 					});
 
-					mediaStreamRef.current = mediaStream;
+					newMediaStream = mediaStream;
+					if (isObsolete()) {
+						releaseNewAudio();
+						return;
+					}
 
 					const AudioContextConstructor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 
@@ -530,11 +547,18 @@ export function useAudioStream(
 					}
 
 					audioContext = new AudioContextConstructor();
-					audioContextRef.current = audioContext;
+					newAudioContext = audioContext;
 
 					if (audioContext.state === "suspended") {
 						await audioContext.resume();
+						if (isObsolete()) {
+							releaseNewAudio();
+							return;
+						}
 					}
+
+					mediaStreamRef.current = mediaStream;
+					audioContextRef.current = audioContext;
 
 					const sourceNode = audioContext.createMediaStreamSource(mediaStream);
 					processorNode = audioContext.createScriptProcessor(4096, 1, 1);
@@ -666,6 +690,8 @@ export function useAudioStream(
 					}
 				};
 			} catch (error) {
+				releaseNewAudio();
+				if (isObsolete()) return;
 				cleanupAudioResources();
 
 				const message = error instanceof Error ? error.message : String(error);
