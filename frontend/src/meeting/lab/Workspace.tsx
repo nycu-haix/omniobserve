@@ -1,0 +1,711 @@
+import { ChevronRight, Hand, History, Lightbulb, LockKeyhole, MessageCircleQuestion, Mic, NotebookPen, Pin, Radio, Send, UsersRound, X } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import Canvas from "./Canvas";
+import { basisLabels, directionLabels } from "./config";
+import Decision from "./Decision";
+import Dictation from "./Dictation";
+import "./lab.css";
+import { canShow, makeSignal, matchLabel, recap, rehearsal, statement } from "./logic";
+import { Invitation, Poke, SentList } from "./Poke";
+import Review from "./Review";
+import type { Act, Basis, Direction, Idea, LabEvent, Log, Signal, WorkspaceProps } from "./types";
+
+function blank(option: number, direction: Direction = "up"): Idea {
+	return { id: "", option, direction, basis: "other", text: "", worth: true, spoken: false, pin: false };
+}
+function useIdle(enabled: boolean) {
+	const [idle, set] = useState(false);
+	useEffect(() => {
+		if (!enabled) return;
+		let timer = 0;
+		function postpone() {
+			clearTimeout(timer);
+			set(false);
+			timer = window.setTimeout(() => set(true), 15000);
+		}
+		postpone();
+		window.addEventListener("pointerdown", postpone);
+		window.addEventListener("keydown", postpone);
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener("pointerdown", postpone);
+			window.removeEventListener("keydown", postpone);
+		};
+	}, [enabled]);
+	return idle;
+}
+
+type Mode = "poke" | "say" | "reason" | "named" | "anonymous";
+const modes = { poke: "匿名試探", say: "發言小抄", reason: "只分享理由", named: "具名聊天", anonymous: "匿名聊天" };
+function Outgoing({ mode, room, idea, log, back, sent }: { sent: () => void; mode: Mode; room: WorkspaceProps; idea: Idea; log: Log; back: () => void }) {
+	const [text, edit] = useState(() => (mode === "reason" ? idea.text : rehearsal(idea, room.lab.config.options)));
+	const recipients = room.lab.signals.find(s => s.id === idea.id)?.audience;
+	const [audience] = useState(recipients);
+	const stale = mode === "reason" && (!audience || audience !== recipients);
+	const limit = mode === "reason" ? 160 : mode === "say" ? 1200 : 300;
+	if (mode === "poke") return <Poke {...{ room, idea, log, back, sent }} />;
+	const prompts = {
+		say: "只給自己看的開場白。你可以編輯、舉手，再自己開麥克風說明。",
+		reason: "只有目前已配對的成員會匿名收到這段理由。送出前請移除身分線索。",
+		named: "所有會中成員將看到你的名字和以下文字。",
+		anonymous: "所有會中成員將看到以下文字。內容仍可能透露你的身分。"
+	};
+	const send = () => {
+		if (stale) return;
+		if (mode === "say") {
+			room.raise();
+			log("舉手", idea.id);
+			return;
+		}
+		if (mode === "named") {
+			if (!room.chat) return;
+			room.chat(text.trim());
+		} else if (!room.act(mode, { id: idea.id, ...(mode === "reason" ? { audience } : {}), text: text.trim() })) return;
+		log(mode === "reason" ? "分享理由" : mode === "named" ? "具名文字" : "匿名文字", idea.id);
+		back();
+	};
+	return (
+		<div className="o-compose o-stack">
+			<strong>{modes[mode]}</strong>
+			<p className="o-caption">{prompts[mode]}</p>
+			{mode === "say" && (
+				<div className="o-inline">
+					<span className="o-caption">套用開場白</span>
+					<button className="o-chip" onClick={() => edit(rehearsal(idea, room.lab.config.options))}>
+						完整
+					</button>
+					<button className="o-chip" onClick={() => edit("我想" + statement(idea, room.lab.config.options) + "。")}>
+						一句話
+					</button>
+					<button className="o-chip" onClick={() => edit("如果我們" + statement(idea, room.lab.config.options) + "，大家覺得如何？")}>
+						用問句
+					</button>
+				</div>
+			)}
+			{stale && <small role="alert">配對對象已變動。請取消後重新確認。</small>}
+			<textarea className="ofield" rows={4} aria-label={modes[mode] + "內容"} value={text} onChange={e => edit(e.target.value)} />
+			{text.length > limit && (
+				<small role="alert">
+					請縮短至 {limit} 字以內，目前 {text.length} 字。
+				</small>
+			)}
+			<div className="o-inline">
+				{mode === "say" ? (
+					<button className="obtn solid" disabled={room.hand} onClick={send}>
+						<Hand size={16} />
+						{room.hand ? "已舉手" : "舉手準備發言"}
+					</button>
+				) : (
+					<button className="obtn solid" onClick={send} disabled={stale || !text.trim() || text.length > limit || (mode !== "reason" && !room.chat)}>
+						<Send size={15} />
+						確認送出
+					</button>
+				)}
+				<button className="obtn" onClick={back}>
+					{mode === "say" ? "收起" : "取消"}
+				</button>
+			</div>
+		</div>
+	);
+}
+
+function Consent({ signal, act, log }: { signal: Signal; act: Act; log: Log }) {
+	const respond = (allow: boolean) => {
+		if (act("release", { id: signal.id, token: signal.pending, allow })) log(allow ? "允許釋出" : "保留", signal.id);
+	};
+	return (
+		<div className="o-info o-stack">
+			<strong>要釋出這次相似線索嗎？</strong>
+			<span>雙方允許後才會看到方向與理由類別的比對結果，不含姓名和原文。</span>
+			<div className="o-inline">
+				<button className="obtn solid" onClick={() => respond(true)}>
+					允許這次
+				</button>
+				<button className="obtn" onClick={() => respond(false)}>
+					先保留
+				</button>
+			</div>
+		</div>
+	);
+}
+
+const tabs = [
+	["想法", NotebookPen],
+	["提示", MessageCircleQuestion],
+	["決策", UsersRound],
+	["回顧", History]
+] as const;
+
+export default function Workspace(room: WorkspaceProps) {
+	const { lab, open, close, act, seed, active = true } = room;
+	const { config } = lab;
+	const [tab, switchTab] = useState(0);
+	const [ideas, set] = useState<Idea[]>(() => (seed ? [seed] : []));
+	const [draft, write] = useState(() => blank(lab.focus));
+	const [events, record] = useState<LabEvent[]>([]);
+	const [out, compose] = useState<{ mode: Mode; id: string } | null>(null);
+	const [search, query] = useState("");
+	const [canvas, layout] = useState(false);
+	const [filter, select] = useState(-1);
+	const [released, show] = useState<string[]>([]);
+	const [later, defer] = useState<string[]>([]);
+	const [ignored, ignore] = useState<string[]>([]);
+	const [folded, fold] = useState<string[]>([]);
+	const [dictating, dictate] = useState(false);
+
+	const idle = useIdle(config.delivery === "idle" && active);
+	const [summary, display] = useState<ReturnType<typeof recap>>();
+	const [replacement, replace] = useState<Idea>();
+	const submitted = useRef(new Set<string>());
+	const summarize = () => display(recap(lab, room.messages ?? [], Date.now()));
+	const timedSummary = useEffectEvent(summarize);
+	const body = useRef<HTMLDivElement>(null);
+	const seen = useRef(new Set<string>());
+	const log: Log = (type, idea, detail) => record(list => [...list.slice(-499), { at: Date.now(), type, idea, detail }]);
+	const append = useEffectEvent(log);
+	const focus = config.options[lab.focus];
+	const received = useRef(new Set<string>());
+	const matches = lab.signals.filter(s => s.matched && s.audience && released.includes(s.audience) && !ignored.includes(s.id) && ideas.some(i => i.id === s.id));
+	const pending = lab.signals.filter(s => s.pending && ideas.some(i => i.id === s.id));
+	const newCue = matches.find(s => !later.includes(s.id));
+	const idx = newCue?.id ?? pending[0]?.id;
+	const target = ideas.find(i => i.id === out?.id);
+	const voice = tab === 0 && open && active && dictating;
+	if (dictating && !voice) dictate(false);
+	const lockMic = room.lockMic;
+	useEffect(() => {
+		if (!voice || !lockMic) return;
+		lockMic(true);
+		return () => lockMic(false);
+	}, [voice, lockMic]);
+	useEffect(() => {
+		if (!active) return;
+		const deliver = lab.signals.filter(s => canShow(lab, s, idle) && s.audience && !released.includes(s.audience));
+		const available = lab.signals.flatMap(s => (s.audience ? [s.audience] : []));
+		if (!deliver.length && released.every(id => available.includes(id))) return;
+		const timer = window.setTimeout(() => {
+			show(prev => [...new Set([...prev.filter(id => available.includes(id)), ...deliver.map(s => s.audience!)])]);
+		}, 0);
+		return () => clearTimeout(timer);
+	}, [lab, idle, released, active]);
+	useEffect(() => {
+		if (!active || !open) return;
+		const observer = new IntersectionObserver(entries => {
+			for (const entry of entries) {
+				if (!entry.isIntersecting || document.hidden) continue;
+				const s = lab.signals.find(x => x.id === (entry.target as HTMLElement).dataset.cue);
+				if (s?.audience && !seen.current.has(s.audience)) {
+					seen.current.add(s.audience);
+					append("看到相似提示", s.id, matchLabel(s));
+				}
+			}
+		});
+		body.current?.querySelectorAll("[data-cue]").forEach(element => observer.observe(element));
+		return () => observer.disconnect();
+	}, [open, active, lab.signals, tab, released, ignored, later, folded, canvas, filter, search, out]);
+	useEffect(() => {
+		if (!active) return;
+		const ids = new Set(lab.inbox.map(p => p.id));
+		for (const id of ids) if (!received.current.has(id)) append("收到試探");
+		received.current = ids;
+	}, [active, lab.inbox]);
+	useEffect(() => {
+		if (!active || !open) return;
+		const timer = window.setInterval(() => timedSummary(), 120000);
+		return () => clearInterval(timer);
+	}, [active, open]);
+	function go(t: number) {
+		dictate(false);
+		switchTab(t);
+		replace(undefined);
+		compose(null);
+		body.current?.scrollTo(0, 0);
+	}
+	function begin(next: Idea) {
+		go(0);
+		layout(false);
+		if (next.id && next.id === draft.id) return;
+		if (draft.id || draft.text.trim() || draft.basis !== "other" || !draft.worth) replace(next);
+		else write(next);
+	}
+	function start(option: number, direction: Direction) {
+		begin(blank(option, direction));
+	}
+	function submit(idea: Idea) {
+		if (!act("signal", makeSignal(idea))) return false;
+		submitted.current.add(idea.id);
+		return true;
+	}
+	function withdraw(id: string) {
+		if (!submitted.current.has(id) && !lab.signals.some(s => s.id === id)) return true;
+		if (!act("withdraw", { id })) return false;
+		submitted.current.delete(id);
+		log("撤回比對", id);
+		return true;
+	}
+	function save(compare: boolean) {
+		const idea = { ...draft, id: draft.id || crypto.randomUUID(), text: draft.text.trim() };
+		if (compare && !submit(idea)) return;
+		const prev = ideas.find(i => i.id === idea.id);
+		if (prev && (prev.basis !== idea.basis || prev.option !== idea.option || prev.direction !== idea.direction) && !withdraw(idea.id)) return;
+		if (draft.id) set(list => list.map(i => (i.id === idea.id ? idea : i)));
+		else set(list => [idea, ...list]);
+		log(draft.id ? "編輯想法" : "儲存想法", idea.id);
+		if (compare) log("加入比對", idea.id);
+
+		write(blank(lab.focus));
+		replace(undefined);
+		dictate(false);
+		layout(false);
+		query("");
+		select(-1);
+	}
+	function change(id: string, patch: Partial<Idea>) {
+		if (draft.id === id) write({ ...draft, ...patch });
+		set(list => list.map(i => (i.id === id ? { ...i, ...patch } : i)));
+	}
+	function remove(i: Idea) {
+		if (!withdraw(i.id)) return;
+		if (replacement?.id === i.id) replace(undefined);
+		if (ideas.length <= 2) {
+			select(-1);
+			query("");
+			layout(false);
+		}
+		if (draft.id === i.id) {
+			write(blank(lab.focus));
+			replace(undefined);
+			dictate(false);
+		}
+		log("刪除想法", i.id);
+		set(ideas.filter(x => x.id !== i.id));
+	}
+	function pick(i: Idea, mode: Mode) {
+		if (mode === "say") log("準備發言", i.id);
+		compose({ id: i.id, mode });
+		body.current?.scrollTo(0, 0);
+		dictate(false);
+	}
+	function edit(i: Idea) {
+		begin(i);
+	}
+	function cue(s: Signal) {
+		return (
+			<div className="o-match" data-cue={s.id}>
+				<b>
+					<Lightbulb size={15} />
+					{matchLabel(s)}
+				</b>
+				<div>有人也想{statement(s, config.options)}。這只代表方向相近。</div>
+				{s.reasons.map((r, n) => (
+					<p key={n}>對方分享的理由 · {r}</p>
+				))}
+				<div className="o-inline">
+					<button
+						className="o-link"
+						onClick={() => {
+							pick(ideas.find(i => i.id === s.id)!, "reason");
+						}}
+					>
+						只分享理由
+					</button>
+					{later.includes(s.id) ? (
+						<button className="o-link" onClick={() => defer(later.filter(i => i !== s.id))}>
+							恢復提醒
+						</button>
+					) : (
+						<button
+							className="o-link"
+							onClick={() => {
+								defer([...later, s.id]);
+								log("延後", s.id);
+							}}
+						>
+							稍後再看
+						</button>
+					)}
+					<button
+						className="o-link"
+						onClick={() => {
+							ignore([...ignored, s.id]);
+							log("略過", s.id);
+						}}
+					>
+						略過
+					</button>
+				</div>
+			</div>
+		);
+	}
+	function card(i: Idea) {
+		const signal = lab.signals.find(s => s.id === i.id);
+		const match = matches.find(s => s.id === i.id);
+		const collapsed = folded.includes(i.id);
+		return (
+			<article key={i.id} className="o-card">
+				<div className="o-inline">
+					<button className="o-title" onClick={() => fold(collapsed ? folded.filter(id => id !== i.id) : [...folded, i.id])} aria-expanded={!collapsed}>
+						<ChevronRight size={16} style={{ transform: collapsed ? "none" : "rotate(90deg)" }} />
+						{statement(i, config.options)}
+					</button>
+					<button className="o-icon o-end" aria-label="固定想法" aria-pressed={i.pin} onClick={() => change(i.id, { pin: !i.pin })}>
+						<Pin size={16} />
+					</button>
+				</div>
+				{!collapsed && (
+					<>
+						<div className="o-caption">
+							{basisLabels[i.basis]} · {signal ? "已加入匿名比對" : "只有我看得到"}
+							{i.spoken ? " · 已說出" : ""}
+						</div>
+						{i.text && <p className="o-idea-text">{i.text}</p>}
+						{signal?.pending && <Consent {...{ signal, act, log }} />}
+						{match && !later.includes(i.id) && cue(match)}
+						<div className="o-inline">
+							{config.cue !== "off" && !signal && draft.id !== i.id && (
+								<button
+									className="obtn"
+									onClick={() => {
+										if (submit(i)) log("加入比對", i.id);
+									}}
+								>
+									加入比對
+								</button>
+							)}
+							{config.poke && (
+								<button className="obtn" onClick={() => pick(i, "poke")}>
+									匿名試探
+								</button>
+							)}
+							<button className="obtn" onClick={() => pick(i, "say")}>
+								準備發言
+							</button>
+						</div>
+						<div className="o-inline">
+							<label className="o-check">
+								<input
+									type="checkbox"
+									checked={i.spoken}
+									onChange={() => {
+										change(i.id, { spoken: !i.spoken });
+										log(i.spoken ? "撤銷說出" : "本人已說出", i.id);
+									}}
+								/>
+								我已親口說出
+							</label>
+							<button className="o-link o-end" onClick={() => edit(i)}>
+								編輯
+							</button>
+							{signal && (
+								<button
+									className="o-link"
+									onClick={() => {
+										withdraw(i.id);
+									}}
+								>
+									撤回比對
+								</button>
+							)}
+							<button className="o-link" onClick={() => remove(i)}>
+								刪除
+							</button>
+						</div>
+						<details>
+							<summary className="o-caption">想親口說嗎？{i.intent ? " · " + i.intent : "（選填）"}</summary>
+							<div className="o-inline">
+								{["想開口", "再想想", "想請人代提", "先保留"].map(intent => (
+									<button
+										className="o-chip"
+										key={intent}
+										aria-pressed={i.intent === intent}
+										onClick={() => {
+											const next = i.intent === intent ? undefined : intent;
+											change(i.id, { intent: next });
+											log("調整意願", i.id, next ?? "清除");
+										}}
+									>
+										{intent}
+									</button>
+								))}
+							</div>
+						</details>
+						{room.chat && (
+							<div className="o-inline">
+								<button className="o-link" onClick={() => pick(i, "named")}>
+									具名聊天
+								</button>
+								{config.anonymous && (
+									<button className="o-link" onClick={() => pick(i, "anonymous")}>
+										匿名聊天
+									</button>
+								)}
+							</div>
+						)}
+					</>
+				)}
+			</article>
+		);
+	}
+	const visible = ideas
+		.filter(i => (filter === -1 || filter === i.option) && (i.text + statement(i, config.options)).toLowerCase().includes(search.toLowerCase()))
+		.sort((a, b) => Number(b.pin) - Number(a.pin));
+	const editingSignal = lab.signals.some(s => s.id === draft.id);
+	const onBoard: Act = (action, fields) => {
+		const ok = act(action, fields);
+		if (ok && action === "vote") log("送出投票");
+		return ok;
+	};
+	return (
+		<>
+			{active && lab.inbox.length > 0 && (
+				<div className="o-requests">
+					{lab.inbox.map(incoming => (
+						<Invitation key={incoming.id} incoming={incoming} seconds={config.seconds} act={act} log={log} />
+					))}
+				</div>
+			)}
+			{active && !open && !lab.inbox.length && idx && (
+				<button
+					className="o-alert"
+					onClick={() => {
+						go(1);
+						room.reveal();
+					}}
+				>
+					<Lightbulb size={17} />
+					{pending.length ? "有待確認的匿名提示" : "有方向相近的想法"}
+					<ChevronRight size={16} />
+				</button>
+			)}
+			<aside className="olab o-work" aria-label="討論支援" hidden={!open || !active}>
+				<div className="o-work-head">
+					<div className="o-inline">
+						<LockKeyhole size={16} />
+						<strong>我的討論空間</strong>
+						{!room.demo && (
+							<button
+								className="o-icon o-end"
+								aria-label="關閉討論空間"
+								onClick={() => {
+									dictate(false);
+									close();
+								}}
+							>
+								<X size={19} />
+							</button>
+						)}
+					</div>
+					<nav>
+						{tabs.map(([title, Glyph], n) => (
+							<button key={title} aria-pressed={tab === n} onClick={() => go(n)}>
+								<Glyph size={16} />
+								{title}
+								{n === 1 && idx && <i />}
+							</button>
+						))}
+					</nav>
+				</div>
+				<div ref={body} className="o-body">
+					{out && target && <Outgoing key={out.mode + out.id} room={room} idea={target} mode={out.mode} log={log} back={() => compose(null)} sent={() => go(1)} />}
+					{!out && !replacement && summary && tab === 0 && (
+						<div className="o-match">
+							<strong>兩分鐘回看 · {summary.name}</strong>
+							<p>{summary.board}</p>
+							{!!summary.quotes.length && (
+								<>
+									<small>最近兩分鐘的公開聊天節錄</small>
+									{summary.quotes.map((q, i) => (
+										<p key={i}>「{q}」</p>
+									))}
+								</>
+							)}
+							<p>你想怎麼調整「{summary.name}」？</p>
+							<div className="o-inline">
+								{(["up", "down"] as const).map(dir => (
+									<button
+										key={dir}
+										className="o-link"
+										onClick={() => {
+											display(undefined);
+											start(summary.focus, dir);
+										}}
+									>
+										{directionLabels[dir]}
+									</button>
+								))}
+								<button className="o-link" onClick={() => display(undefined)}>
+									略過
+								</button>
+							</div>
+						</div>
+					)}
+					<section hidden={tab !== 0 || !!out} className="o-stack">
+						{replacement && (
+							<div className="o-info o-stack" role="alert">
+								目前有未儲存的草稿。要放棄草稿，改為編輯「{config.options[replacement.option]}」嗎？
+								<div className="o-inline">
+									<button className="obtn" onClick={() => replace(undefined)}>
+										保留草稿
+									</button>
+									<button
+										className="o-link"
+										onClick={() => {
+											write(ideas.find(i => i.id === replacement.id) ?? replacement);
+											replace(undefined);
+											dictate(false);
+										}}
+									>
+										放棄並切換
+									</button>
+								</div>
+							</div>
+						)}
+						<div className="o-inline">
+							<span className="o-caption">目前焦點</span>
+							<b>{focus}</b>
+							<button className="o-link o-end" onClick={() => (summary ? display(undefined) : summarize())}>
+								回看方向
+							</button>
+						</div>
+						<div className="o-compose o-stack">
+							<div className="o-pair">
+								<select className="ofield" aria-label="我的選項" disabled={editingSignal} value={draft.option} onChange={e => write({ ...draft, option: +e.target.value })}>
+									{config.options.map((option, i) => (
+										<option key={i} value={i}>
+											{option}
+										</option>
+									))}
+								</select>
+								<select className="ofield" aria-label="我的方向" disabled={editingSignal} value={draft.direction} onChange={e => write({ ...draft, direction: e.target.value as Direction })}>
+									{Object.entries(directionLabels).map(([k, v]) => (
+										<option key={k} value={k}>
+											{v}
+										</option>
+									))}
+								</select>
+							</div>
+							<textarea
+								aria-label="私人理由"
+								maxLength={600}
+								className="ofield"
+								rows={2}
+								value={draft.text}
+								onChange={e => write({ ...draft, text: e.target.value })}
+								placeholder="先記下還沒說出口的理由…"
+							/>
+							{room.lockMic && (
+								<button className="o-link" onClick={() => dictate(!dictating)}>
+									<Mic size={15} />
+									{dictating ? "結束口述模式，維持會議靜音" : "先關閉會議麥克風，改用私人口述"}
+								</button>
+							)}
+							{voice && room.privateInput && <Dictation key={draft.id} onText={extra => write(prev => ({ ...prev, text: (prev.text + extra).slice(0, 600) }))} />}
+							<div className="o-inline">
+								{Object.entries(basisLabels).map(([b, title]) => (
+									<button key={b} className="o-chip" disabled={editingSignal} aria-pressed={draft.basis === b} onClick={() => write({ ...draft, basis: b as Basis })}>
+										{title}
+									</button>
+								))}
+							</div>
+							<label className="o-check">
+								<input type="checkbox" checked={draft.worth} onChange={e => write({ ...draft, worth: e.target.checked })} />
+								我覺得值得提出
+							</label>
+							{config.cue !== "off" && (
+								<p className="o-caption">
+									{editingSignal ? "若要改選項、方向或類別，請先撤回比對。" : "比對只送選項、方向與理由類別，原文留在此分頁。"}
+									{config.cue === "ask" ? "雙方逐次授權後才顯示結果。" : "相近時自動互相提示。"}
+								</p>
+							)}
+							<div className="o-inline">
+								<button className="obtn" onClick={() => save(false)}>
+									{draft.id ? "儲存修改" : "只存私人"}
+								</button>
+								{!draft.id && config.cue !== "off" && (
+									<button className="obtn solid" onClick={() => save(true)}>
+										<Radio size={15} />
+										儲存並比對
+									</button>
+								)}
+								{draft.id && (
+									<button
+										className="o-link"
+										onClick={() => {
+											write(blank(lab.focus));
+											replace(undefined);
+											dictate(false);
+										}}
+									>
+										取消
+									</button>
+								)}
+							</div>
+						</div>
+						{ideas.length > 1 && (
+							<div className="o-inline o-search">
+								<input className="ofield" type="search" aria-label="搜尋想法" placeholder="搜尋想法" value={search} onChange={e => query(e.target.value)} />
+								<select aria-label="篩選主題" className="ofield" value={filter} onChange={e => select(+e.target.value)}>
+									<option value="-1">所有主題</option>
+									{config.options.map((x, i) => (
+										<option key={x} value={i}>
+											{x}
+										</option>
+									))}
+								</select>
+								<button className="o-link" onClick={() => layout(!canvas)}>
+									{canvas ? "清單" : "便條"}
+								</button>
+							</div>
+						)}
+						{!!lab.sent.length && (
+							<button className="o-link" onClick={() => go(1)}>
+								查看試探回覆 <ChevronRight size={14} />
+							</button>
+						)}
+						{canvas && ideas.length > 1 ? <Canvas ideas={visible} options={config.options} focus={id => edit(ideas.find(i => i.id === id)!)} /> : visible.map(card)}
+						{!ideas.length && <p className="o-empty">只在本分頁保留。離開、斷線、重整或重設時清除。</p>}
+					</section>
+					<section hidden={tab !== 1 || !!out} className="o-stack">
+						{config.cue !== "off" && config.delivery === "manual" && (
+							<button
+								className="obtn"
+								onClick={() => {
+									show(lab.signals.flatMap(s => (s.audience ? [s.audience] : [])));
+								}}
+							>
+								查看目前相似提示
+							</button>
+						)}
+						{pending.map(s => (
+							<div className="o-stack" key={s.id}>
+								<strong>{statement(s, config.options)}</strong>
+								<Consent signal={s} act={act} log={log} />
+							</div>
+						))}
+						{matches.map(s => (
+							<div key={s.id} className="o-stack">
+								{cue(s)}
+								<button className="obtn" onClick={() => pick(ideas.find(i => i.id === s.id)!, "say")}>
+									準備發言
+								</button>
+							</div>
+						))}
+						{!idx && !matches.length && <p className="o-empty">{config.cue === "off" ? "這一組沒有相似提示。" : "目前沒有顯示中的提示。沒有提示不代表其他人反對。"}</p>}
+						{!!ignored.length && (
+							<button className="o-link" onClick={() => ignore([])}>
+								重新查看略過的提示
+							</button>
+						)}
+						<SentList lab={lab} />
+					</section>
+					<section hidden={tab !== 2 || !!out}>
+						<Decision lab={lab} act={onBoard} host={room.host} onDraft={start} />
+					</section>
+					<section hidden={tab !== 3 || !!out}>
+						<Review ideas={ideas} lab={lab} events={events} />
+					</section>
+				</div>
+			</aside>
+		</>
+	);
+}

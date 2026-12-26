@@ -1,0 +1,56 @@
+.olab .o-review {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 14px;
+	overflow-wrap: anywhere;
+	& .or-overview {
+		background: #edf6f3;
+		border-radius: 16px;
+		padding: 15px;
+		display: grid;
+		gap: 8px;
+	}
+	& .or-title {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		color: var(--accent);
+		font-weight: 600;
+	}
+	& strong {
+		font-size: 28px;
+		line-height: 1.25;
+		font-variant-numeric: tabular-nums;
+	}
+	& .or-hint,
+	& li span {
+		font-size: 13px;
+		color: var(--muted);
+	}
+	& details {
+		border-bottom: 1px solid var(--line);
+		padding-bottom: 12px;
+	}
+	& summary {
+		cursor: pointer;
+		font-weight: 600;
+		line-height: 32px;
+	}
+	& label {
+		display: grid;
+		gap: 5px;
+		margin: 10px 0;
+	}
+	& ol {
+		max-height: 176px;
+		overflow: auto;
+	}
+	& li {
+		display: grid;
+		grid-template-columns: 72px minmax(0, 1fr);
+		gap: 6px;
+		border-top: 1px solid var(--line);
+		padding: 7px 0;
+		font-variant-numeric: tabular-nums;
+	}
+}

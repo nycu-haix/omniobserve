@@ -1,0 +1,466 @@
+.demo-wait {
+	height: 100dvh;
+	display: grid;
+	gap: 20px;
+	place-content: center;
+	background: #f3f6f5;
+}
+.olab.demo {
+	height: 100dvh;
+	display: flex;
+	flex-direction: column;
+	background: #f1f5f4;
+}
+.demo-bar,
+.demo-bar h1,
+.demo-bar nav,
+.demo-logo,
+.demo-frame .demo-rolebuttons button,
+.demo-person,
+.demo-options > div,
+.demo-art,
+.demo-log article,
+.demo-chat form,
+.demo-chat label {
+	display: flex;
+	align-items: center;
+}
+.demo-bar {
+	height: 76px;
+	flex-shrink: 0;
+	padding: 0 max(3vw, 24px);
+	background: white;
+	border-bottom: 1px solid var(--line);
+	gap: 14px;
+}
+.demo-bar h1 {
+	font-size: 20px;
+	letter-spacing: -0.7px;
+	gap: 10px;
+	font-weight: 700;
+}
+.demo-bar nav {
+	margin-left: auto;
+	gap: 18px;
+}
+.demo-logo {
+	background: var(--accent);
+	color: white;
+	border-radius: 12px;
+	width: 35px;
+	height: 35px;
+	justify-content: center;
+}
+.demo-tag,
+.demo-status {
+	background: #e1f4ec;
+	color: #096155;
+	border-radius: 99px;
+	font-size: 12px;
+	font-weight: 600;
+	padding: 4px 10px;
+}
+.demo-tag {
+	background: #f2f4f8;
+	color: #516071;
+}
+.demo-frame {
+	flex: 1;
+	min-height: 0;
+	margin: 0 auto;
+	width: min(100%, 1550px);
+	padding: clamp(15px, 2.3vw, 34px);
+	display: grid;
+	gap: clamp(15px, 2.3vw, 34px);
+	grid-template-columns: minmax(165px, 0.43fr) minmax(350px, 1.31fr) minmax(372px, 1fr);
+	grid-template-rows: minmax(0, 1fr);
+}
+.demo-roles,
+.demo-chat,
+.demo-main {
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	overflow: auto;
+	min-width: 0;
+}
+.demo-roles {
+	padding: 14px 2px 5px;
+}
+.demo-roles p,
+.demo-heading p {
+	font-size: 13px;
+	color: var(--muted);
+	line-height: 1.75;
+}
+.demo-role-title strong {
+	display: block;
+	font-size: 17px;
+	margin-bottom: 3px;
+}
+.demo-rolebuttons {
+	display: grid;
+	gap: 5px;
+}
+.demo-frame .demo-rolebuttons button {
+	padding: 10px;
+	border-radius: 13px;
+	gap: 11px;
+	text-align: left;
+	border: 1px solid transparent;
+}
+.demo-rolebuttons button[aria-pressed="true"] {
+	background: white;
+	border-color: var(--line);
+	box-shadow: 0 2px 5px #07342408;
+}
+.demo-rolebuttons button:hover {
+	background: #e5eeeb;
+}
+.demo-rolebuttons small {
+	display: block;
+	margin-top: 1px;
+}
+.demo-rolebuttons svg {
+	margin-left: auto;
+	color: var(--accent);
+}
+.demo-person,
+.demo-art {
+	justify-content: center;
+	flex: none;
+	width: 38px;
+	height: 38px;
+	border-radius: 50%;
+	font-weight: 600;
+	background: #e7ebec;
+	color: #364845;
+}
+.art0 {
+	background: #d9eee1;
+	color: #226649;
+}
+.art1 {
+	background: #f8e7d3;
+	color: #96552e;
+}
+.art2 {
+	background: #dceafc;
+	color: #255781;
+}
+.art3 {
+	background: #e8e2fa;
+	color: #554595;
+}
+.demo-tip {
+	border-top: 1px solid #cedcd7;
+	padding-top: 20px;
+	margin: 5px 0 0;
+}
+.demo-tip svg {
+	display: inline-block;
+	margin-right: 6px;
+	color: var(--accent);
+}
+.demo-tip p {
+	margin-top: 10px;
+}
+.demo-roles > .o-link {
+	margin-top: auto;
+}
+.demo-main {
+	padding: 0 1px;
+	gap: 22px;
+}
+.demo-heading {
+	padding-top: 10px;
+}
+.demo-heading h2,
+.demo-modal h2 {
+	font-weight: 700;
+	font-size: clamp(24px, 2.1vw, 34px);
+	letter-spacing: -0.04em;
+	line-height: 1.45;
+	margin: 12px 0 6px;
+}
+.demo-heading p {
+	font-size: 14px;
+}
+.demo-status:before {
+	content: "";
+	display: inline-block;
+	width: 6px;
+	height: 6px;
+	background: #228268;
+	border-radius: 50%;
+	margin-right: 6px;
+	vertical-align: 2px;
+}
+.demo-options {
+	display: grid;
+	gap: 10px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.demo-options > div {
+	background: #fff;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	padding: 14px;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+.demo-options .current {
+	border-color: #419988;
+	box-shadow: inset 0 0 0 1px #419988;
+}
+.demo-options small {
+	margin-left: auto;
+}
+.demo-art {
+	border-radius: 12px;
+	width: 44px;
+	height: 44px;
+}
+.demo-chat,
+.demo-work {
+	flex: 1;
+	background: white;
+	border: 1px solid var(--line);
+	border-radius: 20px;
+	min-height: 0;
+}
+.demo-chat {
+	min-height: 245px;
+	padding: 18px 20px;
+}
+.demo-chat label {
+	font-size: 12px;
+	gap: 5px;
+	color: var(--muted);
+}
+.demo-chat select {
+	background: #eff5f3;
+	color: #18433b;
+	padding: 6px;
+	border-radius: 7px;
+}
+.demo-log {
+	min-height: 0;
+	flex: 1;
+	overflow-y: auto;
+}
+.demo-log article {
+	gap: 12px;
+	align-items: flex-start;
+	margin: 5px 0 18px;
+}
+.demo-log small {
+	padding-left: 10px;
+}
+.demo-log p {
+	margin: 5px 0;
+	line-height: 1.7;
+	font-size: 15px;
+}
+.demo-chat form {
+	padding: 6px 8px 6px 15px;
+	border-radius: 14px;
+	background: #f3f6f6;
+	gap: 6px;
+}
+.demo-chat input {
+	background: transparent;
+	min-width: 0;
+	flex: 1;
+}
+.demo-chat .o-icon {
+	background: var(--accent);
+	color: white;
+	border-radius: 10px;
+}
+.demo-work {
+	box-shadow: 0 6px 24px #193e3308;
+}
+.demo-work .o-work {
+	width: 100%;
+	height: 100%;
+}
+.demo-modal {
+	margin: auto;
+	border-radius: 20px;
+	padding: 22px 26px;
+	width: min(520px, 95vw);
+	max-height: 92dvh;
+	color: inherit;
+}
+.demo-modal::backdrop {
+	background: #0a242880;
+	backdrop-filter: blur(3px);
+}
+.demo-switch {
+	display: none;
+}
+@media (max-width: 1120px) {
+	.demo-frame {
+		grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+	}
+	.demo-roles {
+		grid-column: 1/-1;
+		flex-direction: row;
+		align-items: center;
+		overflow: visible;
+		gap: 12px;
+		padding: 0;
+	}
+	.demo-rolebuttons {
+		display: flex;
+	}
+	.demo-rolebuttons button {
+		min-width: 100px;
+	}
+	.demo-tip,
+	.demo-role-title p {
+		display: none;
+	}
+	.demo-roles > .o-link {
+		margin: 0 0 0 auto;
+	}
+	.demo-options > div {
+		padding: 10px;
+		gap: 6px;
+	}
+	.demo-art {
+		width: 32px;
+		height: 32px;
+	}
+}
+@media (max-width: 799px) {
+	.demo-bar {
+		height: auto;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 10px 14px;
+	}
+	.demo-bar h1 {
+		font-size: 17px;
+	}
+	.demo-bar nav {
+		gap: 8px;
+		flex: 1;
+		justify-content: end;
+	}
+	.demo-bar nav .obtn,
+	.demo-bar nav .o-link {
+		padding: 6px;
+		font-size: 12px;
+		white-space: nowrap;
+	}
+	.demo-frame {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 10px;
+	}
+	.demo-roles {
+		flex: none;
+	}
+	.demo-role-title,
+	.demo-roles > .o-link,
+	.demo-rolebuttons svg {
+		display: none;
+	}
+	.demo-rolebuttons {
+		width: 100%;
+	}
+	.demo-frame .demo-rolebuttons button {
+		flex: 1;
+		min-width: 0;
+		gap: 4px;
+		padding: 5px;
+		justify-content: center;
+	}
+	.demo-rolebuttons .demo-person {
+		width: 24px;
+		height: 24px;
+		font-size: 12px;
+	}
+	.demo-rolebuttons small {
+		font-size: 10px;
+	}
+	.demo-switch {
+		display: flex;
+		flex: none;
+		gap: 6px;
+	}
+	.demo-switch button {
+		flex: 1;
+		padding: 6px;
+		border-radius: 10px;
+	}
+	.demo-switch button[aria-pressed="true"] {
+		background: #214741;
+		color: #fff;
+	}
+	.demo[data-mobile="right"] .demo-main,
+	.demo[data-mobile="left"] .demo-work {
+		display: none;
+	}
+	.demo-main {
+		gap: 12px;
+		flex: 1;
+	}
+	.demo-heading {
+		padding: 4px;
+	}
+	.demo-heading h2 {
+		margin: 6px 0;
+	}
+	.demo-options small {
+		display: none;
+	}
+	.demo-work {
+		overflow: hidden;
+	}
+	.demo-heading p {
+		font-size: 13px;
+	}
+	.demo .o-work-head {
+		padding-top: 4px;
+	}
+	.demo .o-work-head > .o-inline {
+		display: none;
+	}
+	.demo-log p {
+		font-size: 14px;
+	}
+	.demo-chat {
+		padding: 14px;
+	}
+	.demo-modal {
+		padding: 14px;
+	}
+}
+@media (max-width: 570px) {
+	.demo-bar nav {
+		flex-basis: 100%;
+		justify-content: space-between;
+	}
+}
+.olab .demo-mobile-reset {
+	display: none;
+}
+@media (max-width: 1120px) {
+	.olab .demo-mobile-reset {
+		display: flex;
+		margin-left: auto;
+	}
+}
+@media (max-width: 799px) {
+	.demo-options small {
+		display: inline;
+		flex-basis: 100%;
+		padding-left: 38px;
+	}
+}

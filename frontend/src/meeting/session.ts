@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Lab } from "./lab/types";
 export interface Person {
 	id: string;
 	name: string;
@@ -12,6 +13,7 @@ export type Flags = "chat" | "share" | "reactions" | "open" | "mic" | "camera";
 export type Features = { notes: boolean; shareIdeas: boolean; transcript: boolean };
 export interface State {
 	features?: Features;
+	lab?: Lab;
 	status: "loading" | "lobby" | "waiting" | "in" | "ended" | "left" | "removed" | "denied" | "invalid" | "offline";
 	id: string;
 	host?: string;
@@ -24,6 +26,7 @@ export interface State {
 	permissions: Record<Flags, boolean>;
 }
 export interface Message {
+	at: number;
 	type: string;
 	id: string;
 	name: string;
@@ -107,11 +110,13 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 					retry = 0;
 
 					setState({ ...initial, ...msg });
+				} else if (msg.type === "labError") {
+					notify(msg.text);
 				} else if (msg.type === "mute") {
 					stop("audio");
 					notify("主辦人已將你的麥克風靜音");
 				} else {
-					const m = { ...msg, time: new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" }), key: ++serial };
+					const m = { ...msg, at: Date.now(), time: new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" }), key: ++serial };
 					if (msg.type === "chat") chat(list => [...list.slice(-499), m]);
 					if (msg.type === "reactions") {
 						react(list => [...list.slice(-12), m]);

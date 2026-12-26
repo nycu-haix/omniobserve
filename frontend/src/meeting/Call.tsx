@@ -1,5 +1,5 @@
 import { Blend, Eye, EyeOff, Hand, Keyboard, LayoutGrid, Maximize, PictureInPicture, Plus, Settings, Users } from "lucide-react";
-import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Blur, DevicesRow, Icon, Modal, SymbolIcon, Toggle, Warning } from "./Elements";
 import { Panels, type Panel } from "./Panels";
 import { Stage } from "./Stage";
@@ -9,6 +9,7 @@ import type { Session } from "./session";
 import { useConference } from "./useConference";
 import type { Devices } from "./useDevices";
 
+const Workspace = lazy(() => import("./lab/Workspace"));
 const Research = lazy(() => import("./Research"));
 type Tray = "audio" | "video" | "reactions" | "captions" | "more" | null;
 export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices; settings: () => void; copy: () => void; notify: (msg: string) => void }) {
@@ -18,6 +19,24 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 	const host = state.id === state.host;
 	const permissions = state.permissions;
 	const [panel, pick] = useState<Panel | null>(null);
+	const [labOpen, showLab] = useState(false);
+	const [privateInput, setPrivate] = useState(false);
+	const stopDevice = d.stop;
+	const lockMic = useCallback(
+		(on: boolean) => {
+			if (on) stopDevice("audio");
+			setPrivate(on);
+		},
+		[stopDevice]
+	);
+	function toggleLab(on: boolean) {
+		if (on) {
+			pick(null);
+			showNotes(false);
+			open(null);
+		}
+		showLab(on);
+	}
 	const [notes, showNotes] = useState(false);
 	const research = state.features?.notes || state.features?.transcript;
 	const [tray, open] = useState<Tray>(null);
@@ -32,7 +51,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 	const [clock, tick] = useState(new Date());
 	const pending = state.waiting?.[0];
 	const sharing = !!d.tracks.screen;
-	const mic = host || permissions.mic,
+	const mic = !privateInput && (host || permissions.mic),
 		cam = host || permissions.camera,
 		share = host || permissions.share;
 	const trigger = useRef<HTMLElement | null>(null);
@@ -46,6 +65,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 	const last = s.messages.at(-1);
 	const unread = panel !== "chat" && !!last && last.id !== state.id && last.key > read;
 	function side(p: Panel | null) {
+		showLab(false);
 		showNotes(false);
 		if (p === "chat" || panel === "chat") mark(last?.key || 0);
 		if (p && !panel) focus.current = document.activeElement as HTMLElement;
@@ -91,7 +111,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 			} else side(null);
 			return;
 		}
-		if (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]")) return;
+		if (e.defaultPrevented || (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]"))) return;
 		if (e.repeat) return;
 		if (mod && k === "d" && mic) d.toggle("audio");
 		else if (mod && k === "e" && cam) d.toggle("video");
@@ -153,10 +173,16 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 						className="research-toggle"
 						onClick={() => {
 							pick(null);
+							showLab(false);
 							showNotes(!notes);
 						}}
 					>
 						筆記
+					</button>
+				)}
+				{state.lab && (
+					<button className="o-open-lab" aria-pressed={labOpen} onClick={() => toggleLab(!labOpen)}>
+						討論空間{state.lab.inbox.length ? " •" : ""}
 					</button>
 				)}
 				<button className="attendees" aria-label="使用者" onClick={() => side("people")}>
@@ -168,6 +194,27 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 			<div className="body">
 				<Stage {...{ s, c, d, layout, pin, setPin, hideSelf, hide: () => setHidden(true), hideMuted, limit, notify }} />
 				<Panels {...panelProps} />
+				{state.lab && (
+					<Suspense>
+						<Workspace
+							key={state.lab.epoch}
+							lab={state.lab}
+							messages={s.messages}
+							host={host}
+							act={(action, fields) => send("lab", { epoch: state.lab?.epoch, action, ...fields })}
+							others={state.people.filter(p => p.id !== state.id)}
+							speaker={state.people.find(p => p.endpoint && p.endpoint === c.speaker)?.id}
+							open={labOpen}
+							reveal={() => toggleLab(true)}
+							close={() => toggleLab(false)}
+							hand={!!self.hand}
+							raise={() => send("hand")}
+							chat={permissions.chat ? text => send("chat", { text }) : undefined}
+							privateInput={privateInput && !d.tracks.audio}
+							lockMic={lockMic}
+						/>
+					</Suspense>
+				)}
 				{research && (
 					<Suspense>
 						<Research features={state.features!} s={s} open={notes} close={() => showNotes(false)} lines={cc.lines} captions={cc.enabled} enable={() => cc.toggle(true)} />
