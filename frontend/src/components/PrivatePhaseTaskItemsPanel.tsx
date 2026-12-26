@@ -595,7 +595,7 @@ export function PrivatePhaseTaskItemsPanel({ sessionId, participantId, taskId, b
 							onDragCancel={() => setIsHolding(false)}
 							onDragEnd={event => {
 								setIsHolding(false);
-								handleDragEnd(event);
+								if (listRef.current?.getClientRects().length) handleDragEnd(event);
 							}}
 						>
 							<SortableContext items={sortedItems.map(item => item.id)} strategy={verticalListSortingStrategy}>

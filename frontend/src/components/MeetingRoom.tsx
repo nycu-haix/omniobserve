@@ -1346,6 +1346,11 @@ function LostAtSeaRankingPanel({
 				}}
 				onDragEnd={event => {
 					setIsHolding(false);
+					// Hidden a moment ago: the observer has not run yet, and the places it was measured against are gone.
+					if (!panelRef.current?.getClientRects().length) {
+						onDragCancel();
+						return;
+					}
 					handleDragEnd(event);
 				}}
 			>

@@ -141,6 +141,8 @@ export function useAudioStream(
 	const stoppingRef = useRef(false);
 	// Goes up with every start and stop, so that a start still waiting for the microphone knows it is no longer wanted.
 	const startIdRef = useRef(0);
+	/** Releases a microphone that a start has been given but is not using yet. */
+	const releasePendingAudioRef = useRef<(() => void) | null>(null);
 	const activeMetaRef = useRef<ActiveAudioMeta | null>(null);
 	const isLocalSpeakingRef = useRef(false);
 	const localSpeakingReleaseTimerRef = useRef<number | null>(null);
@@ -392,6 +394,7 @@ export function useAudioStream(
 		async (keepAudioResources = false) => {
 			stoppingRef.current = true;
 			startIdRef.current += 1;
+			releasePendingAudioRef.current?.();
 			const { drainPromise } = await releaseActiveAudioSocketForDrain();
 
 			if (!keepAudioResources) {
@@ -477,6 +480,7 @@ export function useAudioStream(
 
 			const startId = ++startIdRef.current;
 			const isObsolete = () => startIdRef.current !== startId;
+			releasePendingAudioRef.current?.();
 			const hasExistingAudio = !!mediaStreamRef.current;
 			await drainActiveAudioSocket(false);
 			if (isObsolete()) return;
@@ -539,6 +543,7 @@ export function useAudioStream(
 						releaseNewAudio();
 						return;
 					}
+					releasePendingAudioRef.current = releaseNewAudio;
 
 					const AudioContextConstructor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 
@@ -551,11 +556,9 @@ export function useAudioStream(
 
 					if (audioContext.state === "suspended") {
 						await audioContext.resume();
-						if (isObsolete()) {
-							releaseNewAudio();
-							return;
-						}
+						if (isObsolete()) return;
 					}
+					releasePendingAudioRef.current = null;
 
 					mediaStreamRef.current = mediaStream;
 					audioContextRef.current = audioContext;
@@ -690,8 +693,9 @@ export function useAudioStream(
 					}
 				};
 			} catch (error) {
-				releaseNewAudio();
 				if (isObsolete()) return;
+				releaseNewAudio();
+				releasePendingAudioRef.current = null;
 				cleanupAudioResources();
 
 				const message = error instanceof Error ? error.message : String(error);
