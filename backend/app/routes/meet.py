@@ -1,0 +1,232 @@
+"""Short-lived meeting state for the single-worker API. No study or DB dependencies."""
+import asyncio
+import json
+import secrets
+import string
+import time
+from dataclasses import dataclass, field
+
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+router = APIRouter()
+ROOM_TTL = 3600
+rooms = {}
+
+
+def code():
+    return "-".join("".join(secrets.choice(string.ascii_lowercase) for _ in range(n)) for n in (3, 4, 3))
+
+
+@dataclass
+class Peer:
+    socket: WebSocket
+    key: str
+    id: str = field(default_factory=lambda: secrets.token_hex(8))
+    name: str = ""
+    status: str = "lobby"
+    endpoint: str = ""
+    mic: bool = False
+    camera: bool = False
+    sharing: bool = False
+    hand: float = 0
+
+    def public(self):
+        return {k: getattr(self, k) for k in ("id", "name", "endpoint", "mic", "camera", "sharing", "hand")}
+
+
+@dataclass
+class Room:
+    owner: str
+    features: dict = field(default_factory=lambda: dict(notes=False, shareIdeas=False, transcript=False))
+    media: str = field(default_factory=lambda: secrets.token_hex(20))
+    host: str = ""
+    peers: dict = field(default_factory=dict)
+    admitted: set = field(default_factory=set)
+    permissions: dict = field(default_factory=lambda: dict(chat=True, reactions=True, share=True, open=False, mic=True, camera=True))
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    ended: bool = False
+    expiry: asyncio.TimerHandle | None = None
+
+    def members(self):
+        return [p for p in self.peers.values() if p.status == "in"]
+
+    def snapshot(self, peer):
+        members = self.members()
+        state = dict(type="state", status=peer.status, id=peer.id, count=len(members),
+                     canJoin=peer.key in self.admitted or self.permissions["open"])
+        if peer.status == "in" or peer.key == self.owner:
+            state["features"] = self.features
+        if peer.status == "in":
+            state.update(host=self.host, people=[p.public() for p in members],
+                         media=self.media, permissions=self.permissions)
+            if peer.id == self.host:
+                state["waiting"] = [p.public() for p in self.peers.values() if p.status == "waiting"]
+        return state
+
+    async def publish(self, event=None):
+        recipients = self.members() if event else list(self.peers.values())
+        await asyncio.gather(*(send(p.socket, event or self.snapshot(p)) for p in recipients))
+
+    def drop(self, p):
+        self.peers.pop(p.id, None)
+        if self.host == p.id:
+            self.host = next((m.id for m in self.members()), "")
+        if not self.members():
+            self.media = secrets.token_hex(20)
+
+    async def action(self, p, data):
+        op = data.get("type")
+        if op == "configure" and p.key == self.owner:
+            flag = data.get("flag")
+            if flag == "reset":
+                self.features = dict.fromkeys(self.features, False)
+            elif isinstance(flag, str) and flag in self.features:
+                if flag == "shareIdeas" and not self.features["notes"]:
+                    return
+                self.features[flag] = not self.features[flag]
+                if not self.features["notes"]:
+                    self.features["shareIdeas"] = False
+            else:
+                return
+        elif op == "join" and p.status == "lobby":
+            name = data.get("name")
+            if not isinstance(name, str) or not name.strip():
+                return
+            p.name = name.strip()[:60]
+            if p.key in self.admitted or self.permissions["open"]:
+                p.status = "in"
+                self.host = self.host or p.id
+                self.admitted.add(p.key)
+            else:
+                p.status = "waiting"
+        elif p.status != "in":
+            return
+        elif op == "media":
+            endpoint = data.get("endpoint")
+            if not isinstance(endpoint, str) or len(endpoint) > 64:
+                return
+            if not endpoint or any(m is not p and m.endpoint == endpoint for m in self.members()):
+                return
+            p.endpoint = endpoint
+            p.mic = data.get("mic") is True and (self.permissions["mic"] or self.host == p.id)
+            p.camera = data.get("camera") is True and (self.permissions["camera"] or self.host == p.id)
+            p.sharing = data.get("sharing") is True and (self.permissions["share"] or self.host == p.id)
+        elif op == "hand":
+            p.hand = 0 if p.hand else time.time()
+        elif op in ("chat", "reactions") and self.permissions[op]:
+            text = data.get("text")
+            if isinstance(text, str) and text.strip() and len(text) <= (2000 if op == "chat" else 16):
+                await self.publish(dict(type=op, text=text.strip(), name=p.name, id=p.id))
+            return
+        elif p.id == self.host:
+            target = data.get("id")
+            other = self.peers.get(target) if isinstance(target, str) else None
+            flag = data.get("flag")
+            if op == "end":
+                self.ended = True
+                for member in self.peers.values():
+                    member.status = "ended"
+            elif op == "permission" and isinstance(flag, str) and flag in self.permissions:
+                self.permissions[flag] = not self.permissions[flag]
+                if self.permissions["open"]:
+                    for member in self.peers.values():
+                        if member.status == "waiting":
+                            member.status = "in"
+                            self.admitted.add(member.key)
+            elif not other or other is p:
+                return
+            elif other.status == "waiting" and op in ("admit", "deny"):
+                other.status = "in" if op == "admit" else "denied"
+                if op == "admit":
+                    self.admitted.add(other.key)
+            elif other.status != "in":
+                return
+            elif op == "remove":
+                self.admitted.discard(other.key)
+                other.status = "removed"
+                self.media = secrets.token_hex(20)
+            elif op == "mute":
+                await send(other.socket, dict(type="mute"))
+                return
+            elif op == "lower":
+                other.hand = 0
+            elif op == "transfer":
+                self.host = other.id
+            else:
+                return
+        else:
+            return
+        await self.publish()
+
+
+async def send(socket, payload):
+    try:
+        await asyncio.wait_for(socket.send_json(payload), timeout=2)
+    except (TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
+        pass
+
+
+async def receive(socket):
+    raw = await socket.receive_text()
+    if len(raw) > 16384:
+        raise ValueError()
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError()
+    return data
+
+
+@router.websocket("/ws/meet/{room_id}")
+async def meeting(socket: WebSocket, room_id: str):
+    await socket.accept()
+    peer = None
+    room = None
+    try:
+        hello = await asyncio.wait_for(receive(socket), timeout=10)
+        key = hello.get("key")
+        if not isinstance(key, str) or not 32 <= len(key) <= 80:
+            raise ValueError()
+        if room_id == "new" and len(rooms) < 2000:
+            room_id = code()
+            while room_id in rooms:
+                room_id = code()
+            owner = key if hello.get("setup") is True else ""
+            host_key = hello.get("hostKey") if owner else key
+            if not isinstance(host_key, str) or not 32 <= len(host_key) <= 80:
+                raise ValueError()
+            rooms[room_id] = Room(owner, admitted={host_key})
+        room = rooms.get(room_id)
+        if not room or room.ended or len(room.peers) >= 100 or bool(hello.get("setup")) != (key == room.owner):
+            await send(socket, dict(type="state", status="ended" if room and room.ended else "invalid"))
+            await socket.close()
+            return
+        async with room.lock:
+            if room.ended or rooms.get(room_id) is not room:
+                await send(socket, dict(type="state", status="ended"))
+                await socket.close()
+                return
+            if room.expiry:
+                room.expiry.cancel()
+            peer = Peer(socket, key)
+            room.peers[peer.id] = peer
+            await send(socket, dict(room=room_id, **room.snapshot(peer)))
+        while True:
+            data = await receive(socket)
+            if data.get("type") == "leave":
+                await socket.close()
+                break
+            async with room.lock:
+                if not room.ended:
+                    await room.action(peer, data)
+    except WebSocketDisconnect:
+        pass
+    except (ValueError, KeyError, TimeoutError):
+        await socket.close(code=1008)
+    finally:
+        if peer:
+            async with room.lock:
+                room.drop(peer)
+                if not room.peers:
+                    room.expiry = asyncio.get_running_loop().call_later(ROOM_TTL, rooms.pop, room_id, None)
+                else:
+                    await room.publish()
