@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.services.meet_lab import Lab, LabError, now_ms, text as lab_text
+
 router = APIRouter()
 ROOM_TTL = 3600
 rooms = {}
@@ -46,6 +48,8 @@ class Room:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     ended: bool = False
     expiry: asyncio.TimerHandle | None = None
+    lab: Lab | None = None
+    lab_timer: asyncio.TimerHandle | None = None
 
     def members(self):
         return [p for p in self.peers.values() if p.status == "in"]
@@ -56,6 +60,8 @@ class Room:
                      canJoin=peer.key in self.admitted or self.permissions["open"])
         if peer.status == "in" or peer.key == self.owner:
             state["features"] = self.features
+            if self.lab:
+                state["lab"] = self.lab.snapshot(None if peer.key == self.owner else peer.id)
         if peer.status == "in":
             state.update(host=self.host, people=[p.public() for p in members],
                          media=self.media, permissions=self.permissions)
@@ -67,8 +73,52 @@ class Room:
         recipients = self.members() if event else list(self.peers.values())
         await asyncio.gather(*(send(p.socket, event or self.snapshot(p)) for p in recipients))
 
+    def schedule_lab(self):
+        if self.lab_timer:
+            self.lab_timer.cancel()
+            self.lab_timer = None
+        lab = self.lab
+        if lab and (deadline := lab.deadline()) is not None:
+            self.lab_timer = asyncio.get_running_loop().call_later(
+                max(0, (deadline - now_ms()) / 1000), lambda: asyncio.create_task(self.expire_lab(lab))
+            )
+
+    async def expire_lab(self, lab):
+        async with self.lock:
+            if lab is self.lab:
+                lab.expire()
+                self.schedule_lab()
+                await self.publish()
+
+    def clear_lab(self):
+        self.lab = None
+        self.schedule_lab()
+
+    async def prototype(self, p, data):
+        try:
+            if data["type"] == "labConfig":
+                if p.key != self.owner or "config" not in data:
+                    return
+                self.lab = Lab(data["config"]) if data["config"] is not None else None
+            elif p.status != "in" or p.key == self.owner or not self.lab or data.get("epoch") != self.lab.epoch:
+                return
+            elif data.get("action") == "anonymous":
+                if not self.permissions["chat"] or not self.lab.config.anonymous:
+                    raise LabError("目前不允許匿名留言。")
+                await self.publish(dict(type="chat", name="匿名", id="anonymous", text=lab_text(data.get("text"), 300)))
+                return
+            else:
+                self.lab.action(p.id, data, [m.id for m in self.members()], self.host == p.id)
+            self.schedule_lab()
+            await self.publish()
+        except LabError as error:
+            await send(p.socket, dict(type="labError", text=str(error)))
+
     def drop(self, p):
         self.peers.pop(p.id, None)
+        if self.lab:
+            self.lab.drop(p.id)
+            self.schedule_lab()
         if self.host == p.id:
             self.host = next((m.id for m in self.members()), "")
         if not self.members():
@@ -76,10 +126,14 @@ class Room:
 
     async def action(self, p, data):
         op = data.get("type")
+        if op in ("labConfig", "lab"):
+            await self.prototype(p, data)
+            return
         if op == "configure" and p.key == self.owner:
             flag = data.get("flag")
             if flag == "reset":
                 self.features = dict.fromkeys(self.features, False)
+                self.clear_lab()
             elif isinstance(flag, str) and flag in self.features:
                 if flag == "shareIdeas" and not self.features["notes"]:
                     return
@@ -124,6 +178,7 @@ class Room:
             flag = data.get("flag")
             if op == "end":
                 self.ended = True
+                self.clear_lab()
                 for member in self.peers.values():
                     member.status = "ended"
             elif op == "permission" and isinstance(flag, str) and flag in self.permissions:
@@ -144,6 +199,9 @@ class Room:
             elif op == "remove":
                 self.admitted.discard(other.key)
                 other.status = "removed"
+                if self.lab:
+                    self.lab.drop(other.id)
+                    self.schedule_lab()
                 self.media = secrets.token_hex(20)
             elif op == "mute":
                 await send(other.socket, dict(type="mute"))

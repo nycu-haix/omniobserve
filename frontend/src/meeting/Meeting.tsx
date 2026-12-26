@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Call } from "./Call";
 import { Blur, DevicesRow, Lobby, Modal } from "./Elements";
 import "./meeting.css";
 import { setup, useSession } from "./session";
 import { useDevices } from "./useDevices";
 
+const Configure = lazy(() => import("./lab/Configure"));
 function Countdown() {
 	const [seconds, tick] = useState(60);
 	useEffect(() => {
@@ -32,6 +33,7 @@ export default function Meeting() {
 	const d = useDevices(notify);
 	const s = useSession(notify, d.stop);
 	const status = s.state.status;
+	const [showConfig, expand] = useState(false);
 	const [settings, configure] = useState(false);
 	const started = useRef(false);
 	const active = !setup && ["lobby", "waiting", "in"].includes(status);
@@ -78,10 +80,18 @@ export default function Meeting() {
 									<input type="checkbox" role="switch" disabled={flag === "shareIdeas" && !s.state.features?.notes} checked={s.state.features?.[flag]} onChange={() => s.send("configure", { flag })} />
 								</label>
 							))}
-							<p>筆記與逐字稿只保留在參與者當下的分頁內，關閉功能、重新整理或離開會清除內容。逐字稿須先開啟裝置端字幕。</p>
+							<p>上述筆記與逐字稿只保留在參與者當下的分頁內，關閉功能、重新整理或離開會清除內容。逐字稿須先開啟裝置端字幕。</p>
 							<button className="link" onClick={() => s.send("configure", { flag: "reset" })}>
 								全部關閉
 							</button>
+							<details className="olab-setup" open={showConfig} onToggle={e => expand(e.currentTarget.open)}>
+								<summary>OmniObserve 討論支援原型 · {s.state.lab ? "啟用中" : "展開設定"}</summary>
+								{showConfig && (
+									<Suspense fallback={<div>載入設定中…</div>}>
+										<Configure key={s.state.lab?.epoch || "off"} current={s.state.lab?.config} apply={config => s.send("labConfig", { config })} />
+									</Suspense>
+								)}
+							</details>
 							<hr />
 							<p>請先開啟主辦人分頁。只將下列參與者連結提供給受試者。</p>
 							<p>{s.link}</p>
