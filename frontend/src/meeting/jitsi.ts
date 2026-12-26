@@ -1,3 +1,4 @@
+import { leaveConference, type MeetingTransport } from "./leave";
 // The deployed Jitsi server supplies its matching lib-jitsi-meet build.
 type Kind = "audio" | "video";
 interface Track {
@@ -7,10 +8,9 @@ interface Track {
 	getTrack(): MediaStreamTrack;
 	dispose(): Promise<void>;
 }
-interface Conference {
+interface Conference extends MeetingTransport {
 	on(event: string, callback: (track: Track) => void): void;
 	join(): void;
-	leave(): Promise<void>;
 	myUserId(): string;
 	addTrack(t: Track): Promise<void>;
 	removeTrack(t: Track): Promise<void>;
@@ -88,7 +88,7 @@ export function connect(media: string, joined: (id: string) => void, changed: (t
 			call.on(c.CONFERENCE_FAILED, fail);
 			call.on(c.CONFERENCE_JOINED, () => {
 				if (closed) {
-					void call.leave().catch(() => {});
+					void leaveConference(call).catch(() => {});
 					return;
 				}
 				clearTimeout(timeout);
@@ -145,7 +145,7 @@ export function connect(media: string, joined: (id: string) => void, changed: (t
 		void (async () => {
 			try {
 				await chain;
-				await room?.leave();
+				if (room) await leaveConference(room);
 			} finally {
 				conn?.disconnect();
 				for (const item of local.values()) await item.track.dispose();
