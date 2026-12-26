@@ -20,6 +20,8 @@
 		"@dnd-kit/utilities": "^3.2.2",
 		"@fontsource/roboto": "5.3.1",
 		"@jitsi/react-sdk": "^1.4.4",
+		"@material-symbols/font-400": "0.51.0",
+		"@mediapipe/selfie_segmentation": "0.1.1675465747",
 		"@radix-ui/react-scroll-area": "^1.2.10",
 		"@radix-ui/react-slot": "^1.2.4",
 		"@radix-ui/react-tabs": "^1.1.13",

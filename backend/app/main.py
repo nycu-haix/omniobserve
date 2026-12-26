@@ -15,6 +15,7 @@ from .error_handlers import register_exception_handlers
 from .models import Base
 from .routes.api_spec import router as api_spec_router
 from .routes.http import router as http_router
+from .routes.meet import router as meet_router
 from .routes.ws import router as ws_router
 from .services.embedding_service import warm_up_embedding_model
 
@@ -42,6 +43,7 @@ app.add_middleware(
 )
 register_exception_handlers(app)
 app.include_router(http_router)
+app.include_router(meet_router)
 app.include_router(api_spec_router)
 app.include_router(ws_router)
 

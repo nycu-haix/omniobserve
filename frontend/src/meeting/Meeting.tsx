@@ -1,0 +1,141 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Call } from "./Call";
+import { Blur, DevicesRow, Lobby, Modal } from "./Elements";
+import "./meeting.css";
+import { setup, useSession } from "./session";
+import { useDevices } from "./useDevices";
+
+function Countdown() {
+	const [seconds, tick] = useState(60);
+	useEffect(() => {
+		const id = setInterval(() => tick(t => Math.max(0, t - 1)), 1000);
+		const home = setTimeout(() => location.assign("/"), 60000);
+		return () => {
+			clearInterval(id);
+			clearTimeout(home);
+		};
+	}, []);
+	return (
+		<div className="countdown">
+			<b>{seconds}</b> 正在返回主畫面
+		</div>
+	);
+}
+export default function Meeting() {
+	const [notice, set] = useState("");
+	const timer = useRef(0);
+	const notify = useCallback((msg: string) => {
+		set(msg);
+		clearTimeout(timer.current);
+		timer.current = window.setTimeout(() => set(""), 4200);
+	}, []);
+	const d = useDevices(notify);
+	const s = useSession(notify, d.stop);
+	const status = s.state.status;
+	const [settings, configure] = useState(false);
+	const started = useRef(false);
+	const active = !setup && ["lobby", "waiting", "in"].includes(status);
+	const { start, stop } = d;
+	useEffect(() => {
+		document.title = "OmniObserve · 視訊會議";
+		if (!active) return;
+		// Reconnecting or returning never silently unmutes a participant.
+		if (!started.current) {
+			started.current = true;
+			void start("audio");
+			void start("video");
+		}
+		return () => {
+			stop("audio");
+			stop("video");
+			stop("screen");
+			configure(false);
+		};
+	}, [active, start, stop]);
+	function copy() {
+		if (!navigator.clipboard) {
+			notify("請手動複製會議連結");
+			return;
+		}
+		navigator.clipboard
+			.writeText(s.link)
+			.then(() => notify("已複製會議連結"))
+			.catch(() => notify("無法複製，請手動複製網址列中的連結"));
+	}
+	const props = { s, d, settings: () => configure(true), copy, notify };
+	const text = { ended: "這場通話已結束", invalid: "你無法加入這場視訊通話", denied: "你的加入要求遭到拒絕", removed: "你已從通話中移除", offline: "連線中斷，正在重新連線…", left: "你已退出會議" };
+	return (
+		<div className="om-meet meet-root">
+			{setup && (status === "loading" || status === "lobby") ? (
+				<main className="setup">
+					<h1>OmniObserve 會議設定</h1>
+					{s.state.features ? (
+						<>
+							<p>開關會立即套用到這間會議。全關時只提供視訊會議，所有設定皆不啟用研究任務或雲端轉錄。</p>
+							{(["notes", "shareIdeas", "transcript"] as const).map((flag, i) => (
+								<label key={flag} className="row">
+									{["個人想法筆記", "分享想法到聊天室", "顯示裝置端字幕逐字稿"][i]}
+									<input type="checkbox" role="switch" disabled={flag === "shareIdeas" && !s.state.features?.notes} checked={s.state.features?.[flag]} onChange={() => s.send("configure", { flag })} />
+								</label>
+							))}
+							<p>筆記與逐字稿只保留在參與者當下的分頁內，關閉功能、重新整理或離開會清除內容。逐字稿須先開啟裝置端字幕。</p>
+							<button className="link" onClick={() => s.send("configure", { flag: "reset" })}>
+								全部關閉
+							</button>
+							<hr />
+							<p>請先開啟主辦人分頁。只將下列參與者連結提供給受試者。</p>
+							<p>{s.link}</p>
+							<button
+								className="primary"
+								onClick={() => {
+									const key = sessionStorage.getItem("meet-key:" + s.code);
+									if (key) window.open(s.link + "#host=" + key, "_blank", "noopener,noreferrer");
+									else notify("找不到本分頁的主辦人權限，請重新建立會議。");
+								}}
+							>
+								開啟主辦人分頁
+							</button>
+							<button className="link" onClick={copy}>
+								複製會議連結
+							</button>
+						</>
+					) : (
+						<p>正在建立連線…</p>
+					)}
+				</main>
+			) : status === "in" ? (
+				<Call {...props} />
+			) : status === "lobby" || status === "waiting" || status === "loading" ? (
+				<Lobby {...props} />
+			) : (
+				<main className="exit">
+					{status === "invalid" && <Countdown />}
+					<h1>{text[status]}</h1>
+					{["left", "offline", "denied"].includes(status) && (
+						<button className="primary" onClick={s.rejoin}>
+							{status === "offline" ? "重試" : "重新加入"}
+						</button>
+					)}
+					<a href="/" className={status === "invalid" ? "primary" : "link"}>
+						返回主畫面
+					</a>
+				</main>
+			)}
+			{settings && (
+				<Modal title="設定" close={() => configure(false)}>
+					<h3>音訊和視訊</h3>
+					<DevicesRow d={d} />
+					<div className="row">
+						背景模糊
+						<Blur d={d} />
+					</div>
+				</Modal>
+			)}
+			{notice && (
+				<div className="toast" role="status">
+					{notice}
+				</div>
+			)}
+		</div>
+	);
+}
