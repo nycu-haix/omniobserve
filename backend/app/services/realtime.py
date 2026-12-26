@@ -425,10 +425,9 @@ def _public_context_component_state_message(session_id: str) -> dict[str, Any]:
     matching_started_at_ms = _optional_ms(state.get("matching_started_at_ms"))
     matching_completed_at_ms = _optional_ms(state.get("matching_completed_at_ms")) or state_updated_at_ms
     admin_broadcast_at_ms = _now_ms()
-    event_to_state_ms = _optional_ms(state.get("event_to_state_ms")) or _elapsed_ms(
-        event_timestamp_ms,
-        matching_completed_at_ms,
-    )
+    event_to_state_ms = _optional_ms(state.get("event_to_state_ms"))
+    if event_to_state_ms is None:
+        event_to_state_ms = _elapsed_ms(event_timestamp_ms, state_updated_at_ms)
     return {
         "type": "public_context_component_state",
         "componentIds": component_ids,
@@ -720,7 +719,6 @@ def _schedule_public_context_matching(
                     "matching_started_at_ms": matching_started_at_ms,
                     "matching_completed_at_ms": matching_completed_at_ms,
                     "matching_duration_ms": _elapsed_ms(matching_started_at_ms, matching_completed_at_ms),
-                    "event_to_state_ms": _elapsed_ms(event_timestamp_ms, matching_completed_at_ms),
                     "transcript_segment_id": str(transcript_segment_id) if transcript_segment_id is not None else None,
                 },
             )
@@ -746,6 +744,7 @@ def _schedule_public_context_matching(
                     component_ids=list(state.get("component_ids") or []),
                     task_item_ids=list(state.get("task_item_ids") or []),
                     metadata={
+                        "post_match_to_state_ms": _elapsed_ms(matching_completed_at_ms, state["timestamp_ms"]),
                         "transcript_segment_id": str(transcript_segment_id) if transcript_segment_id is not None else None,
                     },
                 )
@@ -847,6 +846,7 @@ async def _publish_public_context_matches(
         "admin_connection_count": len(admin_manager.get_participants(session_id)),
     }
     next_state.update(latency_metadata or {})
+    next_state["event_to_state_ms"] = _elapsed_ms(_optional_ms(next_state.get("event_timestamp_ms")), timestamp_ms)
     session_public_context_state[session_id] = next_state
     logger.info(
         (
