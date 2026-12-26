@@ -55,7 +55,7 @@ test("groups poster component options into participant-facing sections", () => {
 
 test("uses action descriptions, templates, and detail hints", () => {
 	assert.equal(getActionReferenceDescription({ id: "custom_detail", label_zh: "自訂動作", description_zh: "用自己的文字描述要怎麼調整這個元件。" }), "用自己的文字描述要怎麼調整這個元件。");
-	assert.equal(getActionReferenceDescription({ id: "enlarge", label_zh: "放大", template_zh: "放大「{component}」" }), "範例：放大「{component}」");
+	assert.equal(getActionReferenceDescription({ id: "enlarge", label_zh: "放大", template_zh: "放大「{component}」" }), "例如：放大「主標題」");
 	assert.equal(
 		getActionDetailHint({
 			id: "replace_image_library",

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AUDIO_TRANSCRIPTION_DISABLED_MESSAGE, AUDIO_TRANSCRIPTION_PENDING_MESSAGE } from "../lib/audioErrorMessage";
 import { AUDIO_TRANSCRIPT_STALL_MESSAGE, observeAudioTranscriptChunk, shouldAcceptTranscriptWatchdogMessage, shouldReportAudioTranscriptStall } from "../lib/audioTranscriptWatchdog";
 import { normalizeAudioWsBaseUrl } from "../lib/audioWsBaseUrl";
+import { useMessageQueue } from "./useMessageQueue";
 
 export type AudioStreamMode = "public" | "private";
 
@@ -24,8 +26,6 @@ const FINAL_AUDIO_DRAIN_MS = 150;
 const FINAL_AUDIO_PADDING_SAMPLES = OUTPUT_CHUNK_SIZE;
 const LOCAL_SPEAKING_RMS_THRESHOLD = 0.012;
 const LOCAL_SPEAKING_RELEASE_MS = 650;
-const AUDIO_TRANSCRIPTION_DISABLED_MESSAGE = "Audio transcription is disabled for this role.";
-const AUDIO_TRANSCRIPTION_PENDING_MESSAGE = "Waiting for participant role before starting audio.";
 
 function makeClientId(): string {
 	if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -126,7 +126,7 @@ export function useAudioStream(
 	const [isAudioStreaming, setIsAudioStreaming] = useState(false);
 	const [isAudioConnected, setIsAudioConnected] = useState(false);
 	const [isLocalSpeaking, setIsLocalSpeaking] = useState(false);
-	const [lastAudioMessage, setLastAudioMessage] = useState<AudioStreamMessage | null>(null);
+	const [lastAudioMessage, enqueueAudioMessage] = useMessageQueue<AudioStreamMessage>();
 	const [audioError, setAudioError] = useState<string | null>(null);
 
 	const socketRef = useRef<WebSocket | null>(null);
@@ -139,6 +139,10 @@ export function useAudioStream(
 	const pendingSamplesRef = useRef<Float32Array>(new Float32Array(0));
 	const sentChunksRef = useRef(0);
 	const stoppingRef = useRef(false);
+	// Goes up with every start and stop, so that a start still waiting for the microphone knows it is no longer wanted.
+	const startIdRef = useRef(0);
+	/** Releases a microphone that a start has been given but is not using yet. */
+	const releasePendingAudioRef = useRef<(() => void) | null>(null);
 	const activeMetaRef = useRef<ActiveAudioMeta | null>(null);
 	const isLocalSpeakingRef = useRef(false);
 	const localSpeakingReleaseTimerRef = useRef<number | null>(null);
@@ -389,6 +393,8 @@ export function useAudioStream(
 	const stopAudioStream = useCallback(
 		async (keepAudioResources = false) => {
 			stoppingRef.current = true;
+			startIdRef.current += 1;
+			releasePendingAudioRef.current?.();
 			const { drainPromise } = await releaseActiveAudioSocketForDrain();
 
 			if (!keepAudioResources) {
@@ -472,8 +478,12 @@ export function useAudioStream(
 				return;
 			}
 
+			const startId = ++startIdRef.current;
+			const isObsolete = () => startIdRef.current !== startId;
+			releasePendingAudioRef.current?.();
 			const hasExistingAudio = !!mediaStreamRef.current;
 			await drainActiveAudioSocket(false);
+			if (isObsolete()) return;
 
 			stoppingRef.current = false;
 			setAudioError(null);
@@ -507,6 +517,13 @@ export function useAudioStream(
 				wsUrl
 			});
 
+			let newMediaStream: MediaStream | null = null;
+			let newAudioContext: AudioContext | null = null;
+			const releaseNewAudio = () => {
+				newMediaStream?.getTracks().forEach(track => track.stop());
+				if (newAudioContext && newAudioContext.state !== "closed") void newAudioContext.close();
+			};
+
 			try {
 				let audioContext = audioContextRef.current;
 				let processorNode = processorNodeRef.current;
@@ -521,7 +538,12 @@ export function useAudioStream(
 						}
 					});
 
-					mediaStreamRef.current = mediaStream;
+					newMediaStream = mediaStream;
+					if (isObsolete()) {
+						releaseNewAudio();
+						return;
+					}
+					releasePendingAudioRef.current = releaseNewAudio;
 
 					const AudioContextConstructor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 
@@ -530,11 +552,16 @@ export function useAudioStream(
 					}
 
 					audioContext = new AudioContextConstructor();
-					audioContextRef.current = audioContext;
+					newAudioContext = audioContext;
 
 					if (audioContext.state === "suspended") {
 						await audioContext.resume();
+						if (isObsolete()) return;
 					}
+					releasePendingAudioRef.current = null;
+
+					mediaStreamRef.current = mediaStream;
+					audioContextRef.current = audioContext;
 
 					const sourceNode = audioContext.createMediaStreamSource(mediaStream);
 					processorNode = audioContext.createScriptProcessor(4096, 1, 1);
@@ -631,10 +658,10 @@ export function useAudioStream(
 						if (shouldAcceptTranscriptWatchdogMessage({ isCurrentSocket: socketRef.current === socket, message: parsedMessage })) {
 							markTranscriptReceived();
 						}
-						setLastAudioMessage(parsedMessage);
+						enqueueAudioMessage(parsedMessage);
 					} catch {
 						console.info("[audio-ws] receive raw", event.data);
-						setLastAudioMessage({
+						enqueueAudioMessage({
 							type: "raw_message",
 							payload: event.data,
 							local_mic_mode: currentMode
@@ -666,6 +693,9 @@ export function useAudioStream(
 					}
 				};
 			} catch (error) {
+				if (isObsolete()) return;
+				releaseNewAudio();
+				releasePendingAudioRef.current = null;
 				cleanupAudioResources();
 
 				const message = error instanceof Error ? error.message : String(error);
@@ -680,6 +710,7 @@ export function useAudioStream(
 			clearLocalSpeakingReleaseTimer,
 			displayName,
 			drainActiveAudioSocket,
+			enqueueAudioMessage,
 			markTranscriptReceived,
 			participantId,
 			resetTranscriptWatchdog,

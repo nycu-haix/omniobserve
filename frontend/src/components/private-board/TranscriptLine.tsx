@@ -27,19 +27,20 @@ export function TranscriptLine({ line, onJumpToBlock, ideaBlockStatus = "raw", i
 			<div className={cn("flex w-full min-w-0 flex-col gap-1", alignRight ? "items-end" : "items-start")}>
 				<div
 					className={cn(
-						"min-w-0 max-w-[75%] whitespace-normal text-left break-words",
+						"min-w-0 max-w-[85%] whitespace-normal text-left [overflow-wrap:anywhere]",
 						isPrivate && isOwn && "rounded-md bg-muted px-3 py-1",
 						isOwnPublic && "rounded-md border border-primary/70 px-3 py-1"
 					)}
 				>
 					<div className="flex min-w-0 flex-col items-start gap-1">
 						{line.source === "public" && speakerName && <span className="text-xs font-semibold text-muted-foreground">{speakerName}</span>}
+						{isPrivate && isOwn && <span className="text-xs font-semibold text-muted-foreground">你的悄悄話</span>}
 						<span>{line.text}</span>
 						{line.time && <span className="whitespace-nowrap text-xs text-muted-foreground">{line.time}</span>}
 					</div>
 				</div>
 				{canJumpToIdeaBlock && (
-					<Button className={cn("shrink-0", alignRight ? "self-end" : "self-start")} variant="ghost" size="sm" onClick={() => onJumpToBlock(ideaBlockTargetId)}>
+					<Button className={cn("shrink-0 gap-1.5", alignRight ? "self-end" : "self-start")} variant="ghost" size="sm" onClick={() => onJumpToBlock(ideaBlockTargetId)}>
 						<CornerDownRight className="h-4 w-4" />
 						跳至想法
 					</Button>

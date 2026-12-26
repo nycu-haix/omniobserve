@@ -1,340 +1,653 @@
 <!doctype html>
-<html>
-	<head>
-		<meta charset="UTF-8" />
-		<title>OmniObserve Audio Agent</title>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OmniObserve 音訊測試 · 整合音訊</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8fafc;
+        color: #0f172a;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        overflow-wrap: anywhere;
+      }
+      main {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 32px 24px;
+      }
+      h1,
+      h2,
+      p,
+      pre {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(22px, 3vw, 28px);
+        line-height: 1.25;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      header {
+        margin-bottom: 20px;
+      }
+      p,
+      small {
+        font-size: 14px;
+        color: #475569;
+      }
+      header p {
+        margin-top: 8px;
+      }
+      section {
+        min-width: 0;
+        border: 1px solid #dbe3ed;
+        border-radius: 8px;
+        background: white;
+        padding: 18px;
+      }
+      .layout,
+      .stack,
+      .fields {
+        display: grid;
+        gap: 16px;
+        align-items: start;
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .layout {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .wide {
+        grid-column: 1/-1;
+      }
+      label {
+        display: grid;
+        gap: 5px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        min-width: 0;
+        min-height: 44px;
+        padding: 8px 10px;
+        color: inherit;
+        background: white;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font: inherit;
+      }
+      input,
+      textarea,
+      select {
+        width: 100%;
+        border-color: #768498;
+        font-size: 16px;
+        font-weight: 400;
+      }
+      #jitsiUrlInput {
+        field-sizing: content;
+        resize: vertical;
+        overflow-wrap: anywhere;
+      }
+      #pendingDestination:not(:empty) {
+        display: block;
+        margin-top: 4px;
+        color: #92400e;
+      }
+      #meetingDestination {
+        display: block;
+        margin-top: 4px;
+        user-select: all;
+      }
+      button {
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      button.primary {
+        color: white;
+        background: #0f172a;
+        border-color: #0f172a;
+      }
+      input::placeholder {
+        color: #475569;
+        opacity: 1;
+      }
+      button:hover:enabled {
+        box-shadow: 0 0 0 1px #475569;
+      }
+      button:disabled:not(.pending),
+      .actions:not(:has(button:enabled:not([hidden]), .pending)) {
+        display: none;
+      }
+      .actions button.pending {
+        cursor: wait;
+        background: #e2e8f0;
+        border-color: #cbd5e1;
+        color: #334155;
+        flex-basis: 100%;
+      }
+      :focus-visible {
+        outline: 3px solid #0369a1;
+        outline-offset: 2px;
+      }
+      .actions,
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .actions button {
+        flex: 1 1 auto;
+      }
+      .notice {
+        background: #f1f5f9;
+        border-radius: 6px;
+        color: #334155;
+        padding: 10px 12px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .error {
+        background: #fef2f2;
+        color: #991b1b;
+      }
+      .running,
+      .public {
+        background: #ecfdf5;
+        color: #065f46;
+      }
+      pre {
+        margin-top: 12px;
+        max-height: 42vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 6px;
+        padding: 14px;
+        font:
+          13px/22px ui-monospace,
+          monospace;
+      }
+      /* Keep the inset outside the scrolling text so auto-scroll shows whole lines. */
+      pre:not(:empty) {
+        box-sizing: content-box;
+        padding-block: 0;
+        border-block: 14px solid #0f172a;
+        max-height: 16lh;
+        max-height: round(down, calc(42vh - 28px), 1lh);
+      }
 
-		<style>
-			body {
-				margin: 0;
-				background: #f5f5f5;
-				font-family: Arial, sans-serif;
-				color: #222;
-			}
+      .actions[hidden] {
+        display: none;
+      }
+      pre:empty {
+        padding: 26px 14px;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        color: #475569;
+        text-align: center;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+      }
+      pre:empty::before {
+        content: "啟動後，這裡會顯示連線與音訊事件。";
+      }
+      @media (max-width: 760px) {
+        main {
+          padding: 18px 12px;
+        }
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        section {
+          padding: 14px;
+        }
+        .stack,
+        .layout {
+          gap: 12px;
+        }
+      }
+      @media (max-height: 480px) {
+        main {
+          padding: 14px;
+        }
+        header {
+          margin-bottom: 12px;
+        }
+        pre:not(:empty) {
+          max-height: 9lh;
+          max-height: round(down, calc(60vh - 28px), 1lh);
+        }
+      }
 
-			#omniAgentRoot {
-				max-width: 1180px;
-				margin: 0 auto;
-				padding: 16px;
-			}
-
-			h1 {
-				margin: 0 0 12px;
-			}
-
-			.omni-layout {
-				display: grid;
-				grid-template-columns: minmax(340px, 420px) minmax(420px, 1fr);
-				gap: 16px;
-				align-items: start;
-			}
-
-			@media (max-width: 900px) {
-				.omni-layout {
-					grid-template-columns: 1fr;
-				}
-			}
-
-			.omni-card {
-				background: #fff;
-				border: 1px solid #ddd;
-				border-radius: 12px;
-				padding: 14px;
-				margin-bottom: 12px;
-				box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-			}
-
-			.omni-grid {
-				display: grid;
-				grid-template-columns: 1fr;
-				gap: 10px;
-			}
-
-			label {
-				display: block;
-				font-size: 13px;
-				font-weight: bold;
-				margin-bottom: 4px;
-			}
-
-			input {
-				box-sizing: border-box;
-				width: 100%;
-				padding: 8px;
-				border: 1px solid #ccc;
-				border-radius: 8px;
-				font-size: 14px;
-			}
-
-			button {
-				padding: 8px 12px;
-				margin: 4px 6px 4px 0;
-				border: 1px solid #bbb;
-				border-radius: 8px;
-				background: #fafafa;
-				cursor: pointer;
-				font-size: 14px;
-			}
-
-			button:hover:not(:disabled) {
-				background: #f0f0f0;
-			}
-
-			button:disabled {
-				opacity: 0.45;
-				cursor: not-allowed;
-			}
-
-			.primary {
-				background: #e8f0fe;
-				border-color: #adc7ff;
-			}
-
-			.danger {
-				background: #fde8e8;
-				border-color: #f5b7b1;
-			}
-
-			.private-btn {
-				background: #f3e8ff;
-				border-color: #d8b4fe;
-			}
-
-			.public-btn {
-				background: #e8f7ed;
-				border-color: #a8dab5;
-			}
-
-			.omni-pill {
-				display: inline-block;
-				padding: 3px 9px;
-				border-radius: 999px;
-				font-size: 12px;
-				margin: 2px 4px 2px 0;
-				background: #eee;
-				color: #444;
-			}
-
-			.omni-pill.running,
-			.omni-pill.public {
-				background: #e8f7ed;
-				color: #137333;
-			}
-
-			.omni-pill.private {
-				background: #f3e8ff;
-				color: #6b21a8;
-			}
-
-			.omni-pill.stopped {
-				background: #f1f3f4;
-				color: #5f6368;
-			}
-
-			.status-row {
-				line-height: 1.9;
-				font-size: 14px;
-				word-break: break-all;
-			}
-
-			#jitsiContainer {
-				width: 100%;
-				min-height: 560px;
-				background: #111;
-				border-radius: 12px;
-				overflow: hidden;
-			}
-
-			pre {
-				background: #111;
-				color: #eee;
-				padding: 12px;
-				white-space: pre-wrap;
-				min-height: 220px;
-				max-height: 320px;
-				overflow-y: auto;
-				border-radius: 10px;
-				font-size: 13px;
-			}
-
-			.hint {
-				font-size: 13px;
-				color: #555;
-				line-height: 1.5;
-			}
-
-			code {
-				background: #f1f3f4;
-				padding: 1px 4px;
-				border-radius: 4px;
-			}
-
-			.small-code {
-				display: block;
-				background: #f1f3f4;
-				border-radius: 8px;
-				padding: 8px;
-				font-size: 12px;
-				line-height: 1.5;
-				word-break: break-all;
-			}
-		</style>
-	</head>
-
-	<body>
-		<div id="omniAgentRoot">
-			<h1>OmniObserve Audio Agent</h1>
-
-			<div class="omni-layout">
-				<div>
-					<div class="omni-card">
-						<h3>Config</h3>
-
-						<div class="omni-grid">
-							<div>
-								<label for="roomNameInput">Room Name / Session ID</label>
-								<input id="roomNameInput" />
-							</div>
-
-							<div>
-								<label for="jitsiUrlInput">Jitsi URL</label>
-								<input id="jitsiUrlInput" />
-							</div>
-
-								<div>
-									<label for="apiWsUrlInput">Audio WebSocket URL</label>
-									<input id="apiWsUrlInput" placeholder="Leave blank to auto-generate from roomName + userId" />
-								</div>
-
-								<div>
-									<label for="transcriptWsUrlInput">Transcript WebSocket URL</label>
-									<input id="transcriptWsUrlInput" placeholder="Leave blank to auto-generate from roomName + userId" />
-								</div>
-	
-								<div>
-									<label for="userIdInput">User ID / Participant ID</label>
-									<input id="userIdInput" />
-							</div>
-
-							<div>
-								<label for="displayNameInput">Display Name</label>
-								<input id="displayNameInput" />
-							</div>
-						</div>
-
-          <p class="hint">
-            如果 <code>Audio WebSocket URL</code> 留空，前端會自動使用：
-            <span id="computedWsUrl" class="small-code"></span>
-          </p>
+      .omni-pill {
+        font-weight: 600;
+        padding: 3px 6px;
+        border-radius: 6px;
+      }
+      .private {
+        color: #6b21a8;
+        background: #faf5ff;
+      }
+      .stopped {
+        background: #f1f5f9;
+        color: #475569;
+      }
+      .step {
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+      }
+      .omni-pill {
+        font-size: 14px;
+      }
+      #recovery {
+        font-size: 14px;
+      }
+      #checklistTitle {
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+      header p {
+        text-wrap: balance;
+      }
+      #testResult span {
+        display: inline-block;
+        max-width: 100%;
+      }
+      .service {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 6px;
+        border-top: 1px solid #e2e8f0;
+        padding-block: 5px;
+        align-items: center;
+      }
+      .service:has(.primary) {
+        background: #f8fafc;
+        /* The mark sits outside the column, so the texts and buttons of all rows stay aligned. */
+        margin-inline: -9px;
+        padding-inline: 6px 9px;
+        border-left: 3px solid #0f172a;
+      }
+      .service button {
+        min-width: 9rem;
+        grid-column: 2;
+        grid-row: 1 / 3;
+        font-size: 13px;
+        padding-inline: 6px;
+      }
+      .service p {
+        font-size: 13px;
+      }
+      /* While the checklist is shown it already says all of this once. */
+      .test:has(#recovery:not([hidden])) #jitsiStatus,
+      .test:has(#recovery:not([hidden])) .row:has(#agentStatus.stopped) {
+        display: none;
+      }
+      #connectionSummary {
+        font-size: 14px;
+        color: #334155;
+      }
+      #jitsiFailure {
+        color: #334155;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .row:has(#jitsiStatus[hidden] + #agentStatus[hidden]) {
+        display: none;
+      }
+      .service strong {
+        color: #475569;
+      }
+      .service .failed {
+        color: #991b1b;
+      }
+      .service p:empty {
+        display: none;
+      }
+      .modes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+      }
+      .modes button[aria-pressed="true"] {
+        background: #e7e8ea;
+        border-color: #0f172a;
+      }
+      @media (max-width: 365px) {
+        .service p {
+          grid-column: 1 / -1;
+        }
+        .service button {
+          grid-row: 1;
+        }
+      }
+      code {
+        font-size: 13px;
+        color: #475569;
+      }
+      #jitsiContainer:empty {
+        background: #f8fafc;
+        color: #475569;
+        font-size: 14px;
+        padding: 24px;
+        text-align: center;
+        border: 1px dashed #cbd5e1;
+        border-radius: 6px;
+      }
+      #jitsiContainer:empty::before {
+        content: attr(data-placeholder);
+      }
+      iframe {
+        width: 100%;
+        display: block;
+        border: none;
+      }
+      #meetingNotice:empty {
+        display: none;
+      }
+      summary {
+        font-size: 14px;
+        cursor: pointer;
+        line-height: 44px;
+        font-weight: 600;
+      }
+      .brand {
+        margin: 0 0 4px;
+        font-weight: 600;
+      }
+      .test {
+        border-top: 3px solid #0f172a;
+        gap: 12px;
+      }
+      #testResult {
+        font-size: 18px;
+        line-height: 1.4;
+      }
+      /* One result pattern on all four pages: the heading and the top edge carry the verdict. */
+      .test[data-state="idle"] {
+        border-top-color: #94a3b8;
+      }
+      .test[data-state="fail"] {
+        border-top-color: #b91c1c;
+      }
+      .test[data-state="fail"] #testResult {
+        color: #991b1b;
+      }
+      .test[data-state="warn"] {
+        border-top-color: #b45309;
+      }
+      .test[data-state="warn"] #testResult {
+        color: #92400e;
+      }
+      .test[data-state="pass"] {
+        border-top-color: #047857;
+      }
+      .test[data-state="pass"] #testResult {
+        color: #065f46;
+      }
+      .events {
+        grid-column: 1 / -1;
+      }
+      @media (max-height: 480px) {
+        header .brand {
+          display: none;
+        }
+        header p {
+          margin-top: 2px;
+        }
+        section {
+          padding: 12px;
+        }
+      }
+      .level {
+        border-top: 1px solid #e2e8f0;
+        padding-top: 12px;
+      }
+      .level output {
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+        color: #475569;
+      }
+      progress {
+        display: block;
+        margin-top: 6px;
+        accent-color: #047857;
+        width: 100%;
+        height: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="omniAgentRoot">
+      <header>
+        <p class="brand">OmniObserve 音訊測試</p>
+        <h1>整合音訊</h1>
+        <p>測試公開發言或悄悄話。請允許瀏覽器使用麥克風。</p>
+      </header>
+      <div class="layout">
+        <div class="stack">
+          <section class="stack test">
+            <strong id="testResult" role="status">測試結果 · 尚未測試</strong>
+            <div id="recovery" role="region" aria-labelledby="checklistTitle" hidden>
+              <h2 id="checklistTitle">連線檢查清單</h2>
+              <div class="service" data-service="會議程式">
+                <div>會議程式 · <strong></strong></div>
+                <p></p>
+                <button id="retryBtn">重新載入 Jitsi 程式</button>
+              </div>
+              <div class="service" data-service="音訊服務">
+                <div>音訊服務 · <strong></strong></div>
+                <p></p>
+                <button id="audioSettingsBtn">檢查音訊網址</button>
+              </div>
+              <div class="service" data-service="逐字稿">
+                <div>逐字稿 · <strong></strong></div>
+                <p></p>
+                <button id="transcriptSettingsBtn">檢查逐字稿網址</button>
+              </div>
+              <div class="service" data-service="麥克風">
+                <div>麥克風 · <strong></strong></div>
+                <p></p>
+                <button id="retryMicBtn">重試麥克風</button>
+              </div>
+            </div>
+            <div role="status" id="meetingNotice" class="notice">正在載入音訊測試程式…</div>
+            <p id="testTarget"><span id="currentInfo"></span><span id="meetingDestination"></span><span id="pendingDestination"></span></p>
+            <div class="row">
+              <span id="jitsiStatus" class="omni-pill stopped">未加入</span>
+              <span id="agentStatus" class="omni-pill stopped">已停止</span>
+            </div>
+            <p id="micInfo" hidden>會議麥克風 <span id="jitsiMicStatus" class="omni-pill stopped">靜音</span></p>
+            <div id="connectionSummary" hidden></div>
+            <div class="actions">
+              <button id="joinBtn" disabled class="primary">開始測試（加入 Jitsi 會議）</button>
+              <button id="leaveBtn" disabled>離開會議</button>
+            </div>
+            <div class="actions">
+              <button id="startModeBtn" disabled>等待加入會議</button>
+              <button id="independentBtn" disabled>單獨開始悄悄話測試</button>
+              <button id="refreshMicBtn" disabled>更新麥克風狀態</button>
+              <button id="stopAgentBtn" disabled>停止測試</button>
+            </div>
+            <div class="row step">
+              <h2 id="modeTitle">選擇發言模式</h2>
+            </div>
+            <div class="actions modes" role="group" aria-labelledby="modeTitle">
+              <button id="publicModeBtn" disabled>公開發言</button>
+              <button id="privateModeBtn" disabled>悄悄話</button>
+            </div>
+            <p>公開發言需加入會議並開啟會議麥克風。悄悄話會將會議麥克風靜音，也可單獨測試。</p>
+            <div class="level">
+              <div class="row">
+                <h2 id="levelTitle">麥克風峰值</h2>
+                <output id="levelLabel" aria-live="off">等待音訊</output>
+              </div>
+              <progress id="level" aria-labelledby="levelTitle" value="0" max="1"></progress>
+            </div>
+          </section>
         </div>
+        <div class="stack">
+          <section class="stack">
+            <h2>Jitsi 會議</h2>
+            <div id="jitsiContainer" data-placeholder="加入會議後，這裡會顯示 Jitsi 畫面。"></div>
+            <p id="jitsiFailure" hidden>會議未加入。悄悄話可單獨測試。</p>
+          </section>
+          <section class="stack">
+            <h2 id="settingsTitle">連線設定</h2>
+            <div class="fields">
+              <label class="wide">
+                會議名稱
+                <input id="roomNameInput" />
+              </label>
+              <label class="wide">
+                Jitsi 會議網址
+                <textarea id="jitsiUrlInput" rows="3" spellcheck="false" autocapitalize="off"></textarea>
+              </label>
+              <label>
+                參與者編號
+                <input id="userIdInput" />
+              </label>
+              <label>
+                顯示名稱
+                <input id="displayNameInput" />
+              </label>
+            </div>
+            <details>
+              <summary>進階設定 · WebSocket</summary>
+              <div class="stack">
+                <label>
+                  音訊網址
+                  <input id="apiWsUrlInput" placeholder="留空自動產生" />
+                </label>
+                <label>
+                  逐字稿網址
+                  <input id="transcriptWsUrlInput" placeholder="留空自動產生" />
+                </label>
+                <p>
+                  使用的音訊網址
+                  <br />
+                  <code id="computedWsUrl"></code>
+                </p>
+                <p>
+                  瀏覽器麥克風來源與範圍
+                  <br />
+                  <code>source=browser_public · scope=public</code>
+                  <br />
+                  <code>source=browser_private · scope=private</code>
+                </p>
+              </div>
+            </details>
+            <button id="applyConfigBtn" disabled>套用設定</button>
+          </section>
+        </div>
+        <section class="events">
+          <div class="row">
+            <h2>事件紀錄</h2>
+            <button id="clearLogBtn">清除紀錄</button>
+          </div>
+          <pre tabindex="0" id="log" role="region" aria-label="技術紀錄"></pre>
+        </section>
+      </div>
+    </main>
+    <script>
+      // Colours the result card from its verdict; the wording stays the only source of truth.
+      (() => {
+        const result = document.getElementById("testResult");
+        const card = result.closest(".test");
+        const update = () => {
+          const text = result.textContent;
+          const level = document.getElementById("levelLabel") || document.getElementById("volume");
+          if (text.includes("未通過") && level.textContent === "等待音訊") level.textContent = "未啟動";
+          if (text.includes("測試中") && ["未啟動", "已停止"].includes(level.textContent)) level.textContent = "等待音訊";
+          card.dataset.state = text.includes("未通過") ? "fail" : /但|未收到/.test(text) ? "warn" : text.includes("通過") ? "pass" : text.includes("測試中") ? "running" : "idle";
+        };
+        new MutationObserver(update).observe(result, { childList: true, characterData: true, subtree: true });
+        update();
+      })();
+    </script>
+    <script>
+      // Display the existing PCM peak only while samples are arriving.
+      const levelBar = document.getElementById("level");
+      const levelLabel = document.getElementById("levelLabel");
+      let resetLevel;
+      function showLevel(peak) {
+        levelBar.value = peak;
+        levelLabel.textContent = (100 * peak).toFixed(1) + "%";
+        clearTimeout(resetLevel);
+        resetLevel = setTimeout(() => {
+          levelBar.value = 0;
+          levelLabel.textContent = document.querySelector(".test").dataset.state === "fail" ? "已停止" : "等待音訊";
+        }, 800);
+      }
+      function microphoneFailure(error) {
+        if (!window.isSecureContext) return "無法使用麥克風，請以 HTTPS 或 localhost 開啟。";
+        if (!navigator.mediaDevices?.getUserMedia) return "瀏覽器不支援麥克風存取，請更換瀏覽器。";
+        switch (error.name) {
+          case "NotFoundError":
+          case "DevicesNotFoundError":
+            return "找不到麥克風，請連接裝置後再試。";
+          case "NotAllowedError":
+          case "SecurityError":
+            return "麥克風權限遭拒，請在網站與系統設定中允許存取。";
+          case "NotReadableError":
+          case "TrackStartError":
+            return "無法讀取麥克風，請檢查裝置或關閉其他錄音程式。";
+          case "SyntaxError":
+            return "連線網址格式錯誤，請檢查音訊服務網址。";
+          default:
+            return "音訊初始化失敗，請檢查裝置與事件紀錄。";
+        }
+      }
+      function agentLoadError() {
+        const status = document.getElementById("meetingNotice");
+        status.className = "notice error";
+        status.textContent = "音訊測試程式載入失敗，請檢查網路。";
+        document.getElementById("testResult").textContent = "測試結果 · 未通過：測試程式";
+        const retry = document.createElement("button");
+        retry.textContent = "重新載入音訊程式";
+        retry.className = "primary";
+        retry.onclick = () => location.reload();
+        status.after(retry);
+        document.getElementById("jitsiContainer").hidden = true;
+      }
+      window.OMNI_DEFAULTS = {
+        roomName: "lost-at-sea",
+        jitsiBaseUrl: "https://meet.omni.observe.tw",
 
-					<div class="omni-card">
-						<h3>Status</h3>
+        // ws://localhost:8000/sessions/{roomName}/audio-stream?participant_id={userId}
+        //   apiBaseWsUrl: "ws://localhost:8000",
 
-						<div class="status-row">
-							Current:
-							<span id="currentInfo"></span>
-						</div>
+        apiBaseWsUrl: location.protocol === "https:" ? "wss://ai.omni.observe.tw" : "ws://" + window.location.hostname + ":8001",
 
-						<div class="status-row">
-							Mode:
-							<span id="modeStatus" class="omni-pill public">public</span>
-						</div>
+        transcriptBaseWsUrl: location.protocol === "https:" ? "wss://ai.omni.observe.tw" : "ws://" + window.location.hostname + ":8000",
 
-						<div class="status-row">
-							Jitsi:
-							<span id="jitsiStatus" class="omni-pill stopped">not joined</span>
-						</div>
+        userId: "user_001",
+        displayName: "User 001",
 
-						<div class="status-row">
-							Jitsi Mic:
-							<span id="jitsiMicStatus" class="omni-pill stopped">muted</span>
-						</div>
+        mode: "public",
+        autoJoin: true,
+      };
+    </script>
 
-						<div class="status-row">
-							Browser Mic Agent:
-							<span id="agentStatus" class="omni-pill stopped">stopped</span>
-						</div>
-					</div>
-
-					<div class="omni-card">
-						<h3>Controls</h3>
-
-						<button id="applyConfigBtn">Apply Settings</button>
-						<button id="joinBtn" class="primary">Join Jitsi Meeting</button>
-						<button id="leaveBtn" class="danger" disabled>Leave Meeting</button>
-
-						<hr />
-
-						<button id="publicModeBtn" class="public-btn">Switch to Public Mode</button>
-						<button id="privateModeBtn" class="private-btn">Switch to Private Mode</button>
-
-						<hr />
-
-						<button id="refreshMicBtn">Refresh Jitsi Mic Status</button>
-						<button id="stopAgentBtn" disabled>Stop Browser Mic Agent</button>
-						<button id="clearLogBtn">Clear Log</button>
-
-						<p class="hint">
-							Public mode：不從 Jitsi 取得音訊，而是把這個參與者的
-							<code>browser microphone</code>
-							送成
-							<code>source=browser_public</code>
-							、
-							<code>scope=public</code>
-							。只有當 Jitsi 麥克風是開啟狀態才會送。
-							<br />
-							Private mode：會自動 mute Jitsi 麥克風，並把這個參與者的
-							<code>browser microphone</code>
-							送成
-							<code>source=browser_private</code>
-							、
-							<code>scope=private</code>
-							。
-						</p>
-					</div>
-				</div>
-
-				<div>
-					<div class="omni-card">
-						<h3>Jitsi Meeting</h3>
-						<div id="jitsiContainer"></div>
-					</div>
-
-					<div class="omni-card">
-						<h3>Log</h3>
-						<pre id="log"></pre>
-					</div>
-				</div>
-			</div>
-		</div>
-
-  <script>
-    window.OMNI_DEFAULTS = {
-      roomName: "lost-at-sea",
-      jitsiBaseUrl: "https://meet.omni.observe.tw",
-
-      // ws://localhost:8000/sessions/{roomName}/audio-stream?participant_id={userId}
-    //   apiBaseWsUrl: "ws://localhost:8000",
-
-    apiBaseWsUrl:
-      location.protocol === "https:"
-        ? "wss://ai.omni.observe.tw"
-        : "ws://" + window.location.hostname + ":8001",
-
-    transcriptBaseWsUrl:
-      location.protocol === "https:"
-        ? "wss://ai.omni.observe.tw"
-        : "ws://" + window.location.hostname + ":8000",
-        
-      userId: "user_001",
-      displayName: "User 001",
-
-				mode: "public",
-				autoJoin: true
-			};
-		</script>
-
-		<script src="./omni_agent_gateway.js"></script>
-	</body>
+    <script src="./omni_agent_gateway.js" onerror="agentLoadError()"></script>
+  </body>
 </html>

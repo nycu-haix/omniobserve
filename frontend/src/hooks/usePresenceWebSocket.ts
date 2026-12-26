@@ -6,7 +6,7 @@ function getWsBaseUrl() {
 	return (import.meta.env.VITE_WS_BASE_URL as string | undefined) || `${protocol}://${window.location.host}`;
 }
 
-export function usePresenceWebSocket(sessionId: string, participantId?: string, displayName?: string) {
+export function usePresenceWebSocket(sessionId: string, participantId?: string, displayName?: string, reconnectKey = 0) {
 	const [isConnected, setIsConnected] = useState(false);
 	const [participants, setParticipants] = useState<ParticipantPresence[]>([]);
 	const retryCountRef = useRef(0);
@@ -15,6 +15,7 @@ export function usePresenceWebSocket(sessionId: string, participantId?: string, 
 
 	useEffect(() => {
 		let disposed = false;
+		retryCountRef.current = 0;
 
 		const connect = () => {
 			if (!sessionId || !participantId || disposed) {
@@ -76,7 +77,7 @@ export function usePresenceWebSocket(sessionId: string, participantId?: string, 
 			socketRef.current = null;
 			setParticipants([]);
 		};
-	}, [displayName, participantId, sessionId]);
+	}, [displayName, participantId, reconnectKey, sessionId]);
 
 	return { isConnected, participants };
 }
