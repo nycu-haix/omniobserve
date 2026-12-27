@@ -800,16 +800,16 @@ async def _publish_public_context_matches(
     for match in matches:
         matches_by_user.setdefault(str(match.user_id), []).append(match)
 
-    delivered_count = 0
     board_participant_ids = board_manager.get_participants(session_id)
     target_participant_ids = [
         target_participant_id
         for target_participant_id in board_participant_ids
         if _is_participant_ranking_subject(session_id, target_participant_id)
     ]
-    for target_participant_id in target_participant_ids:
+
+    async def send_matches(target_participant_id: str) -> bool:
         user_matches = matches_by_user.get(target_participant_id, [])
-        sent = await board_manager.send_to(
+        return await board_manager.send_to(
             session_id,
             target_participant_id,
             {
@@ -828,8 +828,9 @@ async def _publish_public_context_matches(
                 },
             },
         )
-        if sent:
-            delivered_count += 1
+
+    # Wait for every board before updating NOW, without queuing one socket behind another.
+    delivered_count = sum(await asyncio.gather(*(send_matches(uid) for uid in target_participant_ids)))
 
     timestamp_ms = _now_ms()
     next_state = {

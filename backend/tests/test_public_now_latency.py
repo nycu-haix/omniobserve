@@ -1,3 +1,4 @@
+import asyncio
 import unittest
 from contextlib import nullcontext
 from unittest.mock import AsyncMock, Mock, patch
@@ -58,6 +59,36 @@ class PublicNowLatencyMessageTests(unittest.TestCase):
 
 
 class PublicNowPublicationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_independent_board_sends_overlap_and_keep_matches_private(self) -> None:
+        room = "latency-room"
+        self.addCleanup(session_public_context_state.pop, room, None)
+        received = {}
+        started_at_completion = []
+
+        async def send(session_id, participant_id, message):
+            received[participant_id] = message["payload"]["matches"]
+            await asyncio.sleep(0)
+            started_at_completion.append(len(received))
+            return participant_id == "1"
+
+        with (
+            patch.object(realtime.board_manager, "get_participants", return_value=["1", "2"]),
+            patch.object(realtime.board_manager, "send_to", send),
+            patch.object(realtime.admin_manager, "broadcast") as broadcast,
+        ):
+            state = await realtime._publish_public_context_matches(
+                room,
+                matches=[realtime.PublicContextMatch(idea_block_id=3, user_id=1, reason="synthetic")],
+                source="auto",
+            )
+
+        self.assertEqual(started_at_completion, [2, 2])
+        self.assertEqual(received["1"][0]["ideaBlockId"], "3")
+        self.assertEqual(received["2"], [])
+        self.assertEqual(state["delivered_count"], 1)
+        self.assertEqual(state["target_participant_count"], 2)
+        broadcast.assert_awaited_once()
+
     async def test_admin_and_latency_events_include_board_send_time(self) -> None:
         room = "latency-room"
         for cache in (session_public_context_state, realtime._public_context_windows, realtime.session_phases):
