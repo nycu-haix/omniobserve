@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { roomCue, type RoomSnapshot } from "./cues";
 import type { Lab } from "./lab/types";
+import type { Player } from "./useSounds";
 export interface Person {
 	id: string;
 	name: string;
@@ -46,7 +48,7 @@ if (!setup && path !== "new" && location.hash.startsWith("#host=")) {
 	if (/^[0-9a-f-]{36}$/.test(key)) sessionStorage.setItem("meet-key:" + path, key);
 }
 const url = (code: string) => location.origin + "/meet/" + code;
-export function useSession(notify: (text: string) => void, stop: (kind: "screen" | "audio" | "video") => void) {
+export function useSession(notify: (text: string) => void, stop: (kind: "screen" | "audio" | "video") => void, player: Player) {
 	const socket = useRef<WebSocket | null>(null);
 	const [state, setState] = useState(initial);
 	const [code, setCode] = useState(path);
@@ -68,6 +70,15 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 	);
 	useEffect(() => {
 		let room = roomCode();
+		let previous: RoomSnapshot = initial;
+		function update(next: State) {
+			const cue = roomCue(previous, next);
+			if (!["in", "lobby", "waiting", "offline"].includes(next.status)) player.finish(cue);
+			else if (cue) void player.play(cue);
+			const { status, id, host, people, waiting } = next;
+			previous = { status, id, host, people, waiting };
+			setState(next);
+		}
 		const key = sessionStorage.getItem((setup ? "meet-owner:" : "meet-key:") + room) || crypto.randomUUID();
 		const hostKey = setup ? sessionStorage.getItem("meet-key:" + room) || crypto.randomUUID() : undefined;
 		let closed = false,
@@ -109,13 +120,18 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 					}
 					retry = 0;
 
-					setState({ ...initial, ...msg });
+					update({ ...initial, ...msg });
 				} else if (msg.type === "labError") {
 					notify(msg.text);
 				} else if (msg.type === "mute") {
 					stop("audio");
 					notify("主辦人已將你的麥克風靜音");
+					void player.play("mute");
 				} else {
+					if (previous.status === "in" && msg.id !== previous.id && msg.id !== "anonymous") {
+						if (msg.type === "chat") void player.play("chat");
+						if (msg.type === "reactions") void player.play("reaction");
+					}
 					const m = { ...msg, at: Date.now(), time: new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" }), key: ++serial };
 					if (msg.type === "chat") chat(list => [...list.slice(-499), m]);
 					if (msg.type === "reactions") {
@@ -127,8 +143,9 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 			ws.onclose = () => {
 				if (closed) return;
 
-				setState({ ...initial, status: "offline" });
+				update({ ...initial, status: "offline" });
 				if (retry++ < 6) timer = window.setTimeout(open, Math.min(6000, 800 * retry));
+				else player.close();
 			};
 		}
 		function dispose() {
@@ -148,7 +165,7 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 			dispose();
 			window.removeEventListener("pagehide", dispose);
 		};
-	}, [round, notify, send, stop]);
+	}, [round, notify, send, stop, player]);
 	function leave() {
 		if (socket.current) {
 			socket.current.onclose = null;
@@ -158,13 +175,15 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 		socket.current?.close();
 		chat([]);
 		react([]);
-		setState({ ...initial, status: "left" });
+		const next: State = { ...initial, status: "left" };
+		player.finish(roomCue(state, next));
+		setState(next);
 	}
 	function join() {
 		const clean = name.trim();
 		if (!clean) return;
 		sessionStorage.setItem("meet-name:" + code, clean);
-		send("join", { name: clean });
+		if (send("join", { name: clean })) player.begin();
 	}
 	function rejoin() {
 		setState(initial);
@@ -172,6 +191,6 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 		react([]);
 		again(r => r + 1);
 	}
-	return { state, code, link: url(code), name, setName, messages, reactions, send, leave, join, rejoin };
+	return { state, player, code, link: url(code), name, setName, messages, reactions, send, leave, join, rejoin };
 }
 export type Session = ReturnType<typeof useSession>;
