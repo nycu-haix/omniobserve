@@ -1,3 +1,5 @@
+import type { AsrIdentity } from "../asr";
+
 export type Direction = "up" | "down";
 export type Basis = "cost" | "time" | "access" | "risk" | "other";
 export type LabConfig = {
@@ -55,6 +57,7 @@ export type WorkspaceProps = {
 	seed?: Idea;
 	messages?: Entry[];
 	privateInput?: boolean;
+	asr?: AsrIdentity;
 	lockMic?: (locked: boolean) => void;
 };
 export type LabEvent = { at: number; type: string; idea?: string; detail?: string };

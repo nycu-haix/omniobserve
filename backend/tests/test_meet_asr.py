@@ -1,0 +1,164 @@
+"""The meeting-only ASR channel never broadcasts or persists results."""
+import asyncio
+import json
+import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from starlette.websockets import WebSocket, WebSocketState
+
+from app.routes.meet import Peer, Room, meeting_asr, rooms
+from app.services import meet_asr
+
+
+class Worker:
+    def __init__(self):
+        self.eof = asyncio.Event()
+        self.messages = iter([
+            dict(type="config", useAudioWorklet=True, mode="full"),
+            dict(lines=[dict(speaker=1, text="今天")], buffer_transcription="早上"),
+            dict(lines=[dict(speaker=1, text="今天"), dict(speaker=-2, text="..."),
+                        dict(speaker=1, text="下午<|2.38|>")]),
+            dict(type="ready_to_stop"),
+        ])
+
+    async def recv(self):
+        msg = next(self.messages)
+        if msg.get("lines") and len(msg["lines"]) > 1:
+            await self.eof.wait()
+        return json.dumps(msg)
+
+    async def send(self, frame):
+        if not frame:
+            self.eof.set()
+
+
+class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.room = Room("owner")
+        self.peer = Peer(AsyncMock(), "secret", status="in")
+        self.room.peers[self.peer.id] = self.peer
+        self.enterContext(patch.dict(rooms, {"test": self.room}))
+        self.enterContext(patch.object(meet_asr, "WORKER", "ws://worker/asr"))
+        self.connect = self.enterContext(patch.object(meet_asr, "connect"))
+        self.worker = Worker()
+        self.connect.return_value.__aenter__.return_value = self.worker
+
+    async def run_stream(self, frames=(), **overrides):
+        socket = AsyncMock()
+        hello = {"key": self.peer.key, "id": self.peer.id, "mode": "captions", **overrides}
+        socket.receive_text.return_value = json.dumps(hello)
+        pending = asyncio.Queue()
+        for message in [
+            *[dict(type="websocket.receive", bytes=frame) for frame in frames],
+            dict(type="websocket.receive", text='{"type":"stop"}'),
+        ]:
+            pending.put_nowait(message)
+        socket.receive.side_effect = pending.get
+        await asyncio.wait_for(meeting_asr(socket, "test"), 2)
+        self.assertFalse(self.peer.streams)
+        self.peer.socket.send_json.assert_not_called()
+        return socket.close.call_args.kwargs["code"], [call.args[0] for call in socket.send_json.call_args_list]
+
+    async def test_scope(self):
+        for fields in (dict(id="fake"), dict(key="other"), dict(mode="unknown"), dict(mode="dictation")):
+            self.assertEqual(await self.run_stream(**fields), (1008, []))
+        self.room.lab = SimpleNamespace(epoch="now")
+        self.assertEqual(await self.run_stream(mode="dictation", epoch="old"), (1008, []))
+        self.peer.mic = True
+        self.assertEqual(await self.run_stream(mode="dictation", epoch="now"), (1008, []))
+        self.peer.status = "waiting"
+        self.assertEqual(await self.run_stream(), (1008, []))
+        self.connect.assert_not_called()
+
+    async def test_private_release_waits_for_revised_final(self):
+        self.room.lab = SimpleNamespace(epoch="now")
+        code, events = await self.run_stream([b"\x00\x20" * 1024], mode="dictation", epoch="now")
+        self.assertEqual(code, 1000)
+        self.assertTrue(self.worker.eof.is_set())
+        self.assertEqual([event["type"] for event in events], ["ready", "final", "done"])
+        self.assertEqual(events[-2]["text"], "今天下午")
+
+    async def test_silence_flushes_caption_once(self):
+        code, events = await self.run_stream([b"\x00\x20" * 1024] + [bytes(2048)] * 22)
+        self.assertEqual(code, 1000)
+        self.assertEqual([e["type"] for e in events], ["ready", "partial", "partial", "final", "done"])
+        self.assertEqual(events[-2]["text"], "今天下午")
+        self.connect.assert_called_once()
+
+    async def test_room_revoked_during_decode(self):
+        async def revoke(frame):
+            if not frame:
+                self.room.drop(self.peer)
+                self.worker.eof.set()
+        self.worker.send = revoke
+        code, events = await self.run_stream([b"\x00\x20" * 1024])
+        self.assertEqual(code, 1008)
+        self.assertFalse(any(e["type"] in ("final", "done") for e in events))
+
+    async def test_silent_or_invalid_audio_never_reaches_worker(self):
+        self.assertEqual((await self.run_stream([bytes(2048)]))[0], 1000)
+        self.assertEqual((await self.run_stream([bytes(2049)]))[0], 1008)
+        self.connect.assert_not_called()
+
+    async def test_cancel_during_finalization_releases_private_slot_for_retry(self):
+        self.room.lab = SimpleNamespace(epoch="now")
+        socket = AsyncMock()
+        socket.receive_text.return_value = json.dumps(dict(
+            key=self.peer.key, id=self.peer.id, mode="dictation", epoch="now"))
+        pending = asyncio.Queue()
+        socket.receive.side_effect = pending.get
+        pending.put_nowait(dict(type="websocket.receive", bytes=b"\x00\x20" * 1024))
+        pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+        draining = asyncio.Event()
+
+        async def delayed(frame):
+            if not frame:
+                draining.set()
+        closing, closed = asyncio.Event(), asyncio.Event()
+
+        async def close(*args):
+            closing.set()
+            await closed.wait()
+
+        self.connect.return_value.__aexit__.side_effect = close
+        self.worker.send = delayed
+        task = asyncio.create_task(meeting_asr(socket, "test"))
+        await asyncio.wait_for(draining.wait(), 1)
+        socket.client_state = WebSocketState.DISCONNECTED
+        pending.put_nowait(dict(type="websocket.disconnect"))
+        await asyncio.wait_for(closing.wait(), 1)
+        try:
+            self.assertEqual((await self.run_stream(mode="dictation", epoch="now"))[0], 1000)
+        finally:
+            closed.set()
+            await asyncio.wait_for(task, 1)
+        self.connect.return_value.__aexit__.assert_awaited_once()
+        socket.close.assert_not_awaited()
+
+    async def test_caption_disconnect_skips_second_close(self):
+        socket = AsyncMock()
+        socket.receive_text.return_value = json.dumps(dict(key=self.peer.key, id=self.peer.id, mode="captions"))
+        socket.receive.return_value = dict(type="websocket.disconnect")
+        await asyncio.wait_for(meeting_asr(socket, "test"), 1)
+        socket.close.assert_not_awaited()
+        self.assertFalse(self.peer.streams)
+
+    async def test_client_closes_after_done_before_server_close(self):
+        pending = asyncio.Queue()
+        hello = dict(key=self.peer.key, id=self.peer.id, mode="captions")
+        pending.put_nowait(dict(type="websocket.connect"))
+        for data in (hello, {"type": "stop"}):
+            pending.put_nowait(dict(type="websocket.receive", text=json.dumps(data)))
+        events = []
+
+        async def send(message):
+            if message["type"] == "websocket.close":
+                raise BrokenPipeError()
+            if message["type"] == "websocket.send":
+                events.append(json.loads(message["text"])["type"])
+
+        socket = WebSocket({"type": "websocket"}, pending.get, send)
+        await asyncio.wait_for(meeting_asr(socket, "test"), 1)
+        self.assertEqual(events, ["ready", "done"])
+        self.assertFalse(self.peer.streams)

@@ -23,6 +23,7 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set
         POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-omniobserve}
+      MEET_ASR_URL: ws://whisper-0:8000/asr?language=zh&mode=full
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://opencode.ai/zen/go/v1}
       OPENAI_MODEL: ${OPENAI_MODEL:-qwen3.6-plus}
@@ -45,6 +46,7 @@ services:
     networks:
     - default
     - embeddings
+    - inference
     build:
       context: ../backend
   frontend:
@@ -64,3 +66,6 @@ networks:
   embeddings:
     external: true
     name: omniobserve-embeddings
+  inference:
+    external: true
+    name: omniobserve-inference

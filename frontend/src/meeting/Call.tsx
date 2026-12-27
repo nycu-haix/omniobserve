@@ -57,8 +57,10 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 	const trigger = useRef<HTMLElement | null>(null);
 	const focus = useRef<HTMLElement | null>(null);
 	const held = useRef(false);
+	const asr = { room: s.code, id: state.id };
 	const cc = useCaptions(
-		[...c.remote.filter(t => t.track.kind === "audio" && state.people.some(p => p.mic && p.endpoint === t.id)).map(t => t.track), ...(d.tracks.audio ? [d.tracks.audio] : [])],
+		asr,
+		[...c.remote.filter(t => t.track.kind === "audio" && state.people.some(p => p.mic && p.endpoint === t.id)).map(t => t.track), ...(!privateInput && d.tracks.audio ? [d.tracks.audio] : [])],
 		notify,
 		!!state.features?.transcript
 	);
@@ -210,7 +212,8 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 							hand={!!self.hand}
 							raise={() => send("hand")}
 							chat={permissions.chat ? text => send("chat", { text }) : undefined}
-							privateInput={privateInput && !d.tracks.audio}
+							asr={asr}
+							privateInput={privateInput && !d.tracks.audio && !self.mic}
 							lockMic={lockMic}
 						/>
 					</Suspense>
@@ -233,19 +236,9 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 					{c.error ? <button onClick={c.retry}>無法連上影音服務 · 重試</button> : !c.endpoint ? "正在連接影音…" : <button onClick={() => d.stop("screen")}>你正在分享螢幕畫面 · 停止分享</button>}
 				</div>
 			)}
-			{cc.pack && (
-				<Modal title="裝置端字幕" close={() => cc.toggle(false)}>
-					<p>{cc.pack === "download" ? "瀏覽器需要安裝 " + cc.lang + " 語言包才能在本機辨識語音。" : cc.pack === "checking" ? "正在確認語言支援…" : "正在安裝語言包…"}</p>
-					{cc.pack === "download" && (
-						<button className="primary" onClick={() => cc.toggle(true, true)}>
-							安裝語言包
-						</button>
-					)}
-				</Modal>
-			)}
 			{cc.enabled && (
 				<div className="caption" aria-live="polite">
-					{cc.line || "字幕已開啟"}
+					{cc.line || "字幕已開啟 · 伺服器辨識"}
 				</div>
 			)}
 			{tray && tray !== "more" && (
@@ -266,11 +259,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 							{tray === "captions" ? (
 								<>
 									<button onClick={() => cc.toggle(!cc.enabled)}>{cc.enabled ? "關閉字幕" : "開啟字幕"}</button>
-									<select aria-label="字幕語言" value={cc.lang} onChange={e => cc.language(e.target.value)}>
-										<option value="zh-TW">中文（台灣）</option>
-										<option value="en-US">英文</option>
-										<option value="ja-JP">日文</option>
-									</select>
+									<small>中文 · OmniObserve 伺服器辨識</small>
 								</>
 							) : (
 								<DevicesRow d={d} only={tray} />

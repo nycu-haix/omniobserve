@@ -7,7 +7,9 @@ import time
 from dataclasses import dataclass, field
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocketState
 
+from app.services import meet_asr
 from app.services.meet_lab import Lab, LabError, now_ms, text as lab_text
 
 router = APIRouter()
@@ -31,6 +33,7 @@ class Peer:
     camera: bool = False
     sharing: bool = False
     hand: float = 0
+    streams: dict[str, WebSocket] = field(default_factory=dict)
 
     def public(self):
         return {k: getattr(self, k) for k in ("id", "name", "endpoint", "mic", "camera", "sharing", "hand")}
@@ -288,3 +291,45 @@ async def meeting(socket: WebSocket, room_id: str):
                     room.expiry = asyncio.get_running_loop().call_later(ROOM_TTL, rooms.pop, room_id, None)
                 else:
                     await room.publish()
+
+
+@router.websocket("/ws/meet/{room_id}/asr")
+async def meeting_asr(socket: WebSocket, room_id: str):
+    """Bind the result channel to a live participant. Never publish it to the room."""
+    await socket.accept()
+    try:
+        hello = await asyncio.wait_for(receive(socket), timeout=10)
+        room = rooms.get(room_id)
+        pid, mode = hello.get("id"), hello.get("mode")
+        if not room or not isinstance(pid, str) or mode not in ("captions", "dictation"):
+            raise ValueError()
+        peer = room.peers.get(pid)
+        if not peer or hello.get("key") != peer.key:
+            raise ValueError()
+
+        def check():
+            if room.ended or room.peers.get(pid) is not peer or peer.status != "in" or peer.key == room.owner:
+                raise ValueError()
+            if mode == "dictation" and (peer.mic or not room.lab or hello.get("epoch") != room.lab.epoch):
+                raise ValueError()
+
+        check()
+        previous = peer.streams.get(mode)
+        if previous and previous.client_state != WebSocketState.DISCONNECTED:
+            raise ValueError()
+        peer.streams[mode] = socket
+        try:
+            status = await meet_asr.stream(socket, check, mode)
+        finally:
+            # The worker close handshake may finish after a new hold has started.
+            if peer.streams.get(mode) is socket:
+                del peer.streams[mode]
+    except WebSocketDisconnect:
+        return
+    except (ValueError, KeyError, TimeoutError):
+        status = 1008
+    if status is not None:
+        try:
+            await socket.close(code=status)
+        except WebSocketDisconnect:
+            pass
