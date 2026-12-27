@@ -128,13 +128,13 @@ export function useSession(notify: (text: string) => void, stop: (kind: "screen"
 					notify("主辦人已將你的麥克風靜音");
 					void player.play("mute");
 				} else {
-					if (previous.status === "in" && msg.id !== previous.id && msg.id !== "anonymous") {
-						if (msg.type === "chat") void player.play("chat");
-						if (msg.type === "reactions") void player.play("reaction");
-					}
 					const m = { ...msg, at: Date.now(), time: new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" }), key: ++serial };
-					if (msg.type === "chat") chat(list => [...list.slice(-499), m]);
+					if (msg.type === "chat") {
+						if (previous.status === "in" && msg.id !== previous.id && msg.id !== "anonymous") void player.play("chat");
+						chat(list => [...list.slice(-499), m]);
+					}
 					if (msg.type === "reactions") {
+						player.reaction(msg.text, msg.id, previous.people.length);
 						react(list => [...list.slice(-12), m]);
 						window.setTimeout(() => react(list => list.filter(x => x !== m)), 4000);
 					}
