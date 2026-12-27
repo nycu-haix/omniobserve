@@ -593,13 +593,15 @@ export default function Workspace(room: WorkspaceProps) {
 								onChange={e => write({ ...draft, text: e.target.value })}
 								placeholder="先記下還沒說出口的理由…"
 							/>
-							{room.lockMic && (
+							{room.lockMic && room.asr && (
 								<button className="o-link" onClick={() => dictate(!dictating)}>
 									<Mic size={15} />
 									{dictating ? "結束口述模式，維持會議靜音" : "先關閉會議麥克風，改用私人口述"}
 								</button>
 							)}
-							{voice && room.privateInput && <Dictation key={draft.id} onText={extra => write(prev => ({ ...prev, text: (prev.text + extra).slice(0, 600) }))} />}
+							{voice && room.privateInput && room.asr && (
+								<Dictation key={draft.id} identity={room.asr} epoch={lab.epoch} onText={extra => write(prev => ({ ...prev, text: (prev.text + extra).slice(0, 600) }))} />
+							)}
 							<div className="o-inline">
 								{Object.entries(basisLabels).map(([b, title]) => (
 									<button key={b} className="o-chip" disabled={editingSignal} aria-pressed={draft.basis === b} onClick={() => write({ ...draft, basis: b as Basis })}>

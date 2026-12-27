@@ -26,7 +26,9 @@ export default function Configure({ current, apply, demo = false }: { current?: 
 					</a>
 				)}
 			</div>
-			<div className="o-info">以示意選項試用。私人草稿只在當前分頁。送出比對的標籤、主動分享的文字與投票會在會議伺服器暫存。小組中仍可能猜出身分。</div>
+			<div className="o-info">
+				以示意選項試用。私人草稿只留在當前分頁。{!demo && "私人口述由 OmniObserve 伺服器辨識。"}送出比對的標籤、主動分享的文字與投票會在會議伺服器暫存。小組中仍可能猜出身分。
+			</div>
 			<div className="o-inline">
 				{variants.map(([label, help, settings]) => (
 					<button key={label} className="o-chip" title={help} aria-pressed={Object.entries(settings).every(([k, v]) => cfg[k as keyof LabConfig] === v)} onClick={() => update(settings)}>

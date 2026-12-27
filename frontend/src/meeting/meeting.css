@@ -877,6 +877,9 @@
 		padding: 12px 14px 4px;
 	}
 	& .caption {
+		width: max-content;
+		pointer-events: none;
+		overflow-wrap: anywhere;
 		bottom: 145px;
 		font-size: 18px;
 		line-height: 26px;

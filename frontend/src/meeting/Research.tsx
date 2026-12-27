@@ -52,7 +52,7 @@ function Transcript({ lines, captions, enable }: { lines: Line[]; captions: bool
 			<h3>逐字稿</h3>
 			{!captions && (
 				<button className="action" onClick={enable}>
-					開啟裝置端字幕
+					開啟字幕（伺服器辨識）
 				</button>
 			)}
 			{lines.map(l => (

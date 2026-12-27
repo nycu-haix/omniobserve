@@ -73,14 +73,14 @@ export default function Meeting() {
 					<h1>OmniObserve 會議設定</h1>
 					{s.state.features ? (
 						<>
-							<p>開關會立即套用到這間會議。全關時只提供視訊會議，所有設定皆不啟用研究任務或雲端轉錄。</p>
+							<p>開關會立即套用到這間會議。全關時只提供視訊會議，不會自動轉錄或啟動研究任務。</p>
 							{(["notes", "shareIdeas", "transcript"] as const).map((flag, i) => (
 								<label key={flag} className="row">
-									{["個人想法筆記", "分享想法到聊天室", "顯示裝置端字幕逐字稿"][i]}
+									{["個人想法筆記", "分享想法到聊天室", "顯示字幕逐字稿"][i]}
 									<input type="checkbox" role="switch" disabled={flag === "shareIdeas" && !s.state.features?.notes} checked={s.state.features?.[flag]} onChange={() => s.send("configure", { flag })} />
 								</label>
 							))}
-							<p>上述筆記與逐字稿只保留在參與者當下的分頁內，關閉功能、重新整理或離開會清除內容。逐字稿須先開啟裝置端字幕。</p>
+							<p>上述筆記與逐字稿只保留在參與者當下的分頁內，關閉功能、重新整理或離開會清除內容。參與者開啟字幕後，會議語音才會送到 OmniObserve 伺服器辨識。</p>
 							<button className="link" onClick={() => s.send("configure", { flag: "reset" })}>
 								全部關閉
 							</button>
