@@ -724,6 +724,20 @@
 		margin: 6px 0;
 		flex-wrap: wrap;
 	}
+	& .modal .speaker-test {
+		display: inline-flex;
+		gap: 8px;
+		align-items: center;
+		padding: 10px 12px;
+		border-radius: 20px;
+	}
+	& .modal .speaker-test:hover {
+		background: #a8c7fa1a;
+	}
+	& .modal [role="switch"]:disabled {
+		cursor: default;
+		opacity: 0.46;
+	}
 	& .modal label.device {
 		flex-wrap: nowrap;
 	}
@@ -778,7 +792,7 @@
 	& .panel form:focus-within {
 		outline: 2px solid #a8c7fa;
 	}
-	& .panel [role="switch"] {
+	& :is(.panel, .modal) [role="switch"] {
 		appearance: none;
 		width: 39px;
 		height: 24px;
@@ -788,7 +802,7 @@
 		flex: none;
 		cursor: pointer;
 	}
-	& .panel [role="switch"]:before {
+	& :is(.panel, .modal) [role="switch"]:before {
 		content: "";
 		display: block;
 		width: 16px;
@@ -797,10 +811,10 @@
 		background: #c4c7c5;
 		border-radius: 50%;
 	}
-	& .panel [role="switch"]:checked {
+	& :is(.panel, .modal) [role="switch"]:checked {
 		background: #a8c7fa;
 	}
-	& .panel [role="switch"]:checked:before {
+	& :is(.panel, .modal) [role="switch"]:checked:before {
 		margin-left: 18px;
 		background: #062e6f;
 	}

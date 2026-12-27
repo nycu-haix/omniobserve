@@ -1,5 +1,5 @@
 import { Blend, Eye, EyeOff, Hand, Keyboard, LayoutGrid, Maximize, PictureInPicture, Plus, Settings, Users } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Blur, DevicesRow, Icon, Modal, SymbolIcon, Toggle, Warning } from "./Elements";
 import { Panels, type Panel } from "./Panels";
 import { Stage } from "./Stage";
@@ -14,13 +14,17 @@ const Research = lazy(() => import("./Research"));
 type Tray = "audio" | "video" | "reactions" | "captions" | "more" | null;
 export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices; settings: () => void; copy: () => void; notify: (msg: string) => void }) {
 	const c = useConference(s, d);
-	const { state, send } = s;
+	const { state, send, player } = s;
 	const self = state.people.find(p => p.id === state.id)!;
 	const host = state.id === state.host;
 	const permissions = state.permissions;
 	const [panel, pick] = useState<Panel | null>(null);
 	const [labOpen, showLab] = useState(false);
 	const [privateInput, setPrivate] = useState(false);
+	useLayoutEffect(() => {
+		player.panel(panel === "chat", privateInput);
+		return () => player.panel(false, false);
+	}, [panel, privateInput, player]);
 	const stopDevice = d.stop;
 	const lockMic = useCallback(
 		(on: boolean) => {

@@ -1,9 +1,11 @@
+import { Volume2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Call } from "./Call";
 import { Blur, DevicesRow, Lobby, Modal } from "./Elements";
 import "./meeting.css";
 import { setup, useSession } from "./session";
 import { useDevices } from "./useDevices";
+import { useSounds } from "./useSounds";
 
 const Configure = lazy(() => import("./lab/Configure"));
 function Countdown() {
@@ -31,7 +33,8 @@ export default function Meeting() {
 		timer.current = window.setTimeout(() => set(""), 4200);
 	}, []);
 	const d = useDevices(notify);
-	const s = useSession(notify, d.stop);
+	const sounds = useSounds(d.selected.speaker, notify);
+	const s = useSession(notify, d.stop, sounds.player);
 	const status = s.state.status;
 	const [showConfig, expand] = useState(false);
 	const [settings, configure] = useState(false);
@@ -133,15 +136,31 @@ export default function Meeting() {
 			)}
 			{settings && (
 				<Modal title="設定" close={() => configure(false)}>
-					<h3>音訊和視訊</h3>
+					<div className="row">
+						<h3>音訊和視訊</h3>
+						<button className="speaker-test" onClick={sounds.test}>
+							<Volume2 size={18} />
+							測試喇叭
+						</button>
+					</div>
+					{notice && <p role="alert">{notice}</p>}
 					<DevicesRow d={d} />
 					<div className="row">
 						背景模糊
 						<Blur d={d} />
 					</div>
+					<hr />
+					<label className="row">
+						通知音效
+						<input type="checkbox" role="switch" checked={sounds.enabled} onChange={e => sounds.toggle(e.target.checked)} />
+					</label>
+					<label className="row">
+						收到表情符號回應時播放音效
+						<input type="checkbox" role="switch" disabled={!sounds.enabled} checked={sounds.enabled && sounds.reactions} onChange={e => sounds.toggleReactions(e.target.checked)} />
+					</label>
 				</Modal>
 			)}
-			{notice && (
+			{notice && !settings && (
 				<div className="toast" role="status">
 					{notice}
 				</div>
