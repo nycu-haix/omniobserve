@@ -3,13 +3,13 @@
 	display: grid;
 	gap: 20px;
 	place-content: center;
-	background: #f3f6f5;
+	background: #f6f8fc;
 }
 .olab.demo {
 	height: 100dvh;
 	display: flex;
 	flex-direction: column;
-	background: #f1f5f4;
+	background: #f6f8fc;
 }
 .demo-bar,
 .demo-bar h1,
@@ -26,7 +26,7 @@
 	align-items: center;
 }
 .demo-bar {
-	height: 76px;
+	height: 64px;
 	flex-shrink: 0;
 	padding: 0 max(3vw, 24px);
 	background: white;
@@ -53,8 +53,8 @@
 }
 .demo-tag,
 .demo-status {
-	background: #e1f4ec;
-	color: #096155;
+	background: #e8f0fe;
+	color: var(--accent);
 	border-radius: 99px;
 	font-size: 12px;
 	font-weight: 600;
@@ -105,18 +105,17 @@
 }
 .demo-frame .demo-rolebuttons button {
 	padding: 10px;
-	border-radius: 13px;
+	border-radius: 18px;
 	gap: 11px;
 	text-align: left;
 	border: 1px solid transparent;
 }
 .demo-rolebuttons button[aria-pressed="true"] {
-	background: white;
-	border-color: var(--line);
-	box-shadow: 0 2px 5px #07342408;
+	background: var(--active);
+	color: #062e6f;
 }
 .demo-rolebuttons button:hover {
-	background: #e5eeeb;
+	background: var(--active);
 }
 .demo-rolebuttons small {
 	display: block;
@@ -154,7 +153,7 @@
 	color: #554595;
 }
 .demo-tip {
-	border-top: 1px solid #cedcd7;
+	border-top: 1px solid var(--line);
 	padding-top: 20px;
 	margin: 5px 0 0;
 }
@@ -192,7 +191,7 @@
 	display: inline-block;
 	width: 6px;
 	height: 6px;
-	background: #228268;
+	background: var(--accent);
 	border-radius: 50%;
 	margin-right: 6px;
 	vertical-align: 2px;
@@ -205,14 +204,14 @@
 .demo-options > div {
 	background: #fff;
 	border: 1px solid var(--line);
-	border-radius: 14px;
+	border-radius: 18px;
 	padding: 14px;
 	gap: 10px;
 	flex-wrap: wrap;
 }
 .demo-options .current {
-	border-color: #419988;
-	box-shadow: inset 0 0 0 1px #419988;
+	border-color: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent);
 }
 .demo-options small {
 	margin-left: auto;
@@ -240,8 +239,8 @@
 	color: var(--muted);
 }
 .demo-chat select {
-	background: #eff5f3;
-	color: #18433b;
+	background: var(--tonal);
+	color: var(--ink);
 	padding: 6px;
 	border-radius: 7px;
 }
@@ -265,8 +264,8 @@
 }
 .demo-chat form {
 	padding: 6px 8px 6px 15px;
-	border-radius: 14px;
-	background: #f3f6f6;
+	border-radius: 18px;
+	background: var(--tonal);
 	gap: 6px;
 }
 .demo-chat input {
@@ -277,7 +276,7 @@
 .demo-chat .o-icon {
 	background: var(--accent);
 	color: white;
-	border-radius: 10px;
+	border-radius: 20px;
 }
 .demo-work {
 	box-shadow: 0 6px 24px #193e3308;
@@ -295,7 +294,7 @@
 	color: inherit;
 }
 .demo-modal::backdrop {
-	background: #0a242880;
+	background: #151b2780;
 	backdrop-filter: blur(3px);
 }
 .demo-switch {
@@ -353,8 +352,8 @@
 	}
 	.demo-bar nav .obtn,
 	.demo-bar nav .o-link {
-		padding: 6px;
-		font-size: 12px;
+		padding: 6px 9px;
+		font-size: 13px;
 		white-space: nowrap;
 	}
 	.demo-frame {
@@ -378,7 +377,7 @@
 		flex: 1;
 		min-width: 0;
 		gap: 4px;
-		padding: 5px;
+		padding: 5px 2px;
 		justify-content: center;
 	}
 	.demo-rolebuttons .demo-person {
@@ -387,7 +386,7 @@
 		font-size: 12px;
 	}
 	.demo-rolebuttons small {
-		font-size: 10px;
+		font-size: 11px;
 	}
 	.demo-switch {
 		display: flex;
@@ -396,11 +395,11 @@
 	}
 	.demo-switch button {
 		flex: 1;
-		padding: 6px;
-		border-radius: 10px;
+		min-height: 40px;
+		border-radius: 20px;
 	}
 	.demo-switch button[aria-pressed="true"] {
-		background: #214741;
+		background: var(--accent);
 		color: #fff;
 	}
 	.demo[data-mobile="right"] .demo-main,
@@ -417,9 +416,7 @@
 	.demo-heading h2 {
 		margin: 6px 0;
 	}
-	.demo-options small {
-		display: none;
-	}
+
 	.demo-work {
 		overflow: hidden;
 	}
@@ -442,25 +439,84 @@
 		padding: 14px;
 	}
 }
-@media (max-width: 570px) {
-	.demo-bar nav {
-		flex-basis: 100%;
-		justify-content: space-between;
-	}
-}
 .olab .demo-mobile-reset {
 	display: none;
 }
-@media (max-width: 1120px) {
+@media (max-width: 799px) {
 	.olab .demo-mobile-reset {
 		display: flex;
 		margin-left: auto;
 	}
-}
-@media (max-width: 799px) {
+	.demo-bar {
+		gap: 2px;
+		padding: 7px 10px;
+		flex-wrap: nowrap;
+	}
+	.demo-bar h1 {
+		font-size: 16px;
+		gap: 6px;
+	}
+	.demo-tag {
+		display: none;
+	}
+	.demo-bar nav {
+		flex: none;
+		gap: 2px;
+		margin: 0;
+	}
+	.demo-bar nav span {
+		display: none;
+	}
+	.demo-bar nav .o-link,
+	.demo-bar nav a.obtn {
+		min-width: 40px;
+		min-height: 40px;
+		background: transparent;
+		color: var(--muted);
+		border: 0;
+		justify-content: center;
+	}
+	.demo-bar nav .o-link svg,
+	.demo-bar nav a svg,
+	.demo-bar .o-icon svg {
+		width: 18px;
+		height: 18px;
+	}
+	.demo-bar nav button.obtn svg {
+		display: none;
+	}
+	.demo-bar nav button.obtn {
+		font-size: 13px;
+	}
 	.demo-options small {
 		display: inline;
 		flex-basis: 100%;
 		padding-left: 38px;
+	}
+	.demo-logo {
+		width: 30px;
+		height: 30px;
+		border-radius: 10px;
+	}
+}
+@media (max-width: 360px) {
+	.demo-bar .demo-logo,
+	.demo-rolebuttons .demo-person {
+		display: none;
+	}
+	.demo-bar {
+		padding: 6px;
+	}
+	.demo-bar nav button.obtn {
+		padding: 5px 7px;
+	}
+	.demo-frame .demo-rolebuttons button {
+		padding: 4px;
+	}
+	.demo-switch button {
+		min-width: 0;
+	}
+	.demo-rolebuttons small {
+		white-space: nowrap;
 	}
 }

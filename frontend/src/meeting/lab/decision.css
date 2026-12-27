@@ -30,14 +30,12 @@
 	}
 
 	& .od-topic {
-		background: #edf6f4;
-		border-radius: 14px;
-		padding: 12px;
+		margin-block: 4px 8px;
 	}
 
 	& .od-topic span,
 	& .od-number {
-		background: #d4ece6;
+		background: var(--active);
 		color: var(--accent);
 		border-radius: 15px;
 		font-size: 12px;
@@ -54,7 +52,7 @@
 	}
 
 	& .od-tabs {
-		background: #eff3f2;
+		background: var(--tonal);
 		padding: 4px;
 		border-radius: 12px;
 	}
@@ -66,13 +64,13 @@
 		align-items: center;
 		justify-content: center;
 		gap: 6px;
-		min-height: 36px;
+		min-height: 44px;
 		border-radius: 9px;
 		color: var(--muted);
 	}
 
 	& .od-tabs button[aria-pressed="true"] {
-		background: white;
+		background: var(--surface);
 		color: var(--accent);
 		font-weight: 600;
 		box-shadow: 0 1px 3px #15343220;
@@ -127,7 +125,7 @@
 	& .od-pick[aria-pressed="true"] {
 		font-weight: 600;
 		color: var(--accent);
-		background: #edf6f4;
+		background: var(--tonal);
 	}
 
 	& .od-arrows {
@@ -135,7 +133,7 @@
 		gap: 4px;
 	}
 	& .od-arrows button {
-		width: 36px;
+		width: 44px;
 	}
 
 	& .od-points input,
@@ -147,38 +145,34 @@
 	& .od-points input {
 		border-radius: 8px;
 		width: 70px;
-		min-height: 36px;
+		min-height: 44px;
 		padding: 4px;
 		text-align: center;
 	}
 
-	& .od-poll {
-		border-top: 1px solid var(--line);
-		padding-top: 14px;
-	}
-
 	& .od-scale button[aria-pressed="true"] {
 		background: var(--accent);
-		color: white;
+		color: var(--onAccent);
 	}
 
 	& .od-poll blockquote {
 		margin-top: 6px;
 		padding: 7px 12px;
-		border-left: 3px solid #82bab1;
-		background: #f4f8f7;
+		border-left: 3px solid var(--accent);
+		background: var(--tonal);
 	}
 
 	& .obtn {
 		white-space: normal;
 		height: auto;
-		min-height: 36px;
+		min-height: 44px;
 	}
 	@media (hover: hover) {
+		& .od-tabs button:hover:not([aria-pressed="true"]),
 		& .od-arrows button:hover:enabled,
 		& .od-scale button:hover:not([aria-pressed="true"]),
 		& .od-pick:hover:enabled {
-			background: #e1f1ed;
+			background: var(--active);
 			color: var(--accent);
 		}
 	}

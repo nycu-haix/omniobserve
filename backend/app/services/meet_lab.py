@@ -60,6 +60,7 @@ class Signal:
     direction: str
     basis: str
     # Key by the actual partner signal, never just a reusable client ID.
+    # An approved pair keeps the granting peer's original token for scoped undo.
     decisions: dict = field(default_factory=dict)
     reasons: dict = field(default_factory=dict)
     pending: Preview = field(default_factory=Preview)
@@ -79,6 +80,7 @@ class Poke:
     id: str
     text: str
     queue: list
+    direct: bool
     waiting: dict = field(default_factory=dict)
     expires: int = 0
     answers: dict = field(default_factory=lambda: dict(hear=0, agree=0, offer=0))
@@ -152,6 +154,9 @@ class Lab:
                       pending=source.pending.bind(self.pending(source)), matched=bool(matches),
                       audience=source.audience.bind(matches),
                       reasons=list(source.reasons.values()))
+        if self.config.cue == "ask":
+            result["grants"] = [token for other, token in source.decisions.items()
+                                if token and source not in other.decisions]
         if matches:
             result["kind"] = source.kind(matches)
         return result
@@ -161,9 +166,10 @@ class Lab:
         return dict(config=self.config.model_dump(), epoch=self.epoch, focus=self.focus,
                     order=self.order, budget=self.budget, final=self.final, poll=self.poll(peer),
                     signals=[self.signal_view(s) for s in self.signals.values() if s.peer == peer],
-                    inbox=[dict(id=p.waiting[peer], text=p.text, expires=p.expires)
+                    inbox=[dict(id=p.waiting[peer], text=p.text, expires=p.expires, direct=p.direct)
                            for p in self.active() if peer in p.waiting],
-                    sent=[dict(id=p.id, text=p.text, active=bool(p.waiting), **p.answers)
+                    sent=[dict(id=p.id, text=p.text, active=bool(p.waiting), direct=p.direct,
+                               expires=p.expires if p.waiting else None, **p.answers)
                           for p in self.pokes.get(peer, [])])
 
     def board(self, data):
@@ -210,7 +216,14 @@ class Lab:
             check(type(data.get("allow")) is bool)
             pair = self.pending(source)
             check(pair and source.pending.bind(pair) == data.get("token"), "這次比對已變更，請重新確認。")
-            source.decisions[pair[0]] = data["allow"]
+            source.decisions[pair[0]] = data["token"] if data["allow"] else False
+        elif source and action == "revoke":
+            token = data.get("token")
+            other = next((s for s, grant in source.decisions.items() if grant and grant == token), None)
+            check(other is not None, "這次允許已失效。")
+            source.decisions[other] = False
+            source.reasons.pop(other, None)
+            other.reasons.pop(source, None)
         elif source and action == "reason":
             reason = text(data.get("text"), 160)
             matches = self.matches(source)
@@ -255,7 +268,8 @@ class Lab:
         previous = self.pokes.get(peer, [])
         check(not previous or not previous[-1].waiting, "請等上一則詢問結束。")
         check(all(p.id != key for p in previous))
-        request = Poke(key, text(data.get("text"), 80), targets[1:] if route == "relay" else [])
+        request = Poke(key, text(data.get("text"), 80), targets[1:] if route == "relay" else [],
+                       direct=len(targets) == 1)
         request.deliver(targets[:1] if route == "relay" else targets, self.config.seconds)
         self.pokes[peer] = [*previous[-19:], request]
 
@@ -278,7 +292,7 @@ class Lab:
             check(isinstance(key, str) and re.fullmatch(r"[a-fA-F0-9-]{36}", key))
             if action in ("signal", "poke"):
                 check(type(data.get("option")) is int and data["option"] in self.order)
-                check(data.get("direction") in ("up", "down"))
+                check(data.get("direction") in ("up", "down") or (action == "poke" and data.get("direction") == ""))
             if action == "poke":
                 self.poke(peer, key, data, members)
             else:

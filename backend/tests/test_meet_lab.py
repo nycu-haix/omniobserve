@@ -55,6 +55,16 @@ class MeetLabTest(unittest.IsolatedAsyncioTestCase):
         await self.act(peer, "poke", route=route, id=str(uuid4()), option=0,
                        direction="up", text="想聽另一個選擇嗎？", **data)
 
+    async def test_neutral_note_can_ask_but_cannot_match(self):
+        await self.signal(self.a, direction="")
+        self.assertEqual(self.view(self.a)["signals"], [])
+        await self.signal(self.a)
+        await self.signal(self.c)
+        await self.act(self.a, "poke", route="relay", id=str(uuid4()), option=0,
+                       direction="", text="想聽其他想法嗎？")
+        self.assertTrue(self.view(self.b)["inbox"])
+        self.assertFalse(self.view(self.c)["inbox"])
+
     async def test_scope_reset_and_stale_actions(self):
         epoch = self.room.lab.epoch
         for p in (self.guest, self.a):
@@ -102,6 +112,31 @@ class MeetLabTest(unittest.IsolatedAsyncioTestCase):
         await self.act(self.a, "withdraw", id=a)
         self.assertEqual(self.view(self.b)["signals"][0]["reasons"], [])
         self.assertFalse(self.view(self.b)["signals"][0]["matched"])
+
+    async def test_revoke_only_the_granted_pair(self):
+        await self.configure(cue="ask")
+        a, b, c = await self.signal(self.a), await self.signal(self.b), await self.signal(self.c)
+        first = self.card(self.a, a)["pending"]
+        await self.release(self.a, a, True)
+        self.assertEqual(self.card(self.a, a)["grants"], [first])
+        second = self.card(self.a, a)["pending"]
+        await self.release(self.a, a, True)
+        self.assertEqual(self.card(self.a, a)["grants"], [first, second])
+        await self.release(self.b, b, True)
+        self.assertTrue(self.card(self.a, a)["matched"])
+        self.assertEqual(self.card(self.a, a)["grants"], [second])
+        await self.release(self.c, c, True)
+        self.assertFalse(self.card(self.a, a)["grants"])
+        await self.act(self.a, "reason", id=a, audience=self.card(self.a, a)["audience"], text="給配對者")
+        await self.act(self.b, "revoke", id=b, token=first)
+        self.assertTrue(self.card(self.b, b)["matched"])
+        await self.act(self.a, "revoke", id=a, token=first)
+        self.assertFalse(self.card(self.b, b)["matched"])
+        self.assertEqual(self.card(self.b, b)["reasons"], [])
+        self.assertEqual(self.card(self.c, c)["reasons"], ["給配對者"])
+        self.assertTrue(self.card(self.c, c)["matched"])
+        await self.act(self.a, "revoke", id=a, token=second)
+        self.assertFalse(self.card(self.c, c)["matched"])
 
     async def test_approval_is_one_pair_only_and_not_replayable(self):
         await self.configure(cue="ask")
@@ -168,6 +203,7 @@ class MeetLabTest(unittest.IsolatedAsyncioTestCase):
         await self.signal(self.c)
         await self.poke(self.a)
         first = self.view(self.c)["inbox"][0]["id"]
+        self.assertEqual(self.view(self.a)["sent"][-1]["expires"], self.view(self.c)["inbox"][0]["expires"])
         self.assertFalse(self.view(self.b)["inbox"])
         await self.act(self.b, "reply", id=first, answer="agree")
         self.assertTrue(self.view(self.c)["inbox"])
@@ -182,6 +218,7 @@ class MeetLabTest(unittest.IsolatedAsyncioTestCase):
         sent = self.view(self.a)["sent"][0]
         self.assertEqual((sent["hear"], sent["agree"], sent["offer"]), (1, 0, 0))
         self.assertFalse(sent["active"])
+        self.assertFalse(sent["direct"])
         self.assertIsNone(self.room.lab_timer)
 
     async def test_routes_pass_removal_and_timeout(self):
@@ -191,10 +228,12 @@ class MeetLabTest(unittest.IsolatedAsyncioTestCase):
             ("pick", dict(target=self.c.id), self.c),
         ]:
             await self.poke(self.a, route, **args)
+            self.assertTrue(self.view(self.a)["sent"][-1]["direct"])
+            self.assertTrue(self.view(recipient)["inbox"][0]["direct"])
             other = self.b if recipient is self.c else self.c
             self.assertFalse(self.view(other)["inbox"] or self.view(self.owner)["inbox"])
             request = self.view(recipient)["inbox"][0]
-            self.assertEqual(set(request), {"id", "expires", "text"})
+            self.assertEqual(set(request), {"id", "expires", "text", "direct"})
             await self.act(recipient, "reply", id=request["id"], answer="pass")
             self.assertFalse(self.view(self.a)["sent"][-1]["active"])
         await self.poke(self.a)

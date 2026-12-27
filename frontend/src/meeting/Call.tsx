@@ -39,6 +39,10 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 			showNotes(false);
 			open(null);
 		}
+		if (!on)
+			Array.from(document.querySelectorAll<HTMLElement>(".o-open-lab"))
+				.find(el => el.offsetWidth)
+				?.focus();
 		showLab(on);
 	}
 	const [notes, showNotes] = useState(false);
@@ -114,7 +118,8 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 			if (tray) {
 				trigger.current?.focus();
 				open(null);
-			} else side(null);
+			} else if (labOpen) toggleLab(false);
+			else side(null);
 			return;
 		}
 		if (e.defaultPrevented || (e.target instanceof Element && e.target.closest("input,textarea,select,[contenteditable=true]"))) return;
@@ -124,7 +129,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 		else if (mod && k === "h" && (e.altKey || (e.metaKey && e.ctrlKey))) send("hand");
 		else if (mod && k === "/") tools("keys");
 		else if (!mod && k === "c") cc.toggle(!cc.enabled);
-		else if (k === " " && !mod && mic && !d.tracks.audio && !(e.target instanceof Element && e.target.closest("button,a"))) {
+		else if (k === " " && !mod && mic && !d.tracks.audio && !(e.target instanceof Element && e.target.closest("button,a,summary"))) {
 			held.current = true;
 			d.toggle("audio");
 		} else return;
@@ -187,8 +192,8 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 					</button>
 				)}
 				{state.lab && (
-					<button className="o-open-lab" aria-pressed={labOpen} onClick={() => toggleLab(!labOpen)}>
-						討論空間{state.lab.inbox.length ? " •" : ""}
+					<button className="narrow o-open-lab" aria-pressed={labOpen} onClick={() => toggleLab(!labOpen)}>
+						討論空間
 					</button>
 				)}
 				<button className="attendees" aria-label="使用者" onClick={() => side("people")}>
@@ -217,6 +222,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 							raise={() => send("hand")}
 							chat={permissions.chat ? text => send("chat", { text }) : undefined}
 							asr={asr}
+							muted={!d.tracks.audio && !self.mic}
 							privateInput={privateInput && !d.tracks.audio && !self.mic}
 							lockMic={lockMic}
 						/>
@@ -361,6 +367,11 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 					<Warning d={d} />
 				</div>
 				<div className="extras">
+					{state.lab && (
+						<Icon cls="o-open-lab" label="討論空間" active={labOpen} onClick={() => toggleLab(!labOpen)}>
+							<SymbolIcon name="edit_note" />
+						</Icon>
+					)}
 					<Icon label="與所有參與者即時通訊" active={panel === "chat"} onClick={() => side("chat")}>
 						<SymbolIcon name="chat" />
 						{unread && <b className="dot" />}

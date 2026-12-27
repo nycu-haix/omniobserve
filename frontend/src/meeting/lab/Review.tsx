@@ -26,14 +26,11 @@ export default function Review({ ideas, events, lab }: { ideas: Idea[]; events: 
 				{ratio === null ? (
 					<p>{total ? "還沒有標為「值得提出」的想法，暫無比例。" : "尚未留下想法卡。沒有紀錄也可能只是沒時間記下來。"}</p>
 				) : (
-					<>
-						<div>
-							<strong>{Math.round(ratio * 100)}%</strong> {spoken} / {worth} 則由我說出
-						</div>
-						<p>你標為值得提出的想法中，還有 {worth - spoken} 則未標為已說出。</p>
-					</>
+					<p>
+						我標記了 {worth} 則值得提出的想法，親口說出 {spoken} 則。
+					</p>
 				)}
-				<p className="or-hint">依目前卡片的自我標記計算。舉手、留言和請人轉述都不會算成自己開口。</p>
+				<p className="or-hint">在想法的「更多操作」自行標記。舉手、留言和代提不列入。</p>
 			</div>
 			<details open>
 				<summary>操作紀錄 · {events.length}</summary>

@@ -2,7 +2,7 @@ import { basisLabels, directionLabels } from "./config.ts";
 import type { Entry, Idea, Lab, Sent, Signal } from "./types";
 
 export function statement(idea: Pick<Idea, "direction" | "option">, options: string[]) {
-	return `${directionLabels[idea.direction]}「${options[idea.option]}」`;
+	return `${idea.direction ? directionLabels[idea.direction] : "討論"}「${options[idea.option]}」`;
 }
 export function rehearsal(idea: Idea, options: string[]) {
 	const reason = idea.text.trim().replace(/[。！？]+$/, "");
@@ -25,11 +25,12 @@ export function canShow(lab: Lab, s: Signal, idle: boolean) {
 	}
 }
 export function feedback(s: Sent) {
-	const labels = [s.hear && `${s.hear} 人想聽`, s.agree && `${s.agree} 人同意`, s.offer && `${s.offer} 人願意代提`].filter(Boolean);
+	const who = (n: number) => (s.direct ? "對方" : n + " 人");
+	const labels = [s.hear && who(s.hear) + "想聽", s.agree && who(s.agree) + "同意", s.offer && who(s.offer) + "願意代提"].filter(Boolean);
 	return labels.join(" · ") || (s.active ? "等待回覆…" : "尚未收到回覆");
 }
 export function makeSignal({ id, option, direction, basis }: Idea) {
-	return { id, option, direction, basis };
+	return direction ? { id, option, direction, basis } : null;
 }
 
 export function recap(lab: Lab, messages: Entry[], now: number) {

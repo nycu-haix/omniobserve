@@ -37,6 +37,7 @@ export default function Meeting() {
 	const s = useSession(notify, d.stop, sounds.player);
 	const status = s.state.status;
 	const [showConfig, expand] = useState(false);
+	const [resetEpoch, confirmReset] = useState<string>();
 	const [settings, configure] = useState(false);
 	const started = useRef(false);
 	const active = !setup && ["lobby", "waiting", "in"].includes(status);
@@ -76,19 +77,40 @@ export default function Meeting() {
 					<h1>OmniObserve 會議設定</h1>
 					{s.state.features ? (
 						<>
-							<p>開關會立即套用到這間會議。全關時只提供視訊會議，不會自動轉錄或啟動研究任務。</p>
+							<div className="mt-2 flex items-center justify-between gap-3">
+								<span>這三個開關立即生效，與下方討論空間分開設定。</span>
+								<button className="link shrink-0 !px-2" onClick={() => (s.state.lab ? confirmReset(s.state.lab.epoch) : s.send("configure", { flag: "reset" }))}>
+									全部關閉
+								</button>
+							</div>
+							{resetEpoch && s.state.lab?.epoch === resetEpoch && (
+								<Modal title="關閉所有功能？" close={() => confirmReset(undefined)}>
+									<p>所有人的筆記、逐字稿、草稿、比對、試探與決策都會清除。已傳送的聊天仍保留。</p>
+									<div className="flex justify-end gap-2">
+										<button className="rounded-full px-4 text-[#a8c7fa] hover:bg-white/10" onClick={() => confirmReset(undefined)}>
+											取消
+										</button>
+										<button
+											className="primary"
+											onClick={() => {
+												confirmReset(undefined);
+												s.send("configure", { flag: "reset" });
+											}}
+										>
+											確認全部關閉
+										</button>
+									</div>
+								</Modal>
+							)}
 							{(["notes", "shareIdeas", "transcript"] as const).map((flag, i) => (
 								<label key={flag} className="row">
 									{["個人想法筆記", "分享想法到聊天室", "顯示字幕逐字稿"][i]}
 									<input type="checkbox" role="switch" disabled={flag === "shareIdeas" && !s.state.features?.notes} checked={s.state.features?.[flag]} onChange={() => s.send("configure", { flag })} />
 								</label>
 							))}
-							<p>上述筆記與逐字稿只保留在參與者當下的分頁內，關閉功能、重新整理或離開會清除內容。參與者開啟字幕後，會議語音才會送到 OmniObserve 伺服器辨識。</p>
-							<button className="link" onClick={() => s.send("configure", { flag: "reset" })}>
-								全部關閉
-							</button>
+							<div className="mt-3 text-[13px] text-[#444746]">筆記與逐字稿只留在當前分頁，關閉功能、重整或離開即清除。開啟字幕後，會議語音才會送到 OmniObserve 伺服器辨識。</div>
 							<details className="olab-setup" open={showConfig} onToggle={e => expand(e.currentTarget.open)}>
-								<summary>OmniObserve 討論支援原型 · {s.state.lab ? "啟用中" : "展開設定"}</summary>
+								<summary>討論支援原型 · {s.state.lab ? "啟用中" : "展開設定"}</summary>
 								{showConfig && (
 									<Suspense fallback={<div>載入設定中…</div>}>
 										<Configure key={s.state.lab?.epoch || "off"} current={s.state.lab?.config} apply={config => s.send("labConfig", { config })} />
@@ -96,8 +118,11 @@ export default function Meeting() {
 								)}
 							</details>
 							<hr />
-							<p>請先開啟主辦人分頁。只將下列參與者連結提供給受試者。</p>
-							<p>{s.link}</p>
+							<p>
+								先開啟主辦人分頁，只分享下方參與者連結。
+								<br />
+								{s.link}
+							</p>
 							<button
 								className="primary"
 								onClick={() => {

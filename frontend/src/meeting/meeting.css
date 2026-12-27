@@ -792,7 +792,7 @@
 	& .panel form:focus-within {
 		outline: 2px solid #a8c7fa;
 	}
-	& :is(.panel, .modal) [role="switch"] {
+	& :is(.panel, .modal, .setup) [role="switch"] {
 		appearance: none;
 		width: 39px;
 		height: 24px;
@@ -802,7 +802,7 @@
 		flex: none;
 		cursor: pointer;
 	}
-	& :is(.panel, .modal) [role="switch"]:before {
+	& :is(.panel, .modal, .setup) [role="switch"]:before {
 		content: "";
 		display: block;
 		width: 16px;
@@ -811,10 +811,10 @@
 		background: #c4c7c5;
 		border-radius: 50%;
 	}
-	& :is(.panel, .modal) [role="switch"]:checked {
+	& :is(.panel, .modal, .setup) [role="switch"]:checked {
 		background: #a8c7fa;
 	}
-	& :is(.panel, .modal) [role="switch"]:checked:before {
+	& :is(.panel, .modal, .setup) [role="switch"]:checked:before {
 		margin-left: 18px;
 		background: #062e6f;
 	}
@@ -1079,9 +1079,21 @@
 	margin: 20px 0;
 	overflow-wrap: anywhere;
 }
-.om-meet .setup input {
-	width: 20px;
-	height: 20px;
+.om-meet .setup input[role="switch"] {
+	background: #e3e7ed;
+	&:before {
+		background: #61656a;
+	}
+	&:checked {
+		background: #0b57d0;
+	}
+	&:checked:before {
+		background: white;
+	}
+	&:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
 }
 .om-meet .research-toggle {
 	margin-left: auto;
@@ -1181,14 +1193,14 @@
 .om-meet .setup .olab-setup {
 	margin: 16px 0;
 	padding: 16px;
-	border: 1px solid #dce6e4;
+	border: 1px solid #dadce0;
 	border-radius: 16px;
 }
-.om-meet .setup .olab-setup summary {
+.om-meet .setup .olab-setup > summary {
 	cursor: pointer;
-	color: #08685d;
+	color: #0b57d0;
 	font-weight: 600;
 }
-.om-meet .setup .olab-setup[open] summary {
+.om-meet .setup .olab-setup[open] > summary {
 	margin-bottom: 18px;
 }
