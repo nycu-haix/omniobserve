@@ -92,7 +92,7 @@ export default function Dictation({ identity, epoch, onText }: { identity: AsrId
 	}
 	return (
 		<div>
-			<p className="o-caption">按住按鈕或空白鍵時，語音會送至 OmniObserve 伺服器辨識。文字只會加入你的私人草稿。</p>
+			<p className="o-caption">會議已靜音，其他人聽不到。按住按鈕或空白鍵才會把語音送到 OmniObserve 伺服器，文字只加入私人草稿。</p>
 			<button
 				type="button"
 				className="obtn solid"

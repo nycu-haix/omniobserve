@@ -1,0 +1,70 @@
+.olab.o-config {
+	display: grid;
+	container-type: inline-size;
+	gap: 12px;
+	grid-template-columns: minmax(0, 1fr);
+
+	& strong {
+		font-size: 17px;
+		font-weight: 500;
+	}
+
+	& .o-presets {
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 6px;
+	}
+
+	& .o-presets button {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		min-height: 40px;
+		padding: 6px 3px;
+		border-radius: 12px;
+		font-size: 14px;
+	}
+
+	& details {
+		border-block: 1px solid var(--line);
+	}
+
+	& details > summary {
+		padding: 12px 0;
+		font-weight: 500;
+		color: var(--accent);
+	}
+
+	& details > .o-stack {
+		padding-bottom: 12px;
+	}
+
+	& .o-config-actions {
+		justify-content: flex-end;
+		gap: 12px;
+	}
+
+	@container (max-width: 450px) {
+		& .o-presets {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+		}
+		& .o-presets button {
+			grid-column: span 2;
+		}
+		& .o-presets button:nth-child(n + 4) {
+			grid-column: span 3;
+		}
+	}
+
+	@container (max-width: 290px) {
+		& .o-presets button {
+			font-size: 13px;
+		}
+		& .o-presets svg {
+			display: none;
+		}
+		& .o-pair {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+}

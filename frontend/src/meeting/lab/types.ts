@@ -18,13 +18,14 @@ export type Signal = {
 	direction: Direction;
 	basis: Basis;
 	pending: string | null;
+	grants?: string[];
 	audience: string | null;
 	matched: boolean;
 	kind?: "same" | "different" | "mixed" | "unknown";
 	reasons: string[];
 };
-export type Incoming = { id: string; text: string; expires: number };
-export type Sent = { id: string; text: string; active: boolean; hear: number; agree: number; offer: number };
+export type Incoming = { id: string; text: string; expires: number; direct: boolean };
+export type Sent = { id: string; text: string; active: boolean; direct?: boolean; expires?: number | null; hear: number; agree: number; offer: number };
 export type Lab = {
 	config: LabConfig;
 	epoch: string;
@@ -39,7 +40,7 @@ export type Lab = {
 };
 export type Act = (action: string, fields?: Record<string, unknown>) => boolean;
 export type Member = { id: string; name: string };
-export type Idea = { id: string; option: number; direction: Direction; basis: Basis; text: string; worth: boolean; spoken: boolean; pin: boolean; intent?: string };
+export type Idea = { id: string; option: number; direction: Direction | ""; basis: Basis; text: string; worth: boolean; spoken: boolean; pin: boolean; intent?: string };
 export type WorkspaceProps = {
 	lab: Lab;
 	host: boolean;
@@ -56,6 +57,7 @@ export type WorkspaceProps = {
 	active?: boolean;
 	seed?: Idea;
 	messages?: Entry[];
+	muted?: boolean;
 	privateInput?: boolean;
 	asr?: AsrIdentity;
 	lockMic?: (locked: boolean) => void;

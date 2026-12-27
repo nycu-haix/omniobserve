@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, Circle, CircleCheck, LockKeyhole, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Circle, CircleCheck } from "lucide-react";
 import { useState } from "react";
 import "./decision.css";
 import { budgetTotal, compareBoard, validBudget, type Board } from "./decisionModel";
@@ -25,12 +25,10 @@ function Topic({ lab, host, act }: Omit<Props, "onDraft">) {
 							</option>
 						))}
 					</select>
-					{next === lab.focus ? (
-						<p>切換焦點會同步給所有人{lab.poll ? "，並清空本題投票" : ""}。公開決策會保留。</p>
-					) : (
+					{next !== lab.focus && (
 						<>
-							<p>
-								目前仍在討論「{options[lab.focus]}」。{lab.poll && "切換後將清空本題評分與理由。"}
+							<p role="status">
+								所有人將從「{options[lab.focus]}」切換到「{options[next]}」。{lab.poll && "本題評分與理由會清空。"}
 							</p>
 							<div className="o-inline">
 								<button className="obtn solid" onClick={() => act("board", { focus: next })}>
@@ -69,9 +67,8 @@ function Options({ lab, board, edit, personal }: { lab: Lab; board: Board; edit?
 						<li key={id}>
 							{decision === "choose" && !edit ? (
 								<div className="od-pick" data-chosen={chosen}>
-									{chosen ? <CircleCheck size={19} /> : <Circle size={19} />}
 									{label}
-									{chosen && <small>{lab.final ? "定案" : "暫定"}</small>}
+									{chosen && <small>首選</small>}
 								</div>
 							) : decision === "choose" ? (
 								<button className="od-pick" type="button" aria-pressed={chosen} onClick={() => edit?.({ ...board, order: [id, ...ids.filter(x => x !== id)] })}>
@@ -129,6 +126,40 @@ function Options({ lab, board, edit, personal }: { lab: Lab; board: Board; edit?
 	);
 }
 
+function BoardActions({ lab, act, edit }: Pick<Props, "lab" | "act"> & { edit: () => void }) {
+	const [confirm, ask] = useState(false);
+	if (lab.final)
+		return (
+			<button className="obtn" onClick={() => act("board", { final: false })}>
+				重新開放
+			</button>
+		);
+	if (!confirm)
+		return (
+			<>
+				<button className="obtn" onClick={edit}>
+					編輯公開{title[lab.config.decision]}
+				</button>
+				<button className="obtn" onClick={() => ask(true)}>
+					定案…
+				</button>
+			</>
+		);
+	return (
+		<>
+			<p role="status">
+				{lab.config.decision === "choose" && "定案「" + lab.config.options[lab.order[0]] + "」後，"}將鎖定公開看板與焦點{lab.poll && "，並停止評分"}。主辦人可重新開放。
+			</p>
+			<button className="obtn" onClick={() => ask(false)}>
+				取消
+			</button>
+			<button className="obtn solid" onClick={() => act("board", { final: true })}>
+				確認定案
+			</button>
+		</>
+	);
+}
+
 function Shared({ lab, host, act }: Omit<Props, "onDraft">) {
 	const [draft, change] = useState<Board | null>(null);
 	const { decision } = lab.config;
@@ -158,35 +189,12 @@ function Shared({ lab, host, act }: Omit<Props, "onDraft">) {
 							</button>
 						</>
 					) : (
-						<>
-							{!lab.final && (
-								<button className="obtn" onClick={() => change({ order: lab.order, budget: lab.budget })}>
-									編輯公開{title[decision]}
-								</button>
-							)}
-							<button className="obtn solid" onClick={() => act("board", { final: !lab.final })}>
-								{lab.final ? (
-									"重新開放"
-								) : (
-									<>
-										<Check size={16} />
-										確認定案
-									</>
-								)}
-							</button>
-						</>
+						<BoardActions key={lab.focus} lab={lab} act={act} edit={() => change({ order: lab.order, budget: lab.budget })} />
 					)}
 				</div>
 			)}
-			<p>
-				{draft
-					? "按「更新公開看板」後，其他人就能看到變更。"
-					: lab.final
-						? "此為主持人記錄的結果。"
-						: host
-							? "定案後會鎖定公開看板與焦點" + (lab.poll ? "，並停止投票。" : "。")
-							: "由主持人更新，所有人都看得到。"}
-			</p>
+			{draft && <p>按「更新公開看板」後，其他人就能看到變更。</p>}
+			{!host && <p>主辦人更新的內容全體可見。</p>}
 		</>
 	);
 }
@@ -199,10 +207,12 @@ function Poll({ lab, act }: { lab: Lab; act: Act }) {
 	return (
 		<div className="od-poll">
 			<div className="od-line">
-				<strong>匿名評分</strong>
+				<strong>{lab.final ? "評分已結束" : "不具名評分"}</strong>
 				<small aria-live="polite">{poll.count ? poll.count + " 人已回覆 · " + (poll.low === poll.high ? poll.low : poll.low + "–" + poll.high) + " 分" : "尚無人回覆"}</small>
 			</div>
-			<div>你有多支持「{lab.config.options[lab.focus]}」？</div>
+			<div>
+				{lab.final ? "評分結果" : "你有多支持"}「{lab.config.options[lab.focus]}」{!lab.final && "？"}
+			</div>
 			{!lab.final && (
 				<>
 					<div className="od-scale" role="group" aria-label="支持程度">
@@ -216,11 +226,11 @@ function Poll({ lab, act }: { lab: Lab; act: Act }) {
 						<small>非常反對</small>
 						<small>非常支持</small>
 					</div>
+					<p>選分後可補充理由。全體會看到分數範圍及最高、最低分的理由。小組中可能推知身分。</p>
 					{score !== undefined && (
 						<>
 							{extreme && poll.high !== poll.low && !poll.mineNote && <p>你送出的分數是目前的{poll.mine === poll.low ? "最低分" : "最高分"}，願意分享考量嗎？</p>}
 							<textarea className="ofield" rows={2} maxLength={100} aria-label="匿名評分理由" placeholder="補充理由（選填）" value={note} onChange={e => write(e.target.value)} />
-							<p>分數落在最高或最低時，理由會匿名顯示給全體。請避免透露身分。</p>
 							<button className="obtn" disabled={score === poll.mine && note.trim() === (poll.mineNote ?? "")} onClick={() => act("vote", { focus: lab.focus, value: score, note: note.trim() })}>
 								{poll.mine ? "更新評分" : "送出評分"}
 							</button>
@@ -231,7 +241,7 @@ function Poll({ lab, act }: { lab: Lab; act: Act }) {
 			{poll.mine !== undefined && <p role="status">你已送出 {poll.mine} 分。</p>}
 			{poll.notes.length > 0 && (
 				<div>
-					<strong>最高與最低分的匿名理由</strong>
+					<strong>最高與最低分的理由</strong>
 					{poll.notes.map((n, i) => (
 						<blockquote key={i}>{n}</blockquote>
 					))}
@@ -242,7 +252,7 @@ function Poll({ lab, act }: { lab: Lab; act: Act }) {
 }
 
 export default function Decision({ lab, host, act, onDraft }: Props) {
-	const [personal, show] = useState(false);
+	const [view, show] = useState<"shared" | "personal" | "poll">("shared");
 	const [mine, set] = useState<Board | null>(null);
 	const { options, decision } = lab.config;
 	const ready = mine && (decision !== "budget" || validBudget(mine.budget));
@@ -250,22 +260,29 @@ export default function Decision({ lab, host, act, onDraft }: Props) {
 	const ids = options.map((_, i) => i);
 	return (
 		<div className="od-board">
-			<Topic key={lab.focus + "-" + host + "-" + lab.final + "-" + personal} lab={lab} host={host && !personal} act={act} />
 			<div className="od-tabs" role="group" aria-label="決策看板">
-				<button aria-pressed={!personal} onClick={() => show(false)}>
-					<Users size={16} />
+				<button aria-pressed={view === "shared"} onClick={() => show("shared")}>
 					公開看板
 				</button>
-				<button aria-pressed={personal} onClick={() => show(true)}>
-					<LockKeyhole size={15} />
+				<button aria-pressed={view === "personal"} onClick={() => show("personal")}>
 					我的偏好
 				</button>
+				{lab.poll && (
+					<button aria-pressed={view === "poll"} onClick={() => show("poll")}>
+						評分
+					</button>
+				)}
 			</div>
-			<div className="od-column" hidden={personal}>
-				<Shared key={String(host) + lab.final} {...{ lab, host, act }} />
-				{lab.poll && <Poll key={lab.focus + "-" + lab.final} lab={lab} act={act} />}
+			<div className="od-column" hidden={view !== "shared"}>
+				<Topic key={lab.focus + "-" + host + "-" + lab.final} lab={lab} host={host} act={act} />
+				<Shared key={String(host) + lab.final} lab={lab} host={host && view === "shared"} act={act} />
 			</div>
-			{personal && (
+			{lab.poll && (
+				<div hidden={view !== "poll"}>
+					<Poll key={lab.focus} lab={lab} act={act} />
+				</div>
+			)}
+			{view === "personal" && (
 				<div className="od-column">
 					<div className="od-line">
 						<strong>我的{title[decision]}</strong>

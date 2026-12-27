@@ -30,7 +30,7 @@ const guide = [
 	["一個說出口或沒說的想法", "想法何時出現？哪些事影響你開口、傳訊息、先記下或略過？如果沒有想法，也可以跳過。"],
 	["比較傳達方式", "對你而言，親口說明、具名文字、匿名或請別人帶出來，各有什麼差別？什麼情況你會希望被認出？"],
 	["切換發送者與接收者", "你會想先得到哪些資訊？接到問題時，哪些情況願意回覆或幫忙？若知道有人想聽或也這樣想，做法會變嗎？"],
-	["比對不同條件", "試試私人整理、相似提示、雙方授權與匿名試探。哪些提示可能造成壓力或打斷討論？你希望自己控制什麼？"]
+	["比對不同條件", "試試私人整理、相似提示、雙方授權與匿名詢問。哪些提示可能造成壓力或打斷討論？你希望自己控制什麼？"]
 ];
 function Guide() {
 	return (
@@ -113,16 +113,16 @@ export default function Demo() {
 					<RotateCcw size={16} />
 				</button>
 				<nav>
-					<button className="o-link" onClick={() => open("guide")}>
+					<button aria-label="訪談提問" title="訪談提問" className="o-link" onClick={() => open("guide")}>
 						<BookOpen size={16} />
-						訪談提問
+						<span>訪談提問</span>
 					</button>
 					<button className="obtn" onClick={() => open("config")}>
 						<Settings2 size={16} />
 						實驗條件
 					</button>
-					<a href="/meet/setup" className="obtn solid" target="_blank" rel="noopener noreferrer">
-						開多人會議
+					<a href="/meet/setup" aria-label="開多人會議" title="開多人會議" className="obtn" target="_blank" rel="noopener noreferrer">
+						<span>開多人會議</span>
 						<ArrowUpRight size={15} />
 					</a>
 				</nav>
@@ -151,7 +151,7 @@ export default function Demo() {
 									<span className={"demo-person art" + i}>{r[0]}</span>
 									<span>
 										<b>{r}</b>
-										<small>{inbox ? "收到試探" : i === speaker ? "正在發言" : i === 0 ? "主辦人" : "參與者"}</small>
+										<small>{inbox ? "收到詢問" : i === speaker ? "正在發言" : i === 0 ? "主辦人" : "參與者"}</small>
 									</span>
 									{inbox ? <MessageCircleQuestion size={18} /> : p.people.find(x => x.id === p.id)?.hand ? <Hand size={15} /> : i === current ? <Check size={16} /> : null}
 								</button>
@@ -161,7 +161,7 @@ export default function Demo() {
 					<div className="demo-tip">
 						<Compass size={18} />
 						<strong>怎麼試玩</strong>
-						<p>先留下想法，再換一個角色看提示。有人想聽、意見相近和小組定案，各自代表不同的事。</p>
+						<p>記下一則想法，再切換角色查看彼此能看到的內容。</p>
 						<p>這裡不啟用影音。請用示意資料，分頁內的角色可互相切換。</p>
 					</div>
 					<button className="o-link" onClick={() => open("restart")}>

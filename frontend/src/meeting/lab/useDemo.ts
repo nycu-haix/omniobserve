@@ -94,7 +94,8 @@ export function useDemo() {
 					cards = seedCards(m.lab.config.options);
 					cards.forEach((card, j) => {
 						const sendLab = (action: string, data: object) => socketsHere[j].send(JSON.stringify({ type: "lab", epoch, action, ...data }));
-						if (m.lab.config.cue !== "off") sendLab("signal", makeSignal(card));
+						const tags = makeSignal(card);
+						if (tags && m.lab.config.cue !== "off") sendLab("signal", tags);
 					});
 				}
 				set({ cards, states: [...members] });

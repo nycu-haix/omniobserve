@@ -35,6 +35,7 @@ const codes = new Map([
 	["撤回比對", "withdraw"],
 	["允許釋出", "release"],
 	["保留", "hold"],
+	["撤回這次允許", "revoke"],
 	["看到相似提示", "cue"],
 	["延後", "defer"],
 	["略過", "skip"],
