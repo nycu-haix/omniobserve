@@ -79,6 +79,7 @@ export function HomePage() {
 	const [copyResult, setCopyResult] = useState<{ url: string; success: boolean } | null>(null);
 	const [templatesUnavailable, setTemplatesUnavailable] = useState(false);
 	const [presenceUnavailable, setPresenceUnavailable] = useState(false);
+	const participantIdRef = useRef<HTMLInputElement>(null);
 	const linkRef = useRef<HTMLDivElement>(null);
 	const copyTimer = useRef<number | undefined>(undefined);
 	const [presence, setPresence] = useState<{ session: string; ids: string[] } | null>(null);
@@ -234,7 +235,11 @@ export function HomePage() {
 		<button
 			type="button"
 			className="relative rounded-sm font-semibold text-foreground underline underline-offset-4 before:absolute before:-inset-x-3 before:-bottom-3 before:-top-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-			onClick={() => chooseId(suggestion)}
+			onClick={event => {
+				chooseId(suggestion);
+				// The suggestion disappears. Keep keyboard focus on the corrected field without opening a touch keyboard.
+				if (event.detail === 0) queueMicrotask(() => participantIdRef.current?.focus());
+			}}
 		>
 			改用 {suggestion} 號
 		</button>
@@ -312,6 +317,7 @@ export function HomePage() {
 								<input
 									className="w-full min-w-0 h-11 rounded-md border border-input bg-background px-3 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[invalid=true]:border-destructive aria-[invalid=true]:focus-visible:ring-destructive/30"
 									value={participantId}
+									ref={participantIdRef}
 									inputMode="numeric"
 									pattern="[0-9]*"
 									onChange={event => {
