@@ -8,7 +8,7 @@ export const variants = [
 	["私人整理", "不比對，也不詢問其他人。", { cue: "off", poke: false, poll: false, anonymous: false }],
 	["相似提示", "比對相同選項與方向，顯示理由類別是否相近。", { cue: "auto", poke: false, poll: false, anonymous: false }],
 	["逐次授權", "發現可能相近時，雙方允許才送出線索。", { cue: "ask", poke: false, poll: false, anonymous: false }],
-	["匿名試探", "不必等到意見相近，直接詢問其他人。", { cue: "off", poke: true, poll: false, anonymous: false }],
+	["主動詢問", "只送出確認過的問題。兩人通話可辨識身分。", { cue: "off", poke: true, poll: false, anonymous: false }],
 	["完整體驗", "同時開啟比對、試探、投票與匿名文字。", { cue: "auto", poke: true, poll: true, anonymous: true }]
 ] as const;
 export function optionsFrom(text: string) {

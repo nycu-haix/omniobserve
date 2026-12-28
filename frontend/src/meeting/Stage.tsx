@@ -81,6 +81,10 @@ export function Stage({
 		return (
 			<article
 				key={p.id}
+				tabIndex={state.lab ? -1 : undefined}
+				onClick={e => {
+					if (state.lab && !(e.target as Element).closest("button")) e.currentTarget.focus({ preventScroll: true });
+				}}
 				className={["tile", small ? "pip" : "", speaking && people.length > 1 ? "speaking" : "", fit ? "fit" : ""].join(" ")}
 				onDoubleClick={e => {
 					if (!(e.target as Element).closest("button")) setPin(pin === p.id ? "" : p.id);

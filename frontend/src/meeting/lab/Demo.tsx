@@ -1,16 +1,17 @@
 import {
 	Activity,
 	ArrowUpRight,
+	AudioLines,
 	BookOpen,
-	Check,
 	ChevronRight,
 	CircleDot,
-	Compass,
+	Eye,
 	Hand,
 	Landmark,
 	MessageCircleQuestion,
 	MessagesSquare,
 	Mic,
+	MicOff,
 	Mountain,
 	RotateCcw,
 	Send,
@@ -54,16 +55,69 @@ function OptionArt({ i }: { i: number }) {
 	const Shape = shapes[i % 4];
 	return (
 		<span className={"demo-art art" + (i % 4)}>
-			<Shape size={24} strokeWidth={1.65} />
+			<Shape size={18} strokeWidth={1.65} />
 		</span>
 	);
 }
+function Portrait({ index }: { index: number }) {
+	const [skin, hair, shirt] = [
+		["#ffc8a3", "#352e43", "#3868cf"],
+		["#f8b788", "#723d32", "#ad4528"],
+		["#dc905e", "#26212b", "#12695a"],
+		["#ffd3b4", "#362e48", "#7854be"]
+	][index];
+	return (
+		<svg viewBox="0 0 100 100" className={"demo-person art" + index} aria-hidden="true">
+			{index === 0 && <path fill={hair} d="M21 76 24 39C24 6 75 5 76 39L80 76Q53 86 21 76Z" />}
+			{index === 1 && (
+				<g fill={hair}>
+					<circle cx="50" cy="42" r="27" />
+					<circle cx="64" cy="19" r="13" />
+				</g>
+			)}
+			<path fill={shirt} d="M10 106Q13 74 50 74T90 106Z" />
+			<g fill={skin}>
+				<path d="M41 60H59V77Q50 90 41 77Z" />
+				<circle cx="30" cy="48" r="5" />
+				<circle cx="70" cy="48" r="5" />
+				<rect x="29" y="22" width="42" height="49" rx="21" />
+			</g>
+			<g fill={hair}>
+				{index === 0 && <path d="M26 46V26Q46 4 74 29V44Q63 41 60 31Q49 43 26 46Z" />}
+				{index === 1 && <path d="M26 48V34Q39 7 74 30V48Q65 40 59 30Q47 37 31 38L30 47Z" />}
+				{index === 2 && (
+					<>
+						<circle cx="34" cy="31" r="11" />
+						<circle cx="48" cy="25" r="12" />
+						<circle cx="61" cy="26" r="10" />
+						<circle cx="69" cy="34" r="8" />
+					</>
+				)}
+				{index === 3 && <path d="M26 46Q20 13 50 19L62 14L59 18L73 16Q70 22 67 23Q80 29 72 46L66 32Q53 39 36 34L29 46Z" />}
+				<ellipse cx="41" cy="47" rx="1.7" ry="2.3" />
+				<ellipse cx="59" cy="47" rx="1.7" ry="2.3" />
+			</g>
+			{(index === 0 || index === 2) && (
+				<g fill="none" stroke={hair} strokeWidth="1.6">
+					<circle cx="40" cy="47" r="7" />
+					<circle cx="60" cy="47" r="7" />
+					<path d="M47 46H53" />
+				</g>
+			)}
+			<path d="M45 57Q50 62 55 57" fill="none" stroke="#7b392d" strokeWidth="2" strokeLinecap="round" />
+			{index === 3 && <path d="M32 80 50 96 68 80" fill="none" stroke="#d6c2ff" strokeWidth="4" />}
+		</svg>
+	);
+}
+
 export default function Demo() {
 	const { scene, send, notice, error, apply, warn, messages } = useDemo();
 	const [current, choose] = useState(0);
 	const [speaker, talk] = useState(2);
 	const [modal, open] = useState<"config" | "guide" | "restart">();
-	const [chat, type] = useState("");
+	const [drafts, setDrafts] = useState<string[]>(() => roles.map(() => ""));
+	const chat = drafts[current];
+	const type = (value: string) => setDrafts(prev => prev.map((draft, i) => (i === current ? value : draft)));
 	const [mobile, right] = useState(true);
 	const dlg = useRef<HTMLDialogElement>(null);
 	const bottom = useRef<HTMLDivElement>(null);
@@ -109,10 +163,11 @@ export default function Demo() {
 					OmniObserve
 				</h1>
 				<span className="demo-tag">四人試玩</span>
-				<button className="o-icon demo-mobile-reset" aria-label="重設示意會議" onClick={() => open("restart")}>
-					<RotateCcw size={16} />
-				</button>
+				<span className="demo-intro">點選頭像切換角色，不啟用影音。請使用虛構資料。</span>
 				<nav>
+					<button className="o-icon" title="重新試玩" aria-label="重設示意會議" onClick={() => open("restart")}>
+						<RotateCcw size={18} />
+					</button>
 					<button aria-label="訪談提問" title="訪談提問" className="o-link" onClick={() => open("guide")}>
 						<BookOpen size={16} />
 						<span>訪談提問</span>
@@ -121,53 +176,52 @@ export default function Demo() {
 						<Settings2 size={16} />
 						實驗條件
 					</button>
-					<a href="/meet/setup" aria-label="開多人會議" title="開多人會議" className="obtn" target="_blank" rel="noopener noreferrer">
+					<a href="/meet/setup" aria-label="開多人會議" title="開多人會議" className="obtn solid" target="_blank" rel="noopener noreferrer">
 						<span>開多人會議</span>
 						<ArrowUpRight size={15} />
 					</a>
 				</nav>
 			</header>
 			<div className="demo-frame">
-				<section className="demo-roles">
-					<div className="demo-role-title">
-						<strong>切換視角</strong>
-						<p>同一人操作四個模擬角色</p>
-					</div>
-					<div className="demo-rolebuttons">
-						{roles.map((r, i) => {
-							const p = states[i];
-							const inbox = p.lab?.inbox.length;
-							return (
-								<button
-									key={r}
-									aria-pressed={current === i}
-									aria-label={"切換到" + r}
-									onClick={() => {
-										choose(i);
-										right(true);
-										type("");
-									}}
-								>
-									<span className={"demo-person art" + i}>{r[0]}</span>
-									<span>
-										<b>{r}</b>
-										<small>{inbox ? "收到詢問" : i === speaker ? "正在發言" : i === 0 ? "主辦人" : "參與者"}</small>
+				<section className="demo-roles" aria-label="切換視角">
+					{roles.map((r, i) => {
+						const p = states[i];
+						const inbox = !!p.lab?.inbox.length;
+						const hand = p.people.find(x => x.id === p.id)?.hand;
+						const status = inbox ? "收到詢問" : hand ? "已舉手" : speaker === i ? "正在發言" : i === 0 ? "主辦人" : "參與者";
+						return (
+							<button
+								key={r}
+								className={"demo-tile tile" + i}
+								aria-pressed={current === i}
+								aria-label={"切換到" + r}
+								aria-description={status}
+								title={"切換到" + r + " · " + status}
+								data-speaking={speaker === i}
+								data-inbox={inbox}
+								onClick={() => {
+									choose(i);
+									right(true);
+								}}
+							>
+								<Portrait index={i} />
+								{current === i && (
+									<span className="demo-current">
+										<Eye size={15} />
+										目前視角
 									</span>
-									{inbox ? <MessageCircleQuestion size={18} /> : p.people.find(x => x.id === p.id)?.hand ? <Hand size={15} /> : i === current ? <Check size={16} /> : null}
-								</button>
-							);
-						})}
-					</div>
-					<div className="demo-tip">
-						<Compass size={18} />
-						<strong>怎麼試玩</strong>
-						<p>記下一則想法，再切換角色查看彼此能看到的內容。</p>
-						<p>這裡不啟用影音。請用示意資料，分頁內的角色可互相切換。</p>
-					</div>
-					<button className="o-link" onClick={() => open("restart")}>
-						<RotateCcw size={15} />
-						重新試玩
-					</button>
+								)}
+								<span className="demo-mic">{i === speaker ? <AudioLines size={17} /> : <MicOff size={15} />}</span>
+								<span className="demo-name">
+									<b>{r}</b>
+									<small>
+										{inbox ? <MessageCircleQuestion size={16} /> : hand ? <Hand size={15} /> : null}
+										{status}
+									</small>
+								</span>
+							</button>
+						);
+					})}
 				</section>
 				<nav className="demo-switch">
 					<button aria-pressed={!mobile} onClick={() => right(false)}>
@@ -178,35 +232,38 @@ export default function Demo() {
 					</button>
 				</nav>
 				<section className="demo-main">
-					<div className="demo-heading">
-						<div className="o-inline">
-							<span className="demo-status">{lab.final ? "已定案" : "討論中"}</span>
-							<span className="o-caption">公開看板 · {["選出一項", "優先排序", "分配 100 點"][["choose", "rank", "budget"].indexOf(lab.config.decision)]}</span>
+					<section className="demo-board" aria-label="公開看板">
+						<div className="demo-heading">
+							<h2>{seeded ? "這個週末，社團去哪裡？" : "這一輪的共同決定"}</h2>
+							<span>
+								{lab.final ? "已定案" : "討論中"} · {["選出一項", "優先排序", "分配 100 點"][["choose", "rank", "budget"].indexOf(lab.config.decision)]}
+							</span>
 						</div>
-						<h2>{seeded ? "這個週末，社團去哪裡？" : "這一輪的共同決定"}</h2>
-						<p>
-							目前正在談「{options[lab.focus]}」。{lab.final ? "可由主辦人重新開放。" : "主辦人可在「決策」分頁切換焦點或定案。"}
-						</p>
-					</div>
-					<div className="demo-options">
-						{lab.order.map((option, index) => (
-							<div key={option} className={option === lab.focus ? "current" : ""}>
-								<OptionArt i={option} />
-								<b>{options[option]}</b>
-								<small>
-									{lab.config.decision === "budget"
-										? lab.budget[option] + " 點"
-										: lab.config.decision === "rank"
-											? "第 " + (index + 1) + " 順位"
-											: option === first
-												? lab.final
-													? "決定"
-													: "暫定"
-												: "候選"}
-								</small>
-							</div>
-						))}
-					</div>
+						<div className="demo-options">
+							{lab.order.map((option, index) => (
+								<div
+									key={option}
+									className={option === lab.focus ? "current" : ""}
+									aria-current={option === lab.focus}
+									title={option === lab.focus ? "討論焦點 · " + options[option] : options[option]}
+								>
+									<OptionArt i={option} />
+									<b>{options[option]}</b>
+									<small>
+										{lab.config.decision === "budget"
+											? lab.budget[option] + " 點"
+											: lab.config.decision === "rank"
+												? "第 " + (index + 1) + " 順位"
+												: option === first
+													? lab.final
+														? "決定"
+														: "暫定"
+													: "候選"}
+									</small>
+								</div>
+							))}
+						</div>
+					</section>
 					<section className="demo-chat">
 						<div className="o-inline">
 							<MessagesSquare size={17} />
@@ -227,7 +284,7 @@ export default function Demo() {
 						<div className="demo-log" role="log">
 							{chatEntries.map((m, i) => (
 								<article key={i}>
-									<span className={"demo-person art" + roles.indexOf(m.name)}>{m.name[0]}</span>
+									{roles.includes(m.name) ? <Portrait index={roles.indexOf(m.name)} /> : <span className="demo-person">{m.name[0]}</span>}
 									<div>
 										<b>{m.name}</b>
 										<small>{m.time}</small>
@@ -279,7 +336,7 @@ export default function Demo() {
 					<X size={15} />
 				</button>
 			)}
-			<dialog ref={dlg} className="demo-modal" onCancel={() => open(undefined)}>
+			<dialog ref={dlg} className="olab demo-modal" onCancel={() => open(undefined)}>
 				<div className="o-inline">
 					<button className="o-icon o-end" aria-label="關閉" onClick={() => open(undefined)}>
 						<X size={19} />
@@ -291,6 +348,7 @@ export default function Demo() {
 						demo
 						apply={cfg => {
 							apply(cfg);
+							setDrafts(roles.map(() => ""));
 							open(undefined);
 						}}
 					/>

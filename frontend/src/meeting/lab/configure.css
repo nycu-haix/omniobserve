@@ -1,7 +1,7 @@
 .olab.o-config {
 	display: grid;
 	container-type: inline-size;
-	gap: 12px;
+	gap: 10px;
 	grid-template-columns: minmax(0, 1fr);
 
 	& strong {
@@ -25,6 +25,26 @@
 		font-size: 14px;
 	}
 
+	& .o-presets[data-active="false"] button {
+		color: var(--ink);
+	}
+	& .o-presets[data-active="false"] button[aria-pressed="true"] {
+		background: var(--surface);
+		border: 1px dashed var(--muted);
+	}
+	& .o-presets button:hover:not(:disabled) {
+		background: var(--tonal);
+	}
+	& .o-check {
+		min-height: 40px;
+	}
+	& .o-config-actions button {
+		font-size: 14px;
+		min-height: 42px;
+	}
+	& .o-config-actions .solid {
+		padding-inline: 18px;
+	}
 	& details {
 		border-block: 1px solid var(--line);
 	}
@@ -62,6 +82,17 @@
 		}
 		& .o-presets svg {
 			display: none;
+		}
+		& .o-config-actions {
+			gap: 4px;
+			justify-content: space-between;
+		}
+		& .o-config-actions button {
+			font-size: 13px;
+		}
+		& .o-config-actions .solid {
+			padding-inline: 10px;
+			margin-left: auto;
 		}
 		& .o-pair {
 			grid-template-columns: minmax(0, 1fr);

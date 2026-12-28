@@ -15,6 +15,7 @@ export default function Configure({ current, apply, demo = false }: { current?: 
 	const options = optionsFrom(text);
 	const [confirm, ask] = useState<"apply" | "disable">();
 	const selected = preset(cfg);
+	const applied = current && preset(current);
 	function update(patch: Partial<LabConfig>) {
 		edit({ ...cfg, ...patch });
 		ask(undefined);
@@ -23,7 +24,7 @@ export default function Configure({ current, apply, demo = false }: { current?: 
 		<section className="olab o-config">
 			<div className="o-inline">
 				<strong>實驗條件</strong>
-				<span className="o-caption">{current ? "使用中 · " + (preset(current)?.[0] ?? "自訂") : "原型未啟用 · 按套用才生效"}</span>
+				<span className="o-caption">{current ? "目前使用「" + (applied?.[0] ?? "自訂") + "」" : "尚未啟用"} · 套用後生效</span>
 				{!demo && (
 					<a className="o-link o-end" href="/meet/lab" target="_blank" rel="noopener noreferrer">
 						先試玩
@@ -31,16 +32,20 @@ export default function Configure({ current, apply, demo = false }: { current?: 
 					</a>
 				)}
 			</div>
-			<div className="o-presets" role="group" aria-label="選擇實驗條件">
+			<div className="o-presets" data-active={!!current} role="group" aria-label="選擇實驗條件">
 				{variants.map(([label, help, settings]) => (
 					<button key={label} className="o-chip" title={help} aria-pressed={label === selected?.[0]} onClick={() => update(settings)}>
-						{current && label === selected?.[0] && <Check size={15} />}
+						{label === applied?.[0] && <Check size={15} aria-hidden="true" />}
 						{label}
 					</button>
 				))}
 			</div>
 			<span role="status">
-				{!demo && !current && "預選 · "}
+				{selected && selected !== applied && (
+					<b>
+						{current ? "待套用" : "預選"}「{selected[0]}」
+					</b>
+				)}
 				{selected?.[1] ?? "自訂條件，依下方進階設定套用。"}
 			</span>
 			<details>
@@ -101,14 +106,14 @@ export default function Configure({ current, apply, demo = false }: { current?: 
 						{(["poke", "poll", "anonymous"] as const).map((key, i) => (
 							<label className="o-check" key={key}>
 								<input type="checkbox" checked={cfg[key]} onChange={() => update({ [key]: !cfg[key] })} />
-								{["匿名試探", "七點投票", "匿名聊天"][i]}
+								{["主動詢問", "七點評分", "匿名聊天"][i]}
 							</label>
 						))}
 					</div>
 				</div>
 			</details>
 			{!options && <div role="alert">請在進階設定填入 2–8 個不重複的選項，每項最多 24 字。</div>}
-			<small>私人草稿只留在本分頁。{!demo && "私人口述由 OmniObserve 伺服器辨識。"}會議伺服器暫存比對標籤、分享內容與投票。小組中仍可能猜出身分。</small>
+			<small>私人草稿只留在本分頁。{!demo && "口述由伺服器辨識。"}伺服器暫存比對標籤、分享內容與投票，小組中仍可能猜出身分。</small>
 			{confirm && (
 				<div className="o-info" role="alert">
 					{confirm === "apply" ? "重新套用" : "停用"}會清空所有人的草稿、比對、試探與決策。已傳送的聊天仍保留。
