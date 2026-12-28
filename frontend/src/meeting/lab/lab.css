@@ -787,15 +787,6 @@
 			width: 100%;
 		}
 	}
-	.om-meet .body:has(.o-work:not([hidden])) ~ .caption {
-		top: 80px;
-		bottom: auto;
-		max-height: 80px;
-		font-size: 14px;
-		line-height: 20px;
-		padding: 8px 12px;
-		overflow: auto;
-	}
 }
 @media (min-width: 760px) and (max-width: 1000px), (min-width: 570px) and (max-height: 620px) and (max-width: 1000px) {
 	.om-meet .body:has(.o-work:not([hidden])) {

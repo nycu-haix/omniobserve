@@ -1,18 +1,47 @@
 import { Blend, Eye, EyeOff, Hand, Keyboard, LayoutGrid, Maximize, PictureInPicture, Plus, Settings, Users } from "lucide-react";
+import type { CSSProperties } from "react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { CaptionBox } from "./CaptionBox";
+import { useCaptions, useTranscription } from "./captions";
 import { Blur, DevicesRow, Icon, Modal, SymbolIcon, Toggle, Warning } from "./Elements";
-import { Panels, type Panel } from "./Panels";
-import { Stage } from "./Stage";
-import { useCaptions } from "./captions";
 import { layouts, titles } from "./labels";
+import { Panels, type Panel } from "./Panels";
 import type { Session } from "./session";
+import { Stage } from "./Stage";
+import type { Transcript } from "./transcript";
 import { useConference } from "./useConference";
 import type { Devices } from "./useDevices";
 
 const Workspace = lazy(() => import("./lab/Workspace"));
 const Research = lazy(() => import("./Research"));
 type Tray = "audio" | "video" | "reactions" | "captions" | "more" | null;
-export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices; settings: () => void; copy: () => void; notify: (msg: string) => void }) {
+export function Call({
+	s,
+	d,
+	settings,
+	copy,
+	notify,
+	enabled,
+	enable,
+	disable,
+	captionSettings,
+	style,
+	files,
+	save
+}: {
+	enabled: boolean;
+	enable: () => void;
+	disable: () => void;
+	captionSettings: () => void;
+	style: CSSProperties;
+	files: Transcript[];
+	save: (file: Transcript) => void;
+	s: Session;
+	d: Devices;
+	settings: () => void;
+	copy: () => void;
+	notify: (msg: string) => void;
+}) {
 	const c = useConference(s, d);
 	const { state, send, player } = s;
 	const self = state.people.find(p => p.id === state.id)!;
@@ -66,12 +95,44 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 	const focus = useRef<HTMLElement | null>(null);
 	const held = useRef(false);
 	const asr = { room: s.code, id: state.id };
-	const cc = useCaptions(
-		asr,
-		[...c.remote.filter(t => t.track.kind === "audio" && state.people.some(p => p.mic && p.endpoint === t.id)).map(t => t.track), ...(!privateInput && d.tracks.audio ? [d.tracks.audio] : [])],
-		notify,
-		!!state.features?.transcript
-	);
+	const inputs = c.remote.flatMap(({ id, track }) => {
+		const speaker = state.people.find(p => p.id !== state.id && p.mic && p.endpoint === id);
+		return track.kind === "audio" && speaker ? [{ track, speaker }] : [];
+	});
+	if (!privateInput && d.tracks.audio) inputs.push({ track: d.tracks.audio, speaker: self });
+	const cc = useCaptions(asr, inputs, notify, enabled, disable, !!state.features?.transcript);
+	const capture = useTranscription(asr, inputs, save, notify);
+	const hover = useRef(0);
+	const [peek, peekCaption] = useState(false);
+	function hidePeek() {
+		clearTimeout(hover.current);
+		hover.current = window.setTimeout(() => peekCaption(false), 220);
+	}
+	const shown = tray ?? (peek ? "captions" : null);
+	const [details, detail] = useState(false);
+	if (!state.transcribing && details) detail(false);
+	const toggleCaption = () => {
+		clearTimeout(hover.current);
+		peekCaption(false);
+		if (enabled) disable();
+		else enable();
+		open(null);
+	};
+	function finish(action: () => void, transfer = false) {
+		if (capture.status !== "idle") {
+			if (!transfer) {
+				d.stop("audio");
+				d.stop("video");
+				d.stop("screen");
+				disable();
+			}
+			dialog(transfer ? "transferring" : "finishing");
+		}
+		capture.stop(() => {
+			dialog("");
+			action();
+		});
+	}
 	const last = s.messages.at(-1);
 	const unread = panel !== "chat" && !!last && last.id !== state.id && last.key > read;
 	function side(p: Panel | null) {
@@ -81,9 +142,12 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 		if (p && !panel) focus.current = document.activeElement as HTMLElement;
 		if (!p || p === panel) focus.current?.focus();
 		pick(p === panel ? null : p);
-		if (tray === "more") open(null);
+		open(null);
+		peekCaption(false);
 	}
 	function menu(t: Tray) {
+		clearTimeout(hover.current);
+		peekCaption(false);
 		if (!tray || tray !== "more") trigger.current = document.activeElement as HTMLElement;
 		open(t === tray ? null : t);
 		extend(false);
@@ -94,7 +158,8 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 	}
 	function tools(action: string) {
 		open(null);
-		if (action === "layout" || action === "keys") dialog(action);
+		if (action === "tools" || action === "transcription") side(action);
+		if (action === "layout" || action === "keys" || action === "start" || action === "stop") dialog(action);
 		if (action === "settings") settings();
 		if (action === "share" && share) void d.share();
 		if (action === "full" && !document.fullscreenEnabled) {
@@ -115,7 +180,11 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 		const mod = e.ctrlKey || e.metaKey;
 		const k = e.key.toLowerCase();
 		if (k === "escape") {
-			if (tray) {
+			if (peek) {
+				clearTimeout(hover.current);
+				peekCaption(false);
+			} else if (details) detail(false);
+			else if (tray) {
 				trigger.current?.focus();
 				open(null);
 			} else if (labOpen) toggleLab(false);
@@ -128,7 +197,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 		else if (mod && k === "e" && cam) d.toggle("video");
 		else if (mod && k === "h" && (e.altKey || (e.metaKey && e.ctrlKey))) send("hand");
 		else if (mod && k === "/") tools("keys");
-		else if (!mod && k === "c") cc.toggle(!cc.enabled);
+		else if (!mod && k === "c") toggleCaption();
 		else if (k === " " && !mod && mic && !d.tracks.audio && !(e.target instanceof Element && e.target.closest("button,a,summary"))) {
 			held.current = true;
 			d.toggle("audio");
@@ -146,7 +215,14 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 		const down = (e: KeyboardEvent) => key(e),
 			up = (e: Event) => release(e);
 		function outside(e: Event) {
-			if (e.target instanceof Element && !e.target.closest(".tray,.bar,dialog")) open(null);
+			if (e.target instanceof Element) {
+				if (!e.target.closest(".tray,.bar,dialog")) {
+					open(null);
+					clearTimeout(hover.current);
+					peekCaption(false);
+				}
+				if (!e.target.closest(".capture")) detail(false);
+			}
 		}
 		window.addEventListener("keydown", down);
 		window.addEventListener("keyup", up);
@@ -154,6 +230,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 		window.addEventListener("pointerdown", outside);
 		return () => {
 			clearInterval(timer);
+			clearTimeout(hover.current);
 			window.removeEventListener("keydown", down);
 			window.removeEventListener("keyup", up);
 			window.removeEventListener("blur", up);
@@ -169,7 +246,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 				.find(el => el.offsetWidth)
 				?.focus();
 	}, [tray]);
-	const panelProps = { s, panel, close: () => side(null), pin, setPin, copy, tools };
+	const panelProps = { s, transfer: (id: string) => finish(() => send("transfer", { id }), true), panel, close: () => side(null), pin, setPin, copy, tools, capture, files };
 	return (
 		<main className="call">
 			<header>
@@ -197,6 +274,31 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 						<span className="o-lab-label">討論空間</span>
 					</button>
 				)}
+				{state.transcribing && (
+					<div className="capture" aria-live="polite" onMouseEnter={() => detail(true)} onMouseLeave={() => detail(false)}>
+						<button className="capture-status" aria-label="擷取中" aria-expanded={details} onClick={() => detail(true)}>
+							<SymbolIcon name="speech_to_text" />
+							<span>擷取中</span>
+						</button>
+						{details && (
+							<div className="capture-detail">
+								<strong>轉錄中</strong>
+								<p>會議語音由 OmniObserve 伺服器辨識，逐字稿只提供給主辦人。</p>
+								{host && (
+									<button
+										disabled={capture.status !== "active"}
+										onClick={() => {
+											detail(false);
+											dialog("stop");
+										}}
+									>
+										停止轉錄
+									</button>
+								)}
+							</div>
+						)}
+					</div>
+				)}
 				<button className="attendees" aria-label="使用者" onClick={() => side("people")}>
 					<Users size={19} />
 					{state.people.length}
@@ -204,7 +306,10 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 				</button>
 			</header>
 			<div className="body">
-				<Stage {...{ s, c, d, layout, pin, setPin, hideSelf, hide: () => setHidden(true), hideMuted, limit, notify }} />
+				<div className="presentation">
+					<Stage {...{ s, c, d, layout, pin, setPin, hideSelf, hide: () => setHidden(true), hideMuted, limit, notify }} />
+					{enabled && <CaptionBox lines={cc.lines} partial={cc.partial} self={self.id} style={style} settings={captionSettings} />}
+				</div>
 				<Panels {...panelProps} />
 				{state.lab && (
 					<Suspense>
@@ -231,7 +336,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 				)}
 				{research && (
 					<Suspense>
-						<Research features={state.features!} s={s} open={notes} close={() => showNotes(false)} lines={cc.lines} captions={cc.enabled} enable={() => cc.toggle(true)} />
+						<Research features={state.features!} s={s} open={notes} close={() => showNotes(false)} lines={cc.notes} captions={enabled} enable={enable} />
 					</Suspense>
 				)}
 			</div>
@@ -247,14 +352,9 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 					{c.error ? <button onClick={c.retry}>無法連上影音服務 · 重試</button> : !c.endpoint ? "正在連接影音…" : <button onClick={() => d.stop("screen")}>你正在分享螢幕畫面 · 停止分享</button>}
 				</div>
 			)}
-			{cc.enabled && (
-				<div className="caption" aria-live="polite">
-					{cc.line || "字幕已開啟 · 伺服器辨識"}
-				</div>
-			)}
-			{tray && tray !== "more" && (
-				<div className="tray" role="group">
-					{tray === "reactions" ? (
+			{shown && shown !== "more" && (
+				<div className={shown === "captions" ? "tray cc-tray" : "tray"} role="group" onMouseEnter={() => clearTimeout(hover.current)} onMouseLeave={hidePeek}>
+					{shown === "reactions" ? (
 						<>
 							{(more ? ["😍", "🙏", "🤩", "👀", "💯", "😁", "🙌", "🔥", "💪", "✅", "☺️", "🚀", "💡"] : ["💖", "👍", "🎉", "👏", "😂", "😮", "😢", "🤔", "👎"]).map(text => (
 								<button key={text} disabled={!permissions.reactions} onClick={() => send("reactions", { text })}>
@@ -267,16 +367,28 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 						</>
 					) : (
 						<>
-							{tray === "captions" ? (
+							{shown === "captions" ? (
 								<>
-									<button onClick={() => cc.toggle(!cc.enabled)}>{cc.enabled ? "關閉字幕" : "開啟字幕"}</button>
-									<small>中文 · OmniObserve 伺服器辨識</small>
+									<button aria-pressed={enabled} onClick={toggleCaption}>
+										<SymbolIcon name="closed_caption" />
+										{enabled ? "關閉字幕" : "開啟字幕"}
+									</button>
+									<small>中文（繁體） · 伺服器辨識</small>
 								</>
 							) : (
-								<DevicesRow d={d} only={tray} />
+								<DevicesRow d={d} only={shown} />
 							)}
-							{tray === "video" && <Blur d={d} />}
-							<Icon label="設定" onClick={() => tools("settings")}>
+							{shown === "video" && <Blur d={d} />}
+							<Icon
+								label={shown === "captions" ? "字幕設定" : "設定"}
+								onClick={() => {
+									if (shown === "captions") {
+										open(null);
+										peekCaption(false);
+										captionSettings();
+									} else tools("settings");
+								}}
+							>
 								<Settings />
 							</Icon>
 						</>
@@ -287,7 +399,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 				<div
 					className="bar"
 					onKeyDown={e => {
-						if (e.key === "ArrowDown" && tray) document.querySelector<HTMLElement>(".tray button,.tray select")?.focus();
+						if (e.key === "ArrowDown" && shown) document.querySelector<HTMLElement>(".tray button,.tray select")?.focus();
 					}}
 				>
 					{(["audio", "video"] as const).map(kind => (
@@ -304,9 +416,22 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 					<Icon cls="wide" label="傳送回應" disabled={!permissions.reactions} active={tray === "reactions"} onClick={() => menu("reactions")}>
 						<SymbolIcon name="mood" />
 					</Icon>
-					<Icon cls="wide" label="字幕" active={tray === "captions" || cc.enabled} onClick={() => menu("captions")}>
+					<button
+						className="ctl cc-control"
+						title="字幕"
+						aria-label="字幕"
+						aria-pressed={enabled}
+						aria-expanded={shown === "captions"}
+						onPointerEnter={e => {
+							if (e.pointerType !== "mouse" || tray) return;
+							clearTimeout(hover.current);
+							hover.current = window.setTimeout(() => peekCaption(true), 240);
+						}}
+						onPointerLeave={hidePeek}
+						onClick={() => menu("captions")}
+					>
 						<SymbolIcon name="closed_caption" />
-					</Icon>
+					</button>
 					<Icon label={self.hand ? "將手放下" : "舉手"} active={!!self.hand} onClick={() => send("hand")}>
 						<SymbolIcon name="front_hand" />
 					</Icon>
@@ -332,7 +457,9 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 								<button onClick={() => menu("reactions")} disabled={!permissions.reactions}>
 									傳送回應
 								</button>
-								<button onClick={() => menu("captions")}>字幕</button>
+								<button className="cc-overflow" onClick={() => menu("captions")}>
+									字幕
+								</button>
 							</div>
 							<button onClick={() => tools("layout")}>
 								<LayoutGrid />
@@ -377,7 +504,7 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 						<SymbolIcon name="chat" />
 						{unread && <b className="dot" />}
 					</Icon>
-					<Icon label="會議工具" active={panel === "tools"} onClick={() => side("tools")}>
+					<Icon label="會議工具" active={panel === "tools" || panel === "transcription"} onClick={() => side("tools")}>
 						<SymbolIcon name="category" />
 					</Icon>
 					{host && (
@@ -430,12 +557,39 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 					</p>
 				</Modal>
 			)}
+			{(modal === "start" || modal === "stop") && (
+				<Modal title={modal === "start" ? "要開始語音轉錄嗎？" : "要停止語音轉錄嗎？"} close={() => dialog("")}>
+					<p>
+						{modal === "start"
+							? "請先取得所有人的同意。OmniObserve 伺服器會辨識會議發言，所有人都會看到「擷取中」。逐字稿只留在你的分頁，重整前請下載。"
+							: "停止後即可下載這份逐字稿。再次開始轉錄會建立新檔案。"}
+					</p>
+					<div className="row">
+						<button onClick={() => dialog("")}>取消</button>
+						<button
+							className="primary"
+							onClick={() => {
+								dialog("");
+								if (modal === "start") capture.start();
+								else capture.stop();
+							}}
+						>
+							{modal === "start" ? "開始" : "停止"}
+						</button>
+					</div>
+				</Modal>
+			)}
+			{(modal === "finishing" || modal === "transferring") && (
+				<Modal title="正在完成逐字稿…">
+					<p>{modal === "transferring" ? "轉錄結束後，將移交主辦人權限。" : "已關閉麥克風和攝影機，完成後會自動退出通話。"}</p>
+				</Modal>
+			)}
 			{modal === "leave" && (
 				<Modal title="要結束通話還是自己退出通話？" close={() => dialog("")}>
-					<p>如果沒有要為其他所有人結束通話，自行退出通話即可</p>
+					<p>{capture.status === "idle" ? "如果沒有要為其他所有人結束通話，自行退出通話即可" : "退出通話時會停止轉錄。完成後，請在離會頁下載逐字稿。"}</p>
 					<div className="row">
-						<button onClick={s.leave}>直接退出通話</button>
-						<button className="primary" onClick={() => send("end")}>
+						<button onClick={() => finish(s.leave)}>直接退出通話</button>
+						<button className="primary" onClick={() => finish(() => send("end"))}>
 							為所有人結束這場通話
 						</button>
 					</div>

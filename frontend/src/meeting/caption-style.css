@@ -1,0 +1,52 @@
+.om-meet .modal .caption-style {
+	border-top: 1px solid #444746;
+	& h3 {
+		margin: 0;
+	}
+	& button {
+		border-radius: 20px;
+		min-height: 40px;
+		padding: 0 12px;
+	}
+	& button:hover {
+		background: #a8c7fa1a;
+	}
+	& .caption-preview {
+		display: grid;
+		place-items: center;
+		min-height: 80px;
+		padding: 12px;
+		background: #131314;
+		border-radius: 12px;
+		text-align: center;
+	}
+	& .caption-fields {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
+		margin: 16px 0 4px;
+	}
+	& label {
+		display: grid;
+		gap: 6px;
+		margin: 0;
+		color: #c4c7c5;
+	}
+	& select {
+		width: 100%;
+		min-width: 0;
+		height: 40px;
+		padding: 0 8px;
+		background: #1e1f20;
+		color: #e3e3e3;
+		border: 1px solid #8e918f;
+		border-radius: 8px;
+		color-scheme: dark;
+	}
+	& select:hover {
+		border-color: #e3e3e3;
+	}
+	& p {
+		margin: 12px 0 0;
+	}
+}

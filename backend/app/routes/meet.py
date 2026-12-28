@@ -4,6 +4,7 @@ import json
 import secrets
 import string
 import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -53,6 +54,7 @@ class Room:
     expiry: asyncio.TimerHandle | None = None
     lab: Lab | None = None
     lab_timer: asyncio.TimerHandle | None = None
+    transcription: asyncio.Event | None = None
 
     def members(self):
         return [p for p in self.peers.values() if p.status == "in"]
@@ -67,14 +69,38 @@ class Room:
                 state["lab"] = self.lab.snapshot(None if peer.key == self.owner else peer.id)
         if peer.status == "in":
             state.update(host=self.host, people=[p.public() for p in members],
-                         media=self.media, permissions=self.permissions)
+                         media=self.media, permissions=self.permissions,
+                         transcribing=self.transcription is not None)
             if peer.id == self.host:
                 state["waiting"] = [p.public() for p in self.peers.values() if p.status == "waiting"]
         return state
 
-    async def publish(self, event=None):
-        recipients = self.members() if event else list(self.peers.values())
-        await asyncio.gather(*(send(p.socket, event or self.snapshot(p)) for p in recipients))
+    async def publish(self, event=None, *, members_only=False):
+        recipients = self.members() if event or members_only else list(self.peers.values())
+        return all(await asyncio.gather(*(send(p.socket, event or self.snapshot(p)) for p in recipients)))
+
+    @asynccontextmanager
+    async def transcribe(self, revoked, check):
+        # Publish the indicator before accepting audio. Only the host ASR socket gets text.
+        try:
+            async with self.lock:
+                check()
+                if self.transcription is not None:
+                    raise ValueError()
+                self.transcription = revoked
+                if not await self.publish(members_only=True):
+                    raise OSError("Unable to announce transcription")
+            yield revoked
+        finally:
+            async with self.lock:
+                if self.transcription is revoked:
+                    self.transcription = None
+                    await self.publish(members_only=True)
+
+    def revoke_transcription(self):
+        if self.transcription is not None:
+            self.transcription.set()
+            self.transcription = None
 
     def schedule_lab(self):
         if self.lab_timer:
@@ -123,6 +149,7 @@ class Room:
             self.lab.drop(p.id)
             self.schedule_lab()
         if self.host == p.id:
+            self.revoke_transcription()
             self.host = next((m.id for m in self.members()), "")
         if not self.members():
             self.media = secrets.token_hex(20)
@@ -181,6 +208,7 @@ class Room:
             flag = data.get("flag")
             if op == "end":
                 self.ended = True
+                self.revoke_transcription()
                 self.clear_lab()
                 for member in self.peers.values():
                     member.status = "ended"
@@ -212,6 +240,7 @@ class Room:
             elif op == "lower":
                 other.hand = 0
             elif op == "transfer":
+                self.revoke_transcription()
                 self.host = other.id
             else:
                 return
@@ -223,8 +252,9 @@ class Room:
 async def send(socket, payload):
     try:
         await asyncio.wait_for(socket.send_json(payload), timeout=2)
+        return True
     except (TimeoutError, WebSocketDisconnect, RuntimeError, OSError):
-        pass
+        return False
 
 
 async def receive(socket):
@@ -301,14 +331,18 @@ async def meeting_asr(socket: WebSocket, room_id: str):
         hello = await asyncio.wait_for(receive(socket), timeout=10)
         room = rooms.get(room_id)
         pid, mode = hello.get("id"), hello.get("mode")
-        if not room or not isinstance(pid, str) or mode not in ("captions", "dictation"):
+        if not room or not isinstance(pid, str) or mode not in ("captions", "dictation", "transcription"):
             raise ValueError()
         peer = room.peers.get(pid)
         if not peer or hello.get("key") != peer.key:
             raise ValueError()
 
+        revoked = asyncio.Event() if mode == "transcription" else None
+
         def check():
             if room.ended or room.peers.get(pid) is not peer or peer.status != "in" or peer.key == room.owner:
+                raise ValueError()
+            if revoked is not None and (room.host != pid or revoked.is_set()):
                 raise ValueError()
             if mode == "dictation" and (peer.mic or not room.lab or hello.get("epoch") != room.lab.epoch):
                 raise ValueError()
@@ -319,7 +353,8 @@ async def meeting_asr(socket: WebSocket, room_id: str):
             raise ValueError()
         peer.streams[mode] = socket
         try:
-            status = await meet_asr.stream(socket, check, mode)
+            capture = room.transcribe(revoked, check) if revoked is not None else None
+            status = await meet_asr.stream(socket, check, mode, capture)
         finally:
             # The worker close handshake may finish after a new hold has started.
             if peer.streams.get(mode) is socket:

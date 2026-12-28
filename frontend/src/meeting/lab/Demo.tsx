@@ -1,5 +1,4 @@
 import {
-	Activity,
 	ArrowUpRight,
 	AudioLines,
 	BookOpen,
@@ -20,6 +19,7 @@ import {
 	X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Brand } from "../Brand";
 import { example } from "./config";
 import Configure from "./Configure";
 import "./demo.css";
@@ -122,9 +122,6 @@ export default function Demo() {
 	const dlg = useRef<HTMLDialogElement>(null);
 	const bottom = useRef<HTMLDivElement>(null);
 	useEffect(() => {
-		document.title = "OmniObserve · 討論試驗室";
-	}, []);
-	useEffect(() => {
 		if (modal) dlg.current?.showModal();
 		else dlg.current?.close();
 	}, [modal]);
@@ -157,10 +154,7 @@ export default function Demo() {
 		<main className="olab demo" data-mobile={mobile ? "right" : "left"}>
 			<header className="demo-bar">
 				<h1>
-					<span className="demo-logo">
-						<Activity size={21} />
-					</span>
-					OmniObserve
+					<Brand />
 				</h1>
 				<span className="demo-tag">四人試玩</span>
 				<span className="demo-intro">點選頭像切換角色，不啟用影音。請使用虛構資料。</span>

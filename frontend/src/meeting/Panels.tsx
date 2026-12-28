@@ -1,8 +1,12 @@
 import { Copy, Hand, LayoutGrid, Maximize, Mic, MicOff, Pin, ScreenShare, SendHorizontal, Settings, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Avatar, Icon } from "./Elements";
+import { Brand } from "./Brand";
+import { Downloads, Phrases } from "./CaptionBox";
+import type { useTranscription } from "./captions";
+import { Avatar, Icon, SymbolIcon } from "./Elements";
 import { titles } from "./labels";
 import type { Flags, Person, Session } from "./session";
+import type { Transcript } from "./transcript";
 
 const rights: Record<Flags, string> = {
 	open: "允許持有連結的使用者直接加入",
@@ -15,20 +19,26 @@ const rights: Record<Flags, string> = {
 export type Panel = keyof typeof titles;
 export function Panels({
 	s,
+	transfer,
 	panel,
 	close,
 	pin,
 	setPin,
 	copy,
-	tools
+	tools,
+	capture,
+	files
 }: {
 	s: Session;
+	transfer: (id: string) => void;
 	panel: Panel | null;
 	close: () => void;
 	pin: string;
 	setPin: (id: string) => void;
 	copy: () => void;
 	tools: (action: string) => void;
+	capture: ReturnType<typeof useTranscription>;
+	files: Transcript[];
 }) {
 	const { state, send } = s;
 	const host = state.host === state.id;
@@ -76,7 +86,8 @@ export function Panels({
 							<button
 								key={op}
 								onClick={() => {
-									send(op, { id: p.id });
+									if (op === "transfer") transfer(p.id);
+									else send(op, { id: p.id });
 									choose("");
 								}}
 							>
@@ -91,7 +102,16 @@ export function Panels({
 	return (
 		<aside className="panel" aria-label={titles[panel]}>
 			<header>
-				{titles[panel]}
+				{panel === "transcription" ? (
+					<span className="panel-title">
+						<Icon label="返回會議工具" onClick={() => tools("tools")}>
+							<SymbolIcon name="arrow_back" />
+						</Icon>
+						{titles[panel]}
+					</span>
+				) : (
+					titles[panel]
+				)}
 				<Icon label="關閉" onClick={close}>
 					<X />
 				</Icon>
@@ -172,6 +192,7 @@ export function Panels({
 								複製會議連結
 							</button>
 							<hr />
+							<Brand />
 							<p>OmniObserve 研究用視訊會議</p>
 						</>
 					)}
@@ -183,8 +204,39 @@ export function Panels({
 							{(["share", "reactions", "mic", "camera", "chat"] as const).map(permission)}
 						</>
 					)}
+					{panel === "transcription" && (
+						<div className="transcription">
+							<div className="transcription-icon">
+								<SymbolIcon name="speech_to_text" />
+							</div>
+							<h3>{state.transcribing ? "轉錄中" : "會議逐字稿"}</h3>
+							<p>
+								{host
+									? "只記錄會議發言，不含通話訊息。停止後可在這個分頁下載逐字稿。"
+									: state.transcribing
+										? "OmniObserve 伺服器正在辨識會議語音。只有主辦人可以下載逐字稿。"
+										: "只有主辦人可以開始語音轉錄。"}
+							</p>
+							{host && (
+								<button
+									className="primary"
+									disabled={capture.status === "starting" || capture.status === "stopping" || (!!state.transcribing && capture.status === "idle")}
+									onClick={() => tools(capture.status === "active" ? "stop" : "start")}
+								>
+									{{ idle: "開始語音轉錄", starting: "正在啟動…", active: "停止語音轉錄", stopping: "正在完成逐字稿…" }[capture.status]}
+								</button>
+							)}
+							{capture.status !== "idle" && <Phrases lines={capture.recent} self={state.id} />}
+							<Downloads files={files} />
+						</div>
+					)}
 					{panel === "tools" && (
 						<>
+							<button className="action" aria-label="轉錄" onClick={() => tools("transcription")}>
+								<SymbolIcon name="speech_to_text" />
+								轉錄{state.transcribing && <small>擷取中</small>}
+							</button>
+							<hr />
 							<button className="action" onClick={() => tools("layout")}>
 								<LayoutGrid />
 								調整檢視畫面

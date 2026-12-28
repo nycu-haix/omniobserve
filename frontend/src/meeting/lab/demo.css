@@ -32,23 +32,13 @@
 }
 .demo-bar h1 {
 	font-size: 20px;
-	letter-spacing: -0.7px;
-	font-weight: 600;
 }
-.demo-logo,
 .demo-current,
 .demo-mic,
 .demo-person {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-}
-.demo-logo {
-	width: 34px;
-	height: 34px;
-	border-radius: 11px;
-	background: var(--accent);
-	color: var(--onAccent);
 }
 .demo-tag,
 .demo-intro,
@@ -358,7 +348,7 @@
 		font-size: 15px;
 		padding-left: 36px;
 	}
-	.demo-logo {
+	.demo-bar .omni-brand img {
 		width: 30px;
 		height: 30px;
 		position: absolute;
@@ -501,9 +491,16 @@
 @media (max-width: 360px) {
 	.demo-bar h1,
 	.demo-tag {
-		padding-left: 0;
+		padding-left: 28px;
 	}
-	.demo-logo,
+	.demo-bar h1 {
+		font-size: 14px;
+	}
+	.demo-bar .omni-brand img {
+		width: 24px;
+		height: 24px;
+		top: 8px;
+	}
 	.demo-art {
 		display: none;
 	}

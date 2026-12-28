@@ -1,6 +1,7 @@
 import { Blend, ChevronDown, Mic, Video, Volume2, X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { getPersonColor, getPersonInitial } from "../lib/meetPeople";
+import { Brand } from "./Brand";
 import type { Session } from "./session";
 import { deviceName, type Devices, type Kind } from "./useDevices";
 
@@ -147,7 +148,7 @@ export function Blur({ d }: { d: Devices }) {
 		</Icon>
 	);
 }
-export function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Modal({ title, close, children }: { title: string; close?: () => void; children: ReactNode }) {
 	const ref = useRef<HTMLDialogElement>(null);
 	useEffect(() => {
 		const el = ref.current!;
@@ -158,18 +159,23 @@ export function Modal({ title, close, children }: { title: string; close: () => 
 		<dialog
 			className="modal"
 			ref={ref}
-			onCancel={close}
+			onCancel={event => {
+				event.preventDefault();
+				close?.();
+			}}
 			aria-label={title}
 			onClick={e => {
-				if (e.target === ref.current) close();
+				if (e.target === ref.current) close?.();
 			}}
 		>
 			<section>
 				<header>
 					{title}
-					<Icon label="關閉對話方塊" onClick={close}>
-						<X />
-					</Icon>
+					{close && (
+						<Icon label="關閉對話方塊" onClick={close}>
+							<X />
+						</Icon>
+					)}
 				</header>
 				{children}
 			</section>
@@ -209,8 +215,7 @@ export function Lobby({ s, d, settings, copy }: { s: Session; d: Devices; settin
 	return (
 		<main className="lobby">
 			<header>
-				<Video fill="#0b57d0" color="#0b57d0" size={36} />
-				OmniObserve
+				<Brand />
 			</header>
 			<section>
 				<div className="preview-box" inert={loading}>
@@ -292,7 +297,7 @@ export function Lobby({ s, d, settings, copy }: { s: Session; d: Devices; settin
 					)}
 				</form>
 			</section>
-			<footer>這是 OmniObserve 研究用視訊會議。請使用研究代號加入，無須登入 Google。</footer>
+			<footer>OmniObserve 研究用會議 · 請使用研究代號加入。開啟字幕或轉錄時，會議語音會送至伺服器辨識。</footer>
 		</main>
 	);
 }

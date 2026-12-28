@@ -1,10 +1,15 @@
-import { Activity, Volume2 } from "lucide-react";
+import { Volume2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Brand } from "./Brand";
 import { Call } from "./Call";
+import { Downloads } from "./CaptionBox";
+import { CaptionSettings } from "./CaptionStyle";
 import { Blur, DevicesRow, Lobby, Modal, SymbolIcon } from "./Elements";
 import "./meeting.css";
 import { setup, useSession } from "./session";
 import "./setup.css";
+import type { Transcript } from "./transcript";
+import { useCaptionStyle } from "./useCaptionStyle";
 import { useDevices } from "./useDevices";
 import { useSounds } from "./useSounds";
 
@@ -39,12 +44,17 @@ export default function Meeting() {
 	const status = s.state.status;
 	const [showConfig, expand] = useState(false);
 	const [resetEpoch, confirmReset] = useState<string>();
-	const [settings, configure] = useState(false);
+	const [settings, configure] = useState<"devices" | "captions" | false>(false);
+	const preferences = useCaptionStyle();
+	const [reader, setReader] = useState("");
+	const enabled = !!reader && reader === s.state.id && status === "in";
+	const disable = useCallback(() => setReader(""), []);
+	const [files, archive] = useState<Transcript[]>([]);
+	const save = useCallback((file: Transcript) => archive(list => [...list, file]), []);
 	const started = useRef(false);
 	const active = !setup && ["lobby", "waiting", "in"].includes(status);
 	const { start, stop } = d;
 	useEffect(() => {
-		document.title = "OmniObserve · 視訊會議";
 		if (!active) return;
 		// Reconnecting or returning never silently unmutes a participant.
 		if (!started.current) {
@@ -69,7 +79,7 @@ export default function Meeting() {
 			.then(() => notify("已複製會議連結"))
 			.catch(() => notify("無法複製，請手動複製網址列中的連結"));
 	}
-	const props = { s, d, settings: () => configure(true), copy, notify };
+	const props = { s, d, settings: () => configure("devices"), copy, notify };
 	const text = { ended: "這場通話已結束", invalid: "你無法加入這場視訊通話", denied: "你的加入要求遭到拒絕", removed: "你已從通話中移除", offline: "連線中斷，正在重新連線…", left: "你已退出會議" };
 	return (
 		<div className="om-meet meet-root">
@@ -77,8 +87,8 @@ export default function Meeting() {
 				<main className="setup setup-room">
 					<header className="setup-title">
 						<h1>
-							<Activity size={32} aria-hidden="true" />
-							OmniObserve <span>會議設定</span>
+							<Brand />
+							<span className="setup-label">會議設定</span>
 						</h1>
 						{s.state.features && (
 							<button className="link" onClick={() => (s.state.lab ? confirmReset(s.state.lab.epoch) : s.send("configure", { flag: "reset" }))}>
@@ -91,7 +101,7 @@ export default function Meeting() {
 							<section className="setup-settings" aria-label="設定會議功能">
 								{resetEpoch && s.state.lab?.epoch === resetEpoch && (
 									<Modal title="關閉所有功能？" close={() => confirmReset(undefined)}>
-										<p>所有人的筆記、逐字稿、草稿、比對、試探與決策都會清除。已傳送的聊天仍保留。</p>
+										<p>個人筆記、字幕逐字稿、草稿、比對、試探與決策都會清除。已傳送的聊天和主辦人的會議轉錄不受影響。</p>
 										<div className="flex justify-end gap-2">
 											<button className="rounded-full px-4 text-[#a8c7fa] hover:bg-white/10" onClick={() => confirmReset(undefined)}>
 												取消
@@ -128,7 +138,7 @@ export default function Meeting() {
 											/>
 										</label>
 									))}
-									<p>筆記與逐字稿只留在目前分頁，關閉功能、重整或離開即清除。開啟字幕後，會議語音才會送到 OmniObserve 伺服器辨識。</p>
+									<p>個人筆記與字幕逐字稿只留在目前分頁，關閉功能、重整或離開即清除。主辦人可另外在「會議工具」啟動轉錄。</p>
 								</div>
 								<details className="olab-setup" open={showConfig} onToggle={e => expand(e.currentTarget.open)}>
 									<summary>
@@ -183,13 +193,15 @@ export default function Meeting() {
 					)}
 				</main>
 			) : status === "in" ? (
-				<Call {...props} />
+				<Call {...props} enabled={enabled} disable={disable} enable={() => setReader(s.state.id)} captionSettings={() => configure("captions")} style={preferences.style} files={files} save={save} />
 			) : status === "lobby" || status === "waiting" || status === "loading" ? (
 				<Lobby {...props} />
 			) : (
 				<main className="exit">
-					{status === "invalid" && <Countdown />}
+					<Brand />
+					{status === "invalid" && !files.length && <Countdown />}
 					<h1>{text[status]}</h1>
+					<Downloads files={files} />
 					{["left", "offline", "denied"].includes(status) && (
 						<button className="primary" onClick={s.rejoin}>
 							{status === "offline" ? "重試" : "重新加入"}
@@ -200,7 +212,7 @@ export default function Meeting() {
 					</a>
 				</main>
 			)}
-			{settings && (
+			{settings === "devices" && (
 				<Modal title="設定" close={() => configure(false)}>
 					<div className="row">
 						<h3>音訊和視訊</h3>
@@ -224,6 +236,24 @@ export default function Meeting() {
 						收到表情符號回應時播放音效
 						<input type="checkbox" role="switch" disabled={!sounds.enabled} checked={sounds.enabled && sounds.reactions} onChange={e => sounds.toggleReactions(e.target.checked)} />
 					</label>
+					<hr />
+					<button className="action" onClick={() => configure("captions")}>
+						<SymbolIcon name="closed_caption" />
+						字幕
+					</button>
+				</Modal>
+			)}
+			{settings === "captions" && (
+				<Modal title="字幕" close={() => configure(false)}>
+					{status === "in" && (
+						<label className="row">
+							開啟後，有人發言時就會顯示字幕
+							<input type="checkbox" role="switch" checked={enabled} onChange={e => setReader(e.target.checked ? s.state.id : "")} />
+						</label>
+					)}
+					<p>中文（繁體） · 會議語音由 OmniObserve 伺服器辨識。即時字幕只有你看得到。</p>
+					{notice && <p role="alert">{notice}</p>}
+					<CaptionSettings preferences={preferences} />
 				</Modal>
 			)}
 			{notice && !settings && (

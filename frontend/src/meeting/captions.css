@@ -1,0 +1,348 @@
+.om-meet {
+	& .presentation {
+		display: flex;
+		flex: 1;
+		min-height: 0;
+		min-width: 0;
+		flex-direction: column;
+	}
+	& .caption {
+		container-type: inline-size;
+		height: min(216px, 34%);
+		margin-top: 8px;
+		flex-shrink: 0;
+		display: flex;
+		flex-direction: column;
+		padding: 0 16px;
+	}
+	& .caption-head,
+	& .caption-head > span,
+	& .cc-tray > button:first-child,
+	& .capture-status,
+	& .panel-title,
+	& .go-live {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	& .caption-head {
+		height: 48px;
+		gap: 16px;
+		color: #c4c7c5;
+	}
+	& .caption-head > span {
+		width: min(200px, 40%);
+		height: 32px;
+		border: 1px solid #747775;
+		border-radius: 18px;
+		padding: 0 16px;
+		white-space: nowrap;
+	}
+	& .caption-head .ctl {
+		width: 40px;
+		height: 40px;
+		margin-left: auto;
+	}
+	& .caption-head > span .material-symbols-outlined,
+	& .cc-tray .material-symbols-outlined {
+		font-size: 18px;
+	}
+	& .spoken-history {
+		position: relative;
+		min-height: 0;
+		flex: 1;
+	}
+	& .spoken-log {
+		height: 100%;
+		overflow: auto;
+		overscroll-behavior: contain;
+		overflow-wrap: anywhere;
+		scrollbar-width: thin;
+	}
+	& .spoken-log > div {
+		min-height: 100%;
+		display: flex;
+		flex-direction: column;
+		justify-content: safe end;
+	}
+	& .spoken {
+		display: flex;
+		align-items: start;
+		gap: 12px;
+		padding: 6px 4px;
+		font-size: 14px;
+		text-align: left;
+		color: #e3e3e3;
+	}
+	& .spoken strong {
+		font-weight: 500;
+	}
+	& .spoken time {
+		font-size: 12px;
+		color: #c4c7c5;
+		margin-left: 6px;
+	}
+	& .spoken p {
+		margin-top: 3px;
+		font-size: 15px;
+		line-height: 1.5;
+	}
+	& .spoken .avatar,
+	& .spoken > .material-symbols-outlined {
+		width: 28px;
+		height: 28px;
+		font-size: 14px;
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+	& .spoken > .material-symbols-outlined {
+		font-size: 22px;
+		color: #a8c7fa;
+	}
+	& .go-live {
+		position: absolute;
+		bottom: 6px;
+		left: 50%;
+		translate: -50% 0;
+		white-space: nowrap;
+		background: #c2e7ff;
+		color: #001d35;
+		border-radius: 22px;
+		padding: 8px 14px;
+		gap: 6px;
+		box-shadow: 0 2px 6px #0004;
+	}
+	& .tray.cc-tray {
+		background: #1e1f20;
+		border-radius: 24px 24px 0 0;
+		position: relative;
+		padding: 8px 12px 0;
+		margin-top: -40px;
+		z-index: 4;
+	}
+	& .cc-tray > button:first-child {
+		max-width: 268px;
+		height: 32px;
+		justify-content: center;
+		border-radius: 24px;
+		background: #333537;
+		color: #e3e3e3;
+	}
+	& .cc-tray > button[aria-pressed="true"] {
+		background: #004a77;
+		color: #c2e7ff;
+		border-radius: 12px;
+	}
+	& .cc-tray small {
+		color: #c4c7c5;
+		text-align: center;
+		flex: 1;
+		font-size: 14px;
+	}
+	& .call:has(.cc-tray) footer .bar {
+		background: #1e1f20;
+		border-radius: 0 0 24px 24px;
+		padding: 12px;
+	}
+	& .body:has(~ .cc-tray) .presentation:has(.caption) {
+		padding-bottom: 40px;
+	}
+	& .call > header .capture {
+		position: relative;
+		margin-left: auto;
+		font-size: 14px;
+	}
+	& .call > header .capture + .attendees,
+	& .call > header:has(.research-toggle) .capture {
+		margin-left: 0;
+	}
+	& .bar .cc-control[aria-expanded="true"] {
+		background: #a8c7fa;
+		color: #062e6f;
+		border-radius: 12px;
+	}
+	& .tile-capture {
+		display: none;
+	}
+	& .tile:fullscreen .tile-capture {
+		position: absolute;
+		top: 14px;
+		left: 16px;
+		display: block;
+		padding: 8px 14px;
+		border-radius: 20px;
+		background: #202124;
+		color: #fff;
+	}
+	& .capture-status {
+		border-radius: 24px;
+		background: #333537;
+		padding: 0 12px;
+		height: 36px;
+		gap: 6px;
+	}
+	& .capture-status .material-symbols-outlined {
+		color: #a8c7fa;
+		font-size: 20px;
+	}
+	& .capture-detail {
+		position: absolute;
+		z-index: 5;
+		right: 0;
+		width: min(294px, 65vw);
+		background: #303134;
+		border-radius: 16px;
+		padding: 18px 20px;
+		box-shadow: 0 2px 8px #0006;
+	}
+	& .capture-detail p,
+	& .transcription > p,
+	& .transcripts p {
+		font-weight: 400;
+		color: #c4c7c5;
+		margin: 8px 0;
+		line-height: 1.6;
+	}
+	& .capture-detail button {
+		color: #a8c7fa;
+		margin-top: 8px;
+		padding: 6px 0;
+	}
+	& .transcription {
+		text-align: center;
+		padding: 20px 10px 0;
+	}
+	& .transcription h3 {
+		font-size: 18px;
+		font-weight: 400;
+	}
+	& .transcription .primary {
+		background: #a8c7fa;
+		color: #062e6f;
+		margin: 12px 0 16px;
+	}
+	& .transcription-icon {
+		display: grid;
+		place-items: center;
+		width: 64px;
+		height: 64px;
+		background: #004a77;
+		color: #c2e7ff;
+		border-radius: 20px;
+		margin: auto;
+	}
+	& .transcription-icon .material-symbols-outlined {
+		font-size: 32px;
+	}
+	& .panel .spoken-log {
+		max-height: clamp(164px, 32dvh, 380px);
+	}
+	& .panel .spoken-history {
+		margin: 6px 0;
+	}
+	& .panel .omni-brand {
+		font-size: 18px;
+		margin-block: 10px;
+	}
+	& .panel .action small {
+		margin-left: auto;
+	}
+	& .transcripts {
+		text-align: left;
+		border-top: 1px solid #444746;
+		padding: 12px 4px;
+	}
+	& .transcripts p {
+		font-size: 13px;
+	}
+	& .exit .transcripts {
+		margin: 24px auto;
+		background: #f0f4f9;
+		max-width: 356px;
+		border: none;
+		border-radius: 18px;
+		padding: 16px 20px;
+	}
+	& .exit .transcripts .action {
+		color: #0b57d0;
+		border-radius: 24px;
+	}
+	& .exit .transcripts p {
+		color: #444746;
+	}
+}
+@container (width < 470px) {
+	.om-meet .caption-head {
+		gap: 8px;
+	}
+	.om-meet .caption-head > span {
+		width: auto;
+		padding-inline: 8px;
+		font-size: 12px;
+	}
+	.om-meet .caption-head > span .material-symbols-outlined {
+		display: none;
+	}
+}
+@media (max-width: 1000px) {
+	.om-meet .tile:fullscreen .tile-capture {
+		top: auto;
+		bottom: 14px;
+		left: auto;
+		right: 16px;
+	}
+}
+@media (max-width: 760px), (max-height: 560px) {
+	.om-meet .caption {
+		height: 32%;
+		padding: 0 4px;
+	}
+	.om-meet .caption-head {
+		height: 36px;
+	}
+	.om-meet .capture-status > span:last-child {
+		display: none;
+	}
+	.om-meet .capture-status {
+		padding: 0 7px;
+	}
+	.om-meet .cc-tray small {
+		font-size: 12px;
+	}
+	.om-meet .call:has(.cc-tray) footer .bar {
+		padding: 8px;
+	}
+	.om-meet .body:has(.o-work:not([hidden])) .presentation:has(.caption) .stage {
+		min-height: 0;
+		overflow: clip;
+	}
+	.om-meet .body:has(.o-work:not([hidden])) .caption {
+		height: min(130px, 58%);
+	}
+	.om-meet .body:has(.o-work:not([hidden])) .caption-head {
+		display: none;
+	}
+}
+@media (max-width: 420px) {
+	.om-meet .call > header:has(.capture) > span:first-child,
+	.om-meet .call > header:has(.capture) > i {
+		display: none;
+	}
+}
+
+@media (min-width: 760px) {
+	.om-meet .tray-menu .cc-overflow {
+		display: none;
+	}
+}
+@media (max-width: 759px) {
+	.om-meet .bar .cc-control {
+		display: none;
+	}
+}
+@media (max-width: 1000px) {
+	.om-meet .call > header:has(.o-open-lab) .capture {
+		margin-left: 0;
+	}
+}
