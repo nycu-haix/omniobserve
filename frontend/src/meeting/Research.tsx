@@ -1,11 +1,12 @@
 import { X } from "lucide-react";
 import { useState } from "react";
 import { IdeaBlockItem } from "../components/private-board/IdeaBlockItem";
-import { TranscriptLine } from "../components/private-board/TranscriptLine";
 import { buildIdeaBlockChatMessage } from "../lib/chatMessages";
 import type { IdeaBlock } from "../types";
+import { Phrases } from "./CaptionBox";
 import { Icon } from "./Elements";
 import type { Features, Session } from "./session";
+import type { Phrase } from "./transcript";
 
 function Notes({ s, share }: { s: Session; share: boolean }) {
 	const [blocks, set] = useState<IdeaBlock[]>([]);
@@ -45,23 +46,7 @@ function Notes({ s, share }: { s: Session; share: boolean }) {
 		</>
 	);
 }
-type Line = { id: string; text: string };
-function Transcript({ lines, captions, enable }: { lines: Line[]; captions: boolean; enable: () => void }) {
-	return (
-		<>
-			<h3>逐字稿</h3>
-			{!captions && (
-				<button className="action" onClick={enable}>
-					開啟字幕（伺服器辨識）
-				</button>
-			)}
-			{lines.map(l => (
-				<TranscriptLine key={l.id} line={l} />
-			))}
-		</>
-	);
-}
-export default function Research({ features, s, open, close, ...cc }: { features: Features; s: Session; open: boolean; close: () => void; lines: Line[]; captions: boolean; enable: () => void }) {
+export default function Research({ features, s, open, close, ...cc }: { features: Features; s: Session; open: boolean; close: () => void; lines: Phrase[]; captions: boolean; enable: () => void }) {
 	return (
 		<aside className="panel meet-dark" style={{ display: open ? "flex" : "none" }} aria-label="筆記">
 			<header>
@@ -72,7 +57,17 @@ export default function Research({ features, s, open, close, ...cc }: { features
 			</header>
 			<div className="scroll">
 				{features.notes && <Notes s={s} share={features.shareIdeas} />}
-				{features.transcript && <Transcript {...cc} />}
+				{features.transcript && (
+					<>
+						<h3>字幕逐字稿</h3>
+						{!cc.captions && (
+							<button className="action" onClick={cc.enable}>
+								開啟字幕（伺服器辨識）
+							</button>
+						)}
+						<Phrases lines={cc.lines} self={s.state.id} />
+					</>
+				)}
 			</div>
 		</aside>
 	);

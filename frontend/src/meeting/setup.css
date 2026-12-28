@@ -26,13 +26,7 @@
 		letter-spacing: -0.025em;
 		gap: 9px;
 	}
-	& h1 svg {
-		background: #0b57d0;
-		color: white;
-		padding: 5px;
-		border-radius: 10px;
-	}
-	& h1 span {
+	& .setup-label {
 		font-weight: 400;
 		color: #54585e;
 		letter-spacing: normal;
@@ -201,7 +195,7 @@
 			font-size: 16px;
 			gap: 6px;
 		}
-		& h1 span {
+		& .setup-label {
 			padding-left: 8px;
 			margin-left: 2px;
 		}
@@ -222,7 +216,6 @@
 		}
 	}
 	@media (max-width: 360px) {
-		& h1 svg,
 		& .setup-live .row .material-symbols-outlined {
 			display: none;
 		}

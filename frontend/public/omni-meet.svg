@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+	<title>Omni Meet</title>
+	<defs>
+		<linearGradient id="shade" x2="0" y2="1">
+			<stop offset=".45" stop-opacity="0"/>
+			<stop offset="1" stop-opacity=".12"/>
+		</linearGradient>
+		<g id="blade">
+			<path id="curve" d="M0-16.5H5A11.5 11.5 0 0 1 16.5-5V0C11 6 5 8.5 0 8.5A8.5 8.5 0 0 0 8.5 0C8.5-5 6-11 0-16.5Z"/>
+			<use href="#curve" fill="url(#shade)"/>
+		</g>
+	</defs>
+	<g transform="translate(16.5 24)">
+		<circle r="12.5" stroke="#426ff5" stroke-width="7" fill="none"/>
+		<use href="#blade" fill="#426ff5"/>
+		<use href="#blade" fill="#8056ee" transform="rotate(90)"/>
+		<use href="#blade" fill="#00a4a1" transform="rotate(180)"/>
+		<use href="#blade" fill="#f76441" transform="rotate(270)"/>
+	</g>
+	<path fill="#426ff5" d="M36 19A3 3 0 0 1 37.2 16.6L44 11.5A2.5 2.5 0 0 1 48 13.5V34.5A2.5 2.5 0 0 1 44 36.5L37.2 31.4A3 3 0 0 1 36 29Z"/>
+</svg>

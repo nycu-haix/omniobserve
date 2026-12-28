@@ -19,6 +19,7 @@ export interface State {
 	status: "loading" | "lobby" | "waiting" | "in" | "ended" | "left" | "removed" | "denied" | "invalid" | "offline";
 	id: string;
 	host?: string;
+	transcribing?: boolean;
 	room?: string;
 	count: number;
 	canJoin: boolean;

@@ -97,6 +97,11 @@ export function Stage({
 					{own && " (你)"}
 					{sharing && " 正在分享螢幕畫面"}
 				</div>
+				{state.transcribing && (
+					<span className="tile-capture" role="status">
+						轉錄中
+					</span>
+				)}
 				<div className="tile-icons">
 					{!!p.hand && <Hand />}
 					{!p.mic ? <MicOff /> : speaking && <AudioLines />}

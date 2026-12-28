@@ -1,0 +1,20 @@
+.omni-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4em;
+	white-space: nowrap;
+	font-weight: 400;
+	letter-spacing: -0.035em;
+	line-height: 1.15;
+	& img {
+		width: 1.8em;
+		height: 1.8em;
+	}
+	& b {
+		font-weight: 700;
+	}
+}
+.exit .omni-brand {
+	font-size: 22px;
+	margin-bottom: 24px;
+}

@@ -44,24 +44,29 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.worker = Worker()
         self.connect.return_value.__aenter__.return_value = self.worker
 
-    async def run_stream(self, frames=(), **overrides):
+    def channel(self, **overrides):
         socket = AsyncMock()
         hello = {"key": self.peer.key, "id": self.peer.id, "mode": "captions", **overrides}
         socket.receive_text.return_value = json.dumps(hello)
         pending = asyncio.Queue()
+        socket.receive.side_effect = pending.get
+        return socket, pending
+
+    async def run_stream(self, frames=(), **overrides):
+        socket, pending = self.channel(**overrides)
         for message in [
             *[dict(type="websocket.receive", bytes=frame) for frame in frames],
             dict(type="websocket.receive", text='{"type":"stop"}'),
         ]:
             pending.put_nowait(message)
-        socket.receive.side_effect = pending.get
         await asyncio.wait_for(meeting_asr(socket, "test"), 2)
         self.assertFalse(self.peer.streams)
         self.peer.socket.send_json.assert_not_called()
         return socket.close.call_args.kwargs["code"], [call.args[0] for call in socket.send_json.call_args_list]
 
     async def test_scope(self):
-        for fields in (dict(id="fake"), dict(key="other"), dict(mode="unknown"), dict(mode="dictation")):
+        for fields in (dict(id="fake"), dict(key="other"), dict(mode="unknown"),
+                       dict(mode="dictation"), dict(mode="transcription")):
             self.assertEqual(await self.run_stream(**fields), (1008, []))
         self.room.lab = SimpleNamespace(epoch="now")
         self.assertEqual(await self.run_stream(mode="dictation", epoch="old"), (1008, []))
@@ -77,7 +82,7 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(code, 1000)
         self.assertTrue(self.worker.eof.is_set())
         self.assertEqual([event["type"] for event in events], ["ready", "final", "done"])
-        self.assertEqual(events[-2]["text"], "今天下午")
+        self.assertEqual(events[-2], {"type": "final", "text": "今天下午"})
 
     async def test_silence_flushes_caption_once(self):
         code, events = await self.run_stream([b"\x00\x20" * 1024] + [bytes(2048)] * 22)
@@ -85,6 +90,122 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e["type"] for e in events], ["ready", "partial", "partial", "final", "done"])
         self.assertEqual(events[-2]["text"], "今天下午")
         self.connect.assert_called_once()
+
+    async def test_utterances_use_original_inclusive_voice_frame_numbers(self):
+        self.connect.return_value.__aenter__.side_effect = [Worker(), Worker()]
+        voice, quiet = b"\x00\x20" * 1024, bytes(2048)
+        code, events = await self.run_stream([quiet] * 8 + [voice, quiet, quiet, voice] + [quiet] * 20 + [voice])
+        self.assertEqual(code, 1000)
+        spans = [(e["startFrame"], e["endFrame"]) for e in events if e["type"] == "final"]
+        self.assertEqual(spans, [(8, 11), (32, 32)])
+        for e in events:
+            if e["type"] == "partial":
+                self.assertIn(e["startFrame"], (8, 32))
+                self.assertLessEqual(e["startFrame"], e["endFrame"])
+
+    async def test_unavailable_transcription_never_announced(self):
+        self.room.host = self.peer.id
+        with patch.object(meet_asr, "CAPACITY", asyncio.Semaphore(0)):
+            self.assertEqual(await self.run_stream(mode="transcription"), (1013, []))
+        self.assertFalse(self.room.snapshot(self.peer)["transcribing"])
+
+    async def test_failed_announcement_aborts_before_ready(self):
+        self.room.host = self.peer.id
+        guest = Peer(AsyncMock(), "guest", status="in")
+        self.room.peers[guest.id] = guest
+        guest.socket.send_json.side_effect = BrokenPipeError()
+        socket, _ = self.channel(mode="transcription")
+        await asyncio.wait_for(meeting_asr(socket, "test"), 1)
+        socket.close.assert_awaited_once_with(code=1011)
+        socket.send_json.assert_not_awaited()
+        self.assertFalse(self.room.snapshot(self.peer)["transcribing"])
+        self.assertFalse(self.peer.socket.send_json.call_args.args[0]["transcribing"])
+        self.connect.assert_not_called()
+
+    async def start_capture(self):
+        self.room.host = self.peer.id
+        guest = Peer(AsyncMock(), "guest", status="in")
+        self.room.peers[guest.id] = guest
+        socket, pending = self.channel(mode="transcription")
+        ready = asyncio.Event()
+
+        def received(event):
+            if event["type"] == "ready":
+                self.assertTrue(guest.socket.send_json.call_args.args[0]["transcribing"])
+                ready.set()
+            if event["type"] == "done":
+                self.assertFalse(guest.socket.send_json.call_args.args[0]["transcribing"])
+
+        socket.send_json.side_effect = received
+        task = asyncio.create_task(meeting_asr(socket, "test"))
+        await asyncio.wait_for(ready.wait(), 1)
+        return task, socket, pending, guest
+
+    async def test_host_capture_announces_only_status_and_allows_independent_captions(self):
+        late = Peer(AsyncMock(), "late", status="waiting")
+        self.room.peers[late.id] = late
+        task, socket, pending, guest = await self.start_capture()
+        self.assertFalse(any(self.room.features.values()))
+        self.assertNotIn("transcribing", self.room.snapshot(late))
+        late.socket.send_json.assert_not_awaited()
+        await self.room.action(self.peer, dict(type="admit", id=late.id))
+        self.assertTrue(late.socket.send_json.call_args.args[0]["transcribing"])
+        for mode, expected in (("transcription", 1008), ("captions", 1000)):
+            other, inbox = self.channel(mode=mode)
+            inbox.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+            await asyncio.wait_for(meeting_asr(other, "test"), 1)
+            other.close.assert_awaited_once_with(code=expected)
+        self.assertTrue(self.room.snapshot(guest)["transcribing"])
+        for frame in [bytes(2048), b"\x00\x20" * 1024, bytes(2048)]:
+            pending.put_nowait(dict(type="websocket.receive", bytes=frame))
+        pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+        await asyncio.wait_for(task, 1)
+        events = [call.args[0] for call in socket.send_json.call_args_list]
+        self.assertEqual(events[-2], dict(type="final", text="今天下午", startFrame=1, endFrame=1))
+        self.assertEqual(events[-1]["type"], "done")
+        for person in (self.peer, guest, late):
+            self.assertFalse(person.socket.send_json.call_args.args[0]["transcribing"])
+            self.assertNotIn("今天", str(person.socket.send_json.call_args_list))
+        self.assertFalse(self.peer.streams)
+
+    async def test_transfer_revokes_even_an_idle_transcription(self):
+        task, socket, pending, guest = await self.start_capture()
+        await self.room.action(self.peer, dict(type="transfer", id=guest.id))
+        self.assertFalse(guest.socket.send_json.call_args.args[0]["transcribing"])
+        await self.room.action(guest, dict(type="transfer", id=self.peer.id))
+        await asyncio.wait_for(task, 1)
+        socket.close.assert_awaited_once_with(code=1008)
+        self.assertFalse(self.peer.streams)
+
+    async def test_host_leaves_during_decode(self):
+        task, socket, pending, guest = await self.start_capture()
+        draining = asyncio.Event()
+
+        async def delay(frame):
+            if not frame:
+                draining.set()
+
+        self.worker.send = delay
+        pending.put_nowait(dict(type="websocket.receive", bytes=b"\x00\x20" * 1024))
+        pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+        await asyncio.wait_for(draining.wait(), 1)
+        self.room.drop(self.peer)
+        self.assertFalse(self.room.snapshot(guest)["transcribing"])
+        await asyncio.wait_for(task, 1)
+        socket.close.assert_awaited_once_with(code=1008)
+        self.assertFalse(any(c.args[0]["type"] == "final" for c in socket.send_json.call_args_list))
+
+    async def test_end_and_socket_disconnect_clear_the_indicator(self):
+        task, socket, pending, guest = await self.start_capture()
+        pending.put_nowait(dict(type="websocket.disconnect"))
+        await asyncio.wait_for(task, 1)
+        socket.close.assert_not_awaited()
+        self.assertFalse(guest.socket.send_json.call_args.args[0]["transcribing"])
+        task, socket, pending, guest = await self.start_capture()
+        await self.room.action(self.peer, dict(type="end"))
+        await asyncio.wait_for(task, 1)
+        self.assertIsNone(self.room.transcription)
+        socket.close.assert_awaited_once_with(code=1008)
 
     async def test_room_revoked_during_decode(self):
         async def revoke(frame):

@@ -5,6 +5,7 @@ import os
 import re
 import time
 from collections import deque
+from contextlib import nullcontext
 
 import numpy as np
 from fastapi import WebSocketDisconnect
@@ -70,19 +71,28 @@ async def results(worker, emit):
 async def recognize(queue, emit, check):
     # A fresh decoder per utterance prevents unbounded full snapshots and repeated history.
     lead = deque(maxlen=7)
+    index = -1
     while True:
         frame = await queue.get()
         if frame is None:
             return
+        index += 1
         if not speech(frame):
             lead.append(frame)
             continue
+        # The client keeps per-track levels keyed by the original PCM frame number.
+        # Exclude preroll and trailing silence, and keep counting across utterances.
+        start = end = index
+
+        async def annotate(kind, text):
+            await emit(kind, text, startFrame=start, endFrame=end)
+
         async with connect(WORKER, proxy=None, open_timeout=6, close_timeout=1) as worker:
             config = json.loads(await asyncio.wait_for(worker.recv(), timeout=5))
             if not config.get("useAudioWorklet") or config.get("mode") != "full":
                 raise OSError()
             async with asyncio.TaskGroup() as group:
-                reader = group.create_task(results(worker, emit))
+                reader = group.create_task(results(worker, annotate))
                 check()
                 await worker.send(b"".join(lead) + frame)
                 lead.clear()
@@ -92,7 +102,12 @@ async def recognize(queue, emit, check):
                     if frame is None:
                         break
                     check()
-                    quiet = 0 if speech(frame) else quiet + len(frame)
+                    index += 1
+                    if speech(frame):
+                        end = index
+                        quiet = 0
+                    else:
+                        quiet += len(frame)
                     size += len(frame)
                     if quiet < 0.8 * BYTES_PER_SECOND:
                         await asyncio.wait_for(worker.send(frame), timeout=3)
@@ -102,24 +117,37 @@ async def recognize(queue, emit, check):
             return
 
 
-async def stream(socket, check, mode):
-    async def emit(kind, text=""):
+async def watch_revocation(revoked):
+    # Terminate even if the client is idle or the worker is still decoding.
+    await revoked.wait()
+    raise ValueError()
+
+
+async def stream(socket, check, mode, capture=None):
+    async def emit(kind, text="", **span):
         if kind == "partial" and mode == "dictation":
             return
         check()
-        await asyncio.wait_for(socket.send_json(dict(type=kind, text=text)), timeout=3)
+        payload = dict(type=kind, text=text)
+        if mode != "dictation":
+            payload.update(span)
+        await asyncio.wait_for(socket.send_json(payload), timeout=3)
 
     if not WORKER or CAPACITY.locked():
         return 1013
     status = 1000
     async with CAPACITY:
         try:
-            await emit("ready")
-            queue = asyncio.Queue(maxsize=240)
-            async with asyncio.TaskGroup() as group:
-                receiver = group.create_task(receive_audio(socket, queue, check))
-                await recognize(queue, emit, check)
-                receiver.cancel()
+            async with capture or nullcontext() as revoked:
+                await emit("ready")
+                queue = asyncio.Queue(maxsize=240)
+                async with asyncio.TaskGroup() as group:
+                    guard = group.create_task(watch_revocation(revoked)) if revoked is not None else None
+                    receiver = group.create_task(receive_audio(socket, queue, check))
+                    await recognize(queue, emit, check)
+                    receiver.cancel()
+                    if guard:
+                        guard.cancel()
             await emit("done")
         except* (ValueError, asyncio.QueueFull):
             status = 1008
