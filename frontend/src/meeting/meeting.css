@@ -1069,16 +1069,6 @@
 		}
 	}
 }
-.om-meet .setup {
-	max-width: 540px;
-	margin: 8vh auto;
-	padding: 24px;
-	line-height: 1.65;
-}
-.om-meet .setup p {
-	margin: 20px 0;
-	overflow-wrap: anywhere;
-}
 .om-meet .setup input[role="switch"] {
 	background: #e3e7ed;
 	&:before {
@@ -1164,43 +1154,4 @@
 	.om-meet .preview-controls {
 		left: calc(50% - 4px);
 	}
-}
-.om-meet .setup {
-	max-width: 620px;
-	margin: clamp(18px, 5vh, 64px) auto;
-}
-.om-meet .setup h1 {
-	font-size: 24px;
-	font-weight: 600;
-}
-.om-meet .setup > label.row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	border-bottom: 1px solid #e4e9eb;
-	gap: 14px;
-	padding: 12px 0;
-}
-.om-meet .setup > button.link {
-	padding: 8px 0;
-}
-.om-meet .setup > button.primary {
-	width: auto;
-	display: inline-flex;
-	padding: 12px 18px;
-	margin-right: 16px;
-}
-.om-meet .setup .olab-setup {
-	margin: 16px 0;
-	padding: 16px;
-	border: 1px solid #dadce0;
-	border-radius: 16px;
-}
-.om-meet .setup .olab-setup > summary {
-	cursor: pointer;
-	color: #0b57d0;
-	font-weight: 600;
-}
-.om-meet .setup .olab-setup[open] > summary {
-	margin-bottom: 18px;
 }

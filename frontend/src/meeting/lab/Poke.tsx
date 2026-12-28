@@ -17,16 +17,6 @@ function useSeconds(expires: number, seconds: number) {
 	}, []);
 	return Math.min(seconds, Math.ceil((expires - now) / 1000));
 }
-export function Countdown({ incoming, seconds }: { incoming: Incoming; seconds: number }) {
-	const remaining = useSeconds(incoming.expires, seconds);
-	return remaining > 0 ? (
-		<>
-			收到詢問 <b>{remaining}秒</b>
-		</>
-	) : (
-		<>提示</>
-	);
-}
 export function Invitation({ incoming, act, log, seconds, pair }: { incoming: Incoming; act: WorkspaceProps["act"]; log: Log; seconds: number; pair: boolean }) {
 	const remaining = useSeconds(incoming.expires, seconds);
 	if (remaining <= 0) return null;
@@ -35,13 +25,14 @@ export function Invitation({ incoming, act, log, seconds, pair }: { incoming: In
 			<div className="o-inline">
 				<Bell size={16} />
 				<strong>{pair ? "對方的詢問" : incoming.direct ? "只問你" : "不具名詢問"}</strong>
-				<span className="o-end o-caption">
+				<span className="o-end o-caption" role="timer">
 					<Clock3 size={14} />
 					{remaining} 秒
 				</span>
 			</div>
+			<progress value={remaining} max={seconds} aria-label="剩餘時間" />
 			<p>{incoming.text}</p>
-			<small>{pair ? "兩人通話，對方會知道是你。" : incoming.direct ? "提問者能辨識你的回覆。" : "僅提問者看到統計。"}代提需自己開口。</small>
+			<small>{pair ? "對方會知道是你。" : incoming.direct ? "提問者能辨識你的回覆。" : "僅提問者看到統計。"}逾時略過。</small>
 			<div className="o-answers">
 				{answers.map(([answer, label]) => (
 					<button
@@ -64,7 +55,7 @@ export function Poke({ room, idea, log, back, sent }: { sent: () => void; room: 
 	const pair = others.length === 1;
 	const [route, choose] = useState(pair ? "pick" : "quiet");
 	const [target, pick] = useState(others[0]?.id ?? "");
-	const [text, edit] = useState(`我想${statement(idea, lab.config.options)}，值得提出嗎？`);
+	const [text, edit] = useState(idea.direction ? `我想${statement(idea, lab.config.options)}。` : `「${lab.config.options[idea.option]}」值得討論嗎？`);
 	const talking = others.find(p => p.id === speaker);
 	const recipients = others.filter(p => (route === "speaker" ? p.id === speaker : route === "quiet" ? p.id !== speaker : route === "pick" ? p.id === target : true));
 	const busy = lab.sent.some(p => p.active);
@@ -72,7 +63,9 @@ export function Poke({ room, idea, log, back, sent }: { sent: () => void; room: 
 		<div className="o-compose o-stack">
 			<div className="o-inline">
 				<strong>{pair ? "詢問對方" : "不具名詢問"}</strong>
-				<span className="o-end o-caption">回覆時間 {lab.config.seconds} 秒</span>
+				<span className="o-end o-caption" role="timer">
+					回覆時間 {lab.config.seconds} 秒
+				</span>
 			</div>
 			<label>
 				對方會看到的文字
@@ -112,7 +105,7 @@ export function Poke({ room, idea, log, back, sent }: { sent: () => void; room: 
 					: !recipients.length
 						? "目前沒有符合條件的對象。"
 						: pair
-							? `只傳給「${others[0].name}」。兩人通話，對方會知道是你。`
+							? `只傳給「${others[0].name}」。對方會知道是你。`
 							: route === "relay"
 								? "略過或逾時就換下一人。小組中可能猜出身分。"
 								: `預計送給 ${recipients.length} 人。小組成員可能從語境猜出身分。`}
@@ -146,7 +139,7 @@ export function SentList({ lab }: { lab: WorkspaceProps["lab"] }) {
 	const recent = lab.sent.at(-1);
 	if (!recent) return null;
 	return (
-		<div className="o-stack o-sent">
+		<div className="o-stack o-sent" data-active={recent.active}>
 			<div className="o-inline">
 				<strong>我的詢問</strong>
 				<span className="o-caption o-end">{recent.active && recent.expires ? <Waiting expires={recent.expires} seconds={lab.config.seconds} /> : recent.active ? "收集中" : "已結束"}</span>

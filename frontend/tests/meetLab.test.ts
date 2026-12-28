@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { defaults, optionsFrom } from "../src/meeting/lab/config.ts";
-import { canShow, feedback, makeSignal, recap, statement } from "../src/meeting/lab/logic.ts";
+import { canShow, feedback, makeSignal, noteHint, recap, statement } from "../src/meeting/lab/logic.ts";
 import type { Idea, Lab, Signal } from "../src/meeting/lab/types";
 
 const idea: Idea = { id: "a", option: 1, basis: "risk", direction: "up", spoken: true, worth: true, pin: false, text: "private" };
@@ -45,4 +45,13 @@ test("Unclassified notes do not imply a preference or enter matching", () => {
 	const neutral: Idea = { ...idea, direction: "" };
 	assert.equal(statement(neutral, defaults.options), "討論「美術館」");
 	assert.equal(makeSignal(neutral), null);
+});
+
+test("A note shows pending consent before a released match and never infers a hidden match", () => {
+	const waiting = { ...signal, grants: ["a"] };
+	assert.equal(noteHint(undefined, undefined), "");
+	assert.equal(noteHint(signal, undefined), "");
+	assert.equal(noteHint(waiting, undefined), "等待對方允許");
+	assert.equal(noteHint({ ...waiting, pending: "b" }, signal), "要互看比對結果嗎？");
+	assert.equal(noteHint(waiting, { ...signal, kind: "different" }), "方向相同，考量不同");
 });

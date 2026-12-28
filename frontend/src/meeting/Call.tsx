@@ -192,8 +192,9 @@ export function Call({ s, d, settings, copy, notify }: { s: Session; d: Devices;
 					</button>
 				)}
 				{state.lab && (
-					<button className="narrow o-open-lab" aria-pressed={labOpen} onClick={() => toggleLab(!labOpen)}>
-						討論空間
+					<button className="narrow o-open-lab" aria-label="討論空間" title="討論空間" aria-pressed={labOpen} onClick={() => toggleLab(!labOpen)}>
+						<SymbolIcon name="edit_note" />
+						<span className="o-lab-label">討論空間</span>
 					</button>
 				)}
 				<button className="attendees" aria-label="使用者" onClick={() => side("people")}>

@@ -11,6 +11,12 @@ export function rehearsal(idea: Idea, options: string[]) {
 export function matchLabel(s: Signal) {
 	return ({ same: "方向相同，理由類別也相同", different: "方向相同，考量不同", mixed: "方向相同，有多種考量", unknown: "方向相同，理由尚未分類" } as const)[s.kind ?? "unknown"];
 }
+// New consent requests take precedence over existing matches on the same note.
+export function noteHint(signal: Signal | undefined, visibleMatch: Signal | undefined) {
+	if (signal?.pending) return "要互看比對結果嗎？";
+	if (visibleMatch) return matchLabel(visibleMatch);
+	return signal?.grants?.length ? "等待對方允許" : "";
+}
 export function canShow(lab: Lab, s: Signal, idle: boolean) {
 	if (lab.config.cue === "off" || !s.matched) return false;
 	switch (lab.config.delivery) {

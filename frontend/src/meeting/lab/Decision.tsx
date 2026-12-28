@@ -215,6 +215,7 @@ function Poll({ lab, act }: { lab: Lab; act: Act }) {
 			</div>
 			{!lab.final && (
 				<>
+					<p>全體可見分數範圍及最高、最低分的選填理由。小組中可能推知身分。</p>
 					<div className="od-scale" role="group" aria-label="支持程度">
 						{[1, 2, 3, 4, 5, 6, 7].map(n => (
 							<button key={n} aria-pressed={score === n} onClick={() => choose(n)}>
@@ -226,7 +227,7 @@ function Poll({ lab, act }: { lab: Lab; act: Act }) {
 						<small>非常反對</small>
 						<small>非常支持</small>
 					</div>
-					<p>選分後可補充理由。全體會看到分數範圍及最高、最低分的理由。小組中可能推知身分。</p>
+
 					{score !== undefined && (
 						<>
 							{extreme && poll.high !== poll.low && !poll.mineNote && <p>你送出的分數是目前的{poll.mine === poll.low ? "最低分" : "最高分"}，願意分享考量嗎？</p>}

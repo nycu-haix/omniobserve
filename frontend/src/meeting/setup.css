@@ -1,0 +1,230 @@
+.om-meet .setup.setup-room {
+	max-width: none;
+	min-height: 100dvh;
+	line-height: 1.65;
+	margin: 0;
+	padding: 0;
+	background: #f5f8fd;
+	color: #202124;
+	& .setup-title,
+	& h1,
+	& .setup-live h2,
+	& .olab-setup > summary {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	& .setup-title {
+		justify-content: space-between;
+		padding: 12px clamp(14px, 3.5vw, 48px);
+		background: white;
+		border-bottom: 1px solid #e2e7ef;
+	}
+	& h1 {
+		font-size: 20px;
+		font-weight: 600;
+		letter-spacing: -0.025em;
+		gap: 9px;
+	}
+	& h1 svg {
+		background: #0b57d0;
+		color: white;
+		padding: 5px;
+		border-radius: 10px;
+	}
+	& h1 span {
+		font-weight: 400;
+		color: #54585e;
+		letter-spacing: normal;
+		padding-left: 14px;
+		margin-left: 6px;
+		border-left: 1px solid #dadce0;
+	}
+	& .setup-title .link {
+		color: #444746;
+		padding-inline: 14px;
+	}
+	& .setup-layout {
+		width: min(1080px, 94%);
+		padding-block: clamp(24px, 7vh, 80px);
+		margin: auto;
+		display: grid;
+		grid-template-columns: minmax(0, 1.6fr) minmax(310px, 1fr);
+		gap: clamp(30px, 5vw, 80px);
+		align-items: start;
+	}
+	& .setup-settings {
+		overflow-wrap: anywhere;
+		background: white;
+		border-radius: 24px;
+		padding: 24px 30px 4px;
+	}
+	& .setup-live h2 {
+		font-size: 21px;
+		font-weight: 500;
+		margin-bottom: 10px;
+	}
+	& .setup-live h2 span,
+	& .setup-live small {
+		color: #54585e;
+		font-size: 13px;
+		font-weight: 400;
+	}
+	& .setup-live .row {
+		justify-content: start;
+		font-size: 15px;
+		min-height: 50px;
+		cursor: pointer;
+	}
+	& .setup-live .row:has(input:disabled) {
+		color: #656b73;
+		cursor: default;
+	}
+	& .row input {
+		margin-left: auto;
+	}
+	& .setup-live .material-symbols-outlined {
+		color: #444746;
+		margin-right: 4px;
+	}
+	& .setup-live p,
+	& .setup-launch p {
+		overflow-wrap: anywhere;
+		color: #54585e;
+		font-size: 13px;
+		margin: 10px 0 20px;
+	}
+	& .olab-setup {
+		margin: 0;
+		padding: 0 0 12px;
+		border: 0;
+		border-top: 1px solid #e0e4eb;
+		border-radius: 0;
+	}
+	& .olab-setup > summary {
+		cursor: pointer;
+		color: #0b57d0;
+		justify-content: space-between;
+		padding-top: 12px;
+		min-height: 60px;
+		font-size: 16px;
+		font-weight: 500;
+		margin-bottom: 0;
+	}
+	& .olab-setup > summary::-webkit-details-marker {
+		display: none;
+	}
+	& .olab-setup[open] > summary .material-symbols-outlined {
+		transform: rotate(180deg);
+	}
+	& .setup-launch {
+		text-align: center;
+		max-width: 380px;
+		margin: 16px auto;
+		width: 100%;
+		min-width: 0;
+	}
+	& .setup-art {
+		width: 215px;
+		margin: auto auto 18px;
+	}
+	& .setup-launch h2 {
+		font-size: 25px;
+	}
+	& .setup-launch p {
+		margin: 5px 0 14px;
+		font-size: 14px;
+	}
+	& .setup-launch button {
+		gap: 9px;
+		font-size: 15px;
+	}
+	& .setup-launch .primary {
+		min-height: 48px;
+	}
+	& .setup-launch .material-symbols-outlined {
+		font-size: 19px;
+	}
+	& .setup-share {
+		border-top: 1px solid #d8dfe9;
+		margin-top: 26px;
+		padding-top: 20px;
+	}
+	& .setup-share h3 {
+		font-weight: 500;
+	}
+	& .setup-share p {
+		font-size: 13px;
+		user-select: all;
+		margin: 6px 0;
+	}
+	@media (min-width: 881px) and (min-height: 580px) {
+		& .setup-launch {
+			position: sticky;
+			top: 36px;
+		}
+	}
+	@media (max-width: 880px) {
+		& .setup-layout {
+			grid-template-columns: minmax(0, 1fr);
+			padding: 16px 0;
+			width: min(590px, 94%);
+			gap: 18px;
+		}
+		& .setup-launch {
+			margin: 0 auto;
+		}
+		& .setup-art {
+			display: none;
+		}
+		& .setup-launch h2 {
+			font-size: 21px;
+		}
+		& .setup-share {
+			margin-top: 16px;
+			padding-top: 12px;
+		}
+		& .setup-settings {
+			padding: 16px 18px 4px;
+		}
+		& .setup-live h2 {
+			font-size: 18px;
+			margin-bottom: 6px;
+		}
+	}
+	@media (max-width: 490px) {
+		& .setup-title {
+			gap: 4px;
+			padding-block: 8px;
+		}
+		& h1 {
+			font-size: 16px;
+			gap: 6px;
+		}
+		& h1 span {
+			padding-left: 8px;
+			margin-left: 2px;
+		}
+		& .setup-title .link {
+			padding-inline: 4px;
+			font-size: 13px;
+		}
+		& .setup-live .row {
+			gap: 6px;
+			min-height: 46px;
+			font-size: 14px;
+		}
+		& .setup-live small {
+			font-size: 12px;
+		}
+		& .setup-settings {
+			padding-inline: 14px;
+		}
+	}
+	@media (max-width: 360px) {
+		& h1 svg,
+		& .setup-live .row .material-symbols-outlined {
+			display: none;
+		}
+	}
+}
