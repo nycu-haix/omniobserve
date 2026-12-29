@@ -21,7 +21,7 @@ FINAL_WORKER = os.getenv("MEET_ASR_FINAL_URL", "")
 PUNCTUATION_URL = os.getenv("MEET_PUNCTUATION_URL", "")
 PUNCTUATION_MODEL = "qwen3:8b"
 PUNCTUATION = asyncio.Semaphore(1)
-# The batch GPU also handles uploads. Skip refinement if it is already in use here.
+# The batch GPU also handles uploads. Keep our requests serial.
 REFINEMENT = asyncio.Semaphore(1)
 CAPACITY = asyncio.Semaphore(12)
 # A single meeting socket can now have several simultaneous speakers.
@@ -30,6 +30,7 @@ DECODERS = asyncio.Semaphore(12)
 SILENCE = bytes(2048)
 TRACK_BYTES = 2050
 MAX_TRACKS = 100
+ENDPOINT_TICKS = 11  # 704 ms of silence ends a turn
 TRADITIONAL = OpenCC("s2tw")
 BYTES_PER_SECOND = 16000 * 2  # mono signed 16-bit PCM
 
@@ -51,17 +52,19 @@ def clean(text):
     return TRADITIONAL.convert(text)
 
 
-async def transcribe_batch(pcm):
+async def transcribe_batch(pcm, *, overlap=False):
     # The browser gets live previews from the streaming worker. Use a bounded
     # in-memory second pass only for the host, never for private dictation.
-    if not FINAL_WORKER or REFINEMENT.locked():
+    if not FINAL_WORKER or (not overlap and REFINEMENT.locked()):
         return ""
     data = io.BytesIO()
     with wave.open(data, "wb") as wav:
         wav.setparams((1, 2, 16000, 0, "NONE", ""))
         wav.writeframes(pcm)
     try:
-        async with REFINEMENT, asyncio.timeout(4), httpx.AsyncClient(trust_env=False) as client:
+        # Simultaneous speakers often finish together. Include their wait
+        # for the previous track in the existing four-second deadline.
+        async with asyncio.timeout(4), REFINEMENT, httpx.AsyncClient(trust_env=False) as client:
             response = await client.post(
                 FINAL_WORKER, data={"language": "zh"},
                 files={"file": ("utterance.wav", data.getvalue(), "audio/wav")},
@@ -177,7 +180,7 @@ async def receive_audio(socket, queue, check, separate):
             frame = frame[:2048]
         if len(frame) != 2048:
             raise ValueError()
-        queue.put_nowait((frame, slot, speech(frame), frozenset()))
+        queue.put_nowait((frame, slot, speech(frame), {}))
 
 
 async def results(worker, emit):
@@ -195,6 +198,32 @@ async def results(worker, emit):
         if text and text != last:
             last = text
             await emit("partial", text)
+
+
+def handoff(before, pause, after, concurrent, start, end):
+    # The short gap can contain a new reply, an early interjection that
+    # finishes in the gap, or simply a breath amid overlapping speech.
+    if len(pause) < 2:
+        return False
+    heard = set().union(*pause)
+    if not heard:
+        return False
+    if heard - concurrent or heard.isdisjoint(before.keys() & after.keys()):
+        return True
+    # A returning speaker can fill a gap before either source reaches its
+    # endpoint. Require at least three ticks away and three ticks back so
+    # a brief microphone dropout doesn't masquerade as a change of turn.
+    if len(pause) >= 3:
+        returning = set(pause[0]).intersection(*pause[1:])
+        if any(pause[0][slot][1] >= 3 for slot in returning):
+            return True
+    if any(onset > end for tick in pause for onset, _ in tick.values()):
+        return True
+    # An established voice spanning the gap should not hide a short reply.
+    # Require a reply to carry into the first 128 ms of the gap, even if
+    # it ends before the original speaker resumes.
+    replies = (before.keys() & pause[0].keys() & pause[1].keys()) - after.keys()
+    return any(end - max(start, before[slot][0]) < ENDPOINT_TICKS for slot in replies)
 
 
 async def recognize(queue, emit, check, transcribing, session, *, track=None, offset=0, limit=None):
@@ -236,38 +265,36 @@ async def recognize(queue, emit, check, transcribing, session, *, track=None, of
                 chunks = [b"".join(lead) + frame]
                 lead.clear()
                 await worker.send(chunks[0])
-                quiet = 0
-                during_pause = set()
+                during_pause = []
+                concurrent = set(before_pause)
                 while (item := await queue.get()) is not None:
                     check()
                     frame, slot, voiced, active = item
                     # Prefer pauses to a hard cut through a word. Bound a
                     # continuous utterance to 20 s even on a noisy microphone.
+                    quiet = len(during_pause)
                     length = index - start + 1
-                    if length >= 313 or (length >= 157 and quiet >= 3) or quiet >= 11:
+                    if length >= 313 or (length >= 157 and quiet >= 3) or quiet >= ENDPOINT_TICKS:
                         break
                     if voiced:
-                        # Split A-B-A even if B started before A paused. A
-                        # speaker active on both sides of the pause is just
-                        # ongoing overlap, not a new turn at every breath.
-                        if quiet >= 2 and during_pause - (before_pause & active):
+                        if handoff(before_pause, during_pause, active, concurrent, start, end):
                             break
                         if speaker and slot and speaker != slot:
                             break
                         speaker = speaker or slot
                         end = index + 1
-                        quiet = 0
+                        concurrent.update(active)
                         before_pause = active
                         during_pause.clear()
                     else:
-                        quiet += 1
-                        during_pause.update(active)
+                        during_pause.append(active)
                     index += 1
-                    if quiet <= 10:
+                    if len(during_pause) < ENDPOINT_TICKS:
                         chunks.append(frame)
                         await asyncio.wait_for(worker.send(frame), timeout=3)
                 # Short interjections need a little trailing silence on a new
                 # streaming connection. It must not affect the source clock.
+                quiet = len(during_pause)
                 if transcribing and end - start < 15 and quiet < 4:
                     await worker.send(bytes((4 - quiet) * 2048))
                 await worker.send(b"")
@@ -279,7 +306,7 @@ async def recognize(queue, emit, check, transcribing, session, *, track=None, of
                 if len(context) + len(pcm) > 4 * BYTES_PER_SECOND:
                     context, prefix = b"", ""
                 if transcribing and queue.qsize() < 40:
-                    batch = group.create_task(transcribe_batch(context + pcm))
+                    batch = group.create_task(transcribe_batch(context + pcm, overlap=len(concurrent) > 1))
                 draft = await asyncio.wait_for(reader, timeout=15)
         if not draft:
             context, prefix = b"", ""
@@ -303,6 +330,7 @@ async def recognize_tracks(queue, emit, check, transcribing):
     # Start a decoder loop lazily for each microphone. Missing inputs are
     # silent on this tick, never filled with a different participant's audio.
     channels = {}
+    activity = {}
     limit = asyncio.Semaphore(4)
     index = 0
     async with asyncio.TaskGroup() as group:
@@ -313,7 +341,18 @@ async def recognize_tracks(queue, emit, check, transcribing):
                     channel = channels[slot] = asyncio.Queue(maxsize=240)
                     group.create_task(recognize(channel, emit, check, transcribing, group,
                                                 track=slot, offset=index, limit=limit))
-            active = {slot for slot, frame in tick.items() if speech(frame)}
+            # All decoders see the same onset for a given voice, including
+            # after a speaker goes quiet and comes back during a long turn.
+            active = {}
+            for slot, frame in tick.items():
+                if speech(frame):
+                    onset, last = activity.get(slot, (index, index - 1))
+                    # Measure silence on this source even if others paused too.
+                    gap = index - last - 1
+                    if gap >= ENDPOINT_TICKS:
+                        onset = index
+                    active[slot] = (onset, gap)
+                    activity[slot] = (onset, index)
             for slot, channel in channels.items():
                 channel.put_nowait((tick.get(slot, SILENCE), slot, slot in active, active))
             index += 1
