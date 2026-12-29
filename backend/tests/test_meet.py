@@ -65,6 +65,31 @@ class MeetTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.room.snapshot(self.host)["canJoin"])
         self.assertFalse(self.room.snapshot(self.lobby)["canJoin"])
 
+    async def test_camera_and_presentation_endpoints_are_exclusive(self):
+        await self.act(self.host, "admit", id=self.guest.id)
+        await self.act(self.host, "media", endpoint="cam1", presentation="slides1")
+        for camera, slides in [("cam2", "cam2"), ("cam2", "cam1"), ("slides1", ""), ("cam2", "slides1")]:
+            await self.act(self.guest, "media", endpoint=camera, presentation=slides)
+            self.assertEqual((self.guest.endpoint, self.guest.presentation), ("", ""))
+
+    async def test_share_lock_stops_non_host_presentations_including_after_transfer(self):
+        await self.act(self.host, "admit", id=self.guest.id)
+        await self.act(self.host, "media", endpoint="cam1", presentation="slides1")
+        await self.act(self.guest, "media", endpoint="cam2", presentation="slides2", camera=True)
+        self.assertEqual(self.guest.public()["presentation"], "slides2")
+        self.assertTrue(self.guest.sharing)
+        await self.act(self.host, "permission", flag="share")
+        self.assertEqual(self.guest.presentation, "")
+        self.assertFalse(self.guest.sharing)
+        self.assertTrue(self.guest.camera)
+        self.assertEqual(self.host.presentation, "slides1")
+        await self.act(self.guest, "media", endpoint="cam2", presentation="slides2", sharing=True)
+        self.assertFalse(self.guest.sharing)
+        self.assertEqual(self.guest.presentation, "")
+        await self.act(self.host, "transfer", id=self.guest.id)
+        self.assertFalse(self.host.sharing)
+        self.assertEqual(self.host.presentation, "")
+
     async def test_separate_control_plane(self):
         await self.act(self.host, "admit", id=self.guest.id)
         await self.act(self.host, "transfer", id=self.guest.id)

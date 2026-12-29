@@ -13,7 +13,7 @@ export function SymbolIcon({ name }: { name: string }) {
 		</span>
 	);
 }
-function Level({ track }: { track: MediaStreamTrack }) {
+export function Level({ track }: { track: MediaStreamTrack }) {
 	const ref = useRef<HTMLSpanElement>(null);
 	useEffect(() => {
 		const ctx = new AudioContext();
@@ -103,41 +103,46 @@ export function Toggle({ d, kind, disabled = false }: { d: Devices; kind: Kind; 
 		</Icon>
 	);
 }
+export function DeviceSelect({ d, kind }: { d: Devices; kind: Kind | "speaker" }) {
+	const options = d.devices.filter(dev => dev.kind === (kind === "speaker" ? "audiooutput" : kind + "input") && dev.deviceId);
+	const name = deviceName[kind],
+		Glyph = kind === "audio" ? Mic : kind === "speaker" ? Volume2 : Video;
+	return (
+		<label className="device">
+			<Glyph />
+			<select
+				aria-label={name}
+				value={d.selected[kind]}
+				disabled={!options.length || (kind === "speaker" && !("setSinkId" in HTMLMediaElement.prototype))}
+				onChange={e => d.select(kind, e.target.value)}
+			>
+				{!options.length ? (
+					<option>找不到{name}</option>
+				) : (
+					<>
+						<option value="">預設{name}</option>
+						{options.map((dev, i) => (
+							<option key={dev.deviceId} value={dev.deviceId}>
+								{dev.label || name + (i + 1)}
+							</option>
+						))}
+					</>
+				)}
+			</select>
+			<ChevronDown />
+		</label>
+	);
+}
 export function DevicesRow({ d, only }: { d: Devices; only?: Kind }) {
 	return (
 		<>
-			{(["audio", "speaker", "video"] as const)
-				.filter(kind => !only || (kind === "speaker" ? "audio" : kind) === only)
-				.map(kind => {
-					const options = d.devices.filter(dev => dev.kind === (kind === "speaker" ? "audiooutput" : kind + "input") && dev.deviceId);
-					const name = deviceName[kind],
-						Glyph = kind === "audio" ? Mic : kind === "speaker" ? Volume2 : Video;
-					return (
-						<label key={kind} className="device">
-							<Glyph />
-							<select
-								aria-label={name}
-								value={d.selected[kind]}
-								disabled={!options.length || (kind === "speaker" && !("setSinkId" in HTMLMediaElement.prototype))}
-								onChange={e => d.select(kind, e.target.value)}
-							>
-								{!options.length ? (
-									<option>找不到{name}</option>
-								) : (
-									<>
-										<option value="">預設{name}</option>
-										{options.map((dev, i) => (
-											<option key={dev.deviceId} value={dev.deviceId}>
-												{dev.label || name + (i + 1)}
-											</option>
-										))}
-									</>
-								)}
-							</select>
-							<ChevronDown />
-						</label>
-					);
-				})}
+			{only !== "video" && (
+				<>
+					<DeviceSelect d={d} kind="audio" />
+					<DeviceSelect d={d} kind="speaker" />
+				</>
+			)}
+			{only !== "audio" && <DeviceSelect d={d} kind="video" />}
 		</>
 	);
 }
@@ -233,7 +238,7 @@ export function Lobby({ s, d, settings, copy }: { s: Session; d: Devices; settin
 						) : (
 							<span>{d.tracks.video ? "正在套用效果…" : "攝影機已關閉"}</span>
 						)}
-						<Icon label="更多選項" cls="corner" onClick={settings}>
+						<Icon label="更多選項" cls="corner" onClick={() => settings()}>
 							<SymbolIcon name="more_vert" />
 						</Icon>
 						<div className="preview-controls">
@@ -246,7 +251,7 @@ export function Lobby({ s, d, settings, copy }: { s: Session; d: Devices; settin
 					<Warning d={d} />
 					<div className="devices">
 						<DevicesRow d={d} />
-						<button disabled={!d.camera} onClick={settings}>
+						<button disabled={!d.camera} onClick={() => settings()}>
 							<Blend size={18} />
 							{d.camera ? "背景和特效" : "需要相關權限"}
 						</button>

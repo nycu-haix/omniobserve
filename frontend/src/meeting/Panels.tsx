@@ -1,12 +1,12 @@
 import { Copy, Hand, LayoutGrid, Maximize, Mic, MicOff, Pin, ScreenShare, SendHorizontal, Settings, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Brand } from "./Brand";
-import { Downloads, Phrases } from "./CaptionBox";
+import { TranscriptReader } from "./CaptionBox";
 import type { useTranscription } from "./captions";
 import { Avatar, Icon, SymbolIcon } from "./Elements";
 import { titles } from "./labels";
 import type { Flags, Person, Session } from "./session";
-import type { Transcript } from "./transcript";
+import { clock, type Transcript } from "./transcript";
 
 const rights: Record<Flags, string> = {
 	open: "允許持有連結的使用者直接加入",
@@ -19,6 +19,8 @@ const rights: Record<Flags, string> = {
 export type Panel = keyof typeof titles;
 export function Panels({
 	s,
+	sharing,
+	canShare,
 	transfer,
 	panel,
 	close,
@@ -30,6 +32,8 @@ export function Panels({
 	files
 }: {
 	s: Session;
+	sharing: boolean;
+	canShare: boolean;
 	transfer: (id: string) => void;
 	panel: Panel | null;
 	close: () => void;
@@ -205,30 +209,7 @@ export function Panels({
 						</>
 					)}
 					{panel === "transcription" && (
-						<div className="transcription">
-							<div className="transcription-icon">
-								<SymbolIcon name="speech_to_text" />
-							</div>
-							<h3>{state.transcribing ? "轉錄中" : "會議逐字稿"}</h3>
-							<p>
-								{host
-									? "只記錄會議發言，不含通話訊息。停止後可在這個分頁下載逐字稿。"
-									: state.transcribing
-										? "OmniObserve 伺服器正在辨識會議語音。只有主辦人可以下載逐字稿。"
-										: "只有主辦人可以開始語音轉錄。"}
-							</p>
-							{host && (
-								<button
-									className="primary"
-									disabled={capture.status === "starting" || capture.status === "stopping" || (!!state.transcribing && capture.status === "idle")}
-									onClick={() => tools(capture.status === "active" ? "stop" : "start")}
-								>
-									{{ idle: "開始語音轉錄", starting: "正在啟動…", active: "停止語音轉錄", stopping: "正在完成逐字稿…" }[capture.status]}
-								</button>
-							)}
-							{capture.status !== "idle" && <Phrases lines={capture.recent} self={state.id} />}
-							<Downloads files={files} />
-						</div>
+						<Transcription key={capture.live?.started ?? "files"} self={state.id} host={host} active={!!state.transcribing} capture={capture} files={files} tools={tools} />
 					)}
 					{panel === "tools" && (
 						<>
@@ -245,9 +226,9 @@ export function Panels({
 								<Maximize />
 								全螢幕
 							</button>
-							<button className="action" onClick={() => tools("share")} disabled={!host && !state.permissions.share}>
+							<button className="action" onClick={() => tools("share")} disabled={!canShare}>
 								<ScreenShare />
-								分享螢幕畫面
+								{sharing ? "停止分享" : "分享螢幕畫面"}
 							</button>
 							<button className="action" onClick={() => tools("settings")}>
 								<Settings />
@@ -258,5 +239,70 @@ export function Panels({
 				</div>
 			)}
 		</aside>
+	);
+}
+
+function Transcription({
+	self,
+	host,
+	active,
+	capture,
+	files,
+	tools
+}: {
+	self: string;
+	host: boolean;
+	active: boolean;
+	capture: ReturnType<typeof useTranscription>;
+	files: Transcript[];
+	tools: (action: string) => void;
+}) {
+	const [selected, choose] = useState<number>();
+	const available = host && capture.live ? [...files, capture.live] : files;
+	const index = selected ?? available.length - 1;
+	const file = available[index];
+	const live = file === capture.live;
+	const action = host && (
+		<button
+			className="primary"
+			disabled={capture.status === "starting" || capture.status === "stopping" || (active && capture.status === "idle")}
+			onClick={() => tools(capture.status === "active" ? "stop" : "start")}
+		>
+			{{ idle: "開始語音轉錄", starting: "正在啟動…", active: "停止語音轉錄", stopping: "正在完成逐字稿…" }[capture.status]}
+		</button>
+	);
+	if (!file)
+		return (
+			<div className="transcription">
+				<div className="transcription-icon">
+					<SymbolIcon name="speech_to_text" />
+				</div>
+				<h3>{active ? "轉錄中" : "會議逐字稿"}</h3>
+				<p>{host ? "只記錄會議發言，不含通話訊息。停止後可在這個分頁下載逐字稿。" : active ? "OmniObserve 伺服器正在辨識會議語音。只有主辦人可以下載逐字稿。" : "只有主辦人可以開始語音轉錄。"}</p>
+				{action}
+			</div>
+		);
+	function label(item: Transcript, i: number) {
+		return item === capture.live ? "目前轉錄" : "逐字稿 " + (i + 1) + " · " + clock(item.started) + (item.interrupted ? "（中斷）" : "");
+	}
+	return (
+		<div className="transcription transcript-reader">
+			<div className="transcript-heading">
+				{available.length > 1 ? (
+					<select aria-label="選擇逐字稿" value={index} onChange={e => choose(Number(e.target.value))}>
+						{available.map((item, i) => (
+							<option value={i} key={item.started}>
+								{label(item, i)}
+							</option>
+						))}
+					</select>
+				) : (
+					<span>{live ? "轉錄中" : label(file, index)}</span>
+				)}
+				{action}
+			</div>
+			<p>{live ? "只有你能查看，停止轉錄後即可下載。" : "逐字稿只留在你的分頁，重整前請下載。"}</p>
+			<TranscriptReader key={file.started} file={file} index={index + 1} self={self} live={live} partial={live ? capture.partial : undefined} copy={capture.copy} />
+		</div>
 	);
 }

@@ -1,0 +1,35 @@
+.om-meet .modal:has(.connection-quality) {
+	width: min(450px, 94vw);
+}
+.om-meet .modal .connection-quality {
+	display: grid;
+	font-variant-numeric: tabular-nums;
+	& dl > div {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		min-height: 38px;
+	}
+	& dt {
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		color: #c4c7c5;
+	}
+	& dd {
+		text-align: right;
+	}
+	& small {
+		display: block;
+		color: #ffe28c;
+	}
+	& p {
+		margin-top: 14px;
+		font-size: 13px;
+		line-height: 20px;
+	}
+	& button {
+		justify-self: end;
+	}
+}

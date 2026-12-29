@@ -33,11 +33,12 @@ class Peer:
     mic: bool = False
     camera: bool = False
     sharing: bool = False
+    presentation: str = ""
     hand: float = 0
     streams: dict[str, WebSocket] = field(default_factory=dict)
 
     def public(self):
-        return {k: getattr(self, k) for k in ("id", "name", "endpoint", "mic", "camera", "sharing", "hand")}
+        return {k: getattr(self, k) for k in ("id", "name", "endpoint", "mic", "camera", "sharing", "presentation", "hand")}
 
 
 @dataclass
@@ -189,12 +190,17 @@ class Room:
             endpoint = data.get("endpoint")
             if not isinstance(endpoint, str) or len(endpoint) > 64:
                 return
-            if not endpoint or any(m is not p and m.endpoint == endpoint for m in self.members()):
+            presentation = data.get("presentation", "")
+            if not isinstance(presentation, str) or len(presentation) > 64 or presentation == endpoint:
+                return
+            taken = {value for m in self.members() if m is not p for value in (m.endpoint, m.presentation) if value}
+            if not endpoint or endpoint in taken or presentation in taken:
                 return
             p.endpoint = endpoint
             p.mic = data.get("mic") is True and (self.permissions["mic"] or self.host == p.id)
             p.camera = data.get("camera") is True and (self.permissions["camera"] or self.host == p.id)
-            p.sharing = data.get("sharing") is True and (self.permissions["share"] or self.host == p.id)
+            p.presentation = presentation if self.permissions["share"] or self.host == p.id else ""
+            p.sharing = bool(p.presentation)
         elif op == "hand":
             p.hand = 0 if p.hand else time.time()
         elif op in ("chat", "reactions") and self.permissions[op]:
@@ -244,6 +250,11 @@ class Room:
                 self.host = other.id
             else:
                 return
+            if not self.permissions["share"]:
+                for member in self.members():
+                    if member.id != self.host:
+                        member.presentation = ""
+                        member.sharing = False
         else:
             return
         await self.publish()

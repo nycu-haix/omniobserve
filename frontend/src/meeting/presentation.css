@@ -1,0 +1,280 @@
+.om-meet {
+	& .slide-layout {
+		display: grid;
+		width: 100%;
+		height: 100%;
+		grid-template-rows: 100%;
+		grid-template-columns: 100%;
+		min-width: 0;
+		min-height: 0;
+	}
+	& .slide-strip {
+		display: flex;
+		flex-direction: column;
+		justify-content: safe center;
+		gap: 8px;
+		overflow: auto;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+		align-items: center;
+		& .tile {
+			flex: none;
+			width: 100%;
+			aspect-ratio: 16/9;
+			border-radius: 16px;
+		}
+		& .menu {
+			min-width: min(100%, 192px);
+		}
+	}
+	& .slide-divider {
+		position: relative;
+		display: grid;
+		place-items: center;
+		& [role="separator"] {
+			position: absolute;
+			display: grid;
+			inset: 0;
+			place-items: center;
+			touch-action: none;
+			cursor: col-resize;
+		}
+		& [role="separator"]::before {
+			content: "";
+			width: 4px;
+			height: 100px;
+			border-radius: 4px;
+			background: #444746;
+		}
+		& [role="separator"]:is(:hover, :focus-visible)::before {
+			background: #a8c7fa;
+		}
+		& .ctl {
+			width: 24px;
+			height: 44px;
+			background: #282a2c;
+			&:hover:not(:disabled) {
+				background: #444746;
+			}
+		}
+	}
+	& .slide-layout[data-below="true"] {
+		& .slide-strip {
+			flex-direction: row;
+		}
+		& .slide-strip .tile {
+			height: 100%;
+			width: auto;
+		}
+		& [role="separator"] {
+			cursor: row-resize;
+		}
+		& [role="separator"]::before {
+			width: 100px;
+			height: 4px;
+		}
+		& .slide-divider .ctl {
+			width: 44px;
+			height: 24px;
+			& span {
+				transform: rotate(90deg);
+			}
+		}
+	}
+	& .tile.slide-tile {
+		grid-template-columns: 100%;
+		grid-template-rows: auto minmax(0, 1fr);
+		background: #1e1f20;
+		border-radius: 16px;
+		&:fullscreen {
+			border-radius: 0;
+			background: black;
+		}
+		&:fullscreen .tile-capture {
+			position: static;
+			white-space: nowrap;
+			color: #f2b8b5;
+			padding: 2px 8px;
+			background: #512b2b;
+		}
+	}
+	& .slide-tools,
+	& .slide-zoom {
+		display: flex;
+		align-items: center;
+	}
+	& .slide-tools {
+		background: #1e1f20;
+		z-index: 1;
+		padding: 2px 8px 2px 16px;
+		width: 100%;
+		gap: 4px;
+		& > span:first-child {
+			flex: 1;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		& .ctl {
+			height: 40px;
+			width: 40px;
+		}
+		& .ctl[title]:hover:after {
+			bottom: auto;
+			top: 100%;
+			right: 0;
+		}
+	}
+	& .slide-zoom {
+		background: #303134;
+		border-radius: 20px;
+		& button:not(.ctl) {
+			font-size: 13px;
+			font-variant-numeric: tabular-nums;
+			min-width: 40px;
+			height: 32px;
+			border-radius: 16px;
+		}
+		& button:not(.ctl):hover {
+			background: #444746;
+		}
+	}
+	& .slide-viewport {
+		height: 100%;
+		width: 100%;
+		container-type: size;
+		overflow: auto;
+		display: flex;
+		background: #111;
+		overscroll-behavior: contain;
+		scrollbar-width: none;
+		user-select: none;
+		& > div {
+			flex: none;
+			position: relative;
+			margin: auto;
+		}
+		&[data-zoomed="true"] {
+			cursor: grab;
+		}
+		&[data-zoomed="true"]:active {
+			cursor: grabbing;
+		}
+	}
+}
+@container (width < 460px) {
+	.om-meet .slide-tools {
+		padding-inline: 8px;
+		gap: 0;
+		& .ctl {
+			width: 32px;
+			height: 32px;
+		}
+		& .material-symbols-outlined {
+			font-size: 19px;
+		}
+	}
+}
+@container (width < 325px) {
+	.om-meet .slide-tools .slide-zoom {
+		display: none;
+	}
+}
+.om-meet .present-controls {
+	position: absolute;
+	top: 10px;
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	border-radius: 28px;
+	padding: 4px 5px 4px 14px;
+	background: #a8c7fa;
+	color: #062e6f;
+	font-size: 14px;
+	font-weight: 500;
+	white-space: nowrap;
+	& > span[role="status"] {
+		margin: 0 6px;
+	}
+	& button {
+		border-radius: 22px;
+		min-width: 36px;
+		height: 36px;
+		display: flex;
+		gap: 10px;
+		align-items: center;
+		justify-content: center;
+	}
+	& button:hover {
+		background: rgb(7 51 118 / 12%);
+	}
+	& .material-symbols-outlined {
+		font-size: 21px;
+	}
+	& .present-stop {
+		background: #0b57d0;
+		color: #fff;
+		padding: 0 16px;
+		&:hover {
+			background: #174ea6;
+		}
+	}
+	& .present-options {
+		position: absolute;
+		top: calc(100% + 6px);
+		left: 50%;
+		transform: translateX(-50%);
+		width: min(310px, 94vw);
+		background: #303134;
+		color: #e3e3e3;
+		border-radius: 16px;
+		padding: 8px 0;
+		box-shadow: 0 4px 10px #0005;
+		& > button {
+			height: 46px;
+			padding: 0 18px;
+			justify-content: start;
+			width: 100%;
+			border-radius: 0;
+			gap: 14px;
+		}
+		& button:hover {
+			background: #ffffff18;
+		}
+		& p {
+			white-space: normal;
+			padding: 8px 18px;
+			font-weight: 400;
+			color: #c4c7c5;
+		}
+		& .tab-zoom {
+			display: flex;
+			align-items: center;
+			padding: 6px 12px 0 18px;
+			border-top: 1px solid #535558;
+			margin-top: 6px;
+			& > span {
+				margin-right: auto;
+			}
+		}
+	}
+}
+@media (max-width: 1020px) {
+	.om-meet .present-controls {
+		position: relative;
+		left: auto;
+		top: auto;
+		transform: none;
+		align-self: center;
+		flex: none;
+		margin: -4px auto 10px;
+	}
+}
+@media (max-width: 420px) {
+	.om-meet .present-controls > span:first-child {
+		display: none;
+	}
+}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { startAsr, type AsrIdentity, type MeetingInput } from "./asr";
-import type { Phrase, Transcript } from "./transcript";
+import { transcriptText, type Phrase, type Transcript } from "./transcript";
 
 export function useCaptions({ room, id }: AsrIdentity, tracks: MeetingInput[], notify: (text: string) => void, enabled: boolean, disable: () => void, record: boolean) {
 	const [lines, commit] = useState<Phrase[]>([]);
@@ -15,6 +15,7 @@ export function useCaptions({ room, id }: AsrIdentity, tracks: MeetingInput[], n
 	useEffect(() => {
 		if (!enabled) return;
 		let disposed = false;
+		let phraseId = crypto.randomUUID();
 		function fail() {
 			if (disposed) return;
 			notify("無法連線至字幕服務，請稍後再開啟字幕。");
@@ -27,10 +28,11 @@ export function useCaptions({ room, id }: AsrIdentity, tracks: MeetingInput[], n
 				{
 					ready() {},
 					partial(text, segment) {
-						show({ id: "partial", text, ...segment });
+						show({ id: phraseId, text, ...segment });
 					},
 					final(text, segment) {
-						const phrase = { id: crypto.randomUUID(), text, ...segment };
+						const phrase = { id: phraseId, text, ...segment };
+						phraseId = crypto.randomUUID();
 						show(undefined);
 						commit(list => [...list, phrase]);
 						if (recording.current) append(list => [...list.slice(-199), phrase]);
@@ -64,7 +66,8 @@ type Capture = {
 export function useTranscription(identity: AsrIdentity, tracks: MeetingInput[], save: (file: Transcript) => void, notify: (text: string) => void) {
 	const current = useRef<Capture | null>(null);
 	const [status, change] = useState<"idle" | "starting" | "active" | "stopping">("idle");
-	const [recent, update] = useState<Phrase[]>([]);
+	const [live, update] = useState<Transcript>();
+	const [partial, show] = useState<Phrase>();
 	useLayoutEffect(() => {
 		if (status === "active") current.current?.stream.tracks(tracks);
 	}, [tracks, status]);
@@ -79,18 +82,20 @@ export function useTranscription(identity: AsrIdentity, tracks: MeetingInput[], 
 	);
 	function start() {
 		if (current.current) return;
-		const file: Transcript = { started: Date.now(), lines: [], interrupted: false };
+		let phraseId = crypto.randomUUID();
 		function complete(interrupted: boolean) {
-			const capture = current.current;
-			if (capture?.file !== file) return;
+			if (current.current !== capture) return;
+			const { file } = capture;
 			current.current = null;
 			change("idle");
-			update([]);
+			update(undefined);
+			show(undefined);
 			if (file.lines.length) save({ ...file, interrupted });
 			if (interrupted) notify(file.lines.length ? "轉錄中斷，已保留完成的段落。" : "無法轉錄，請稍後再試。");
 			else notify(file.lines.length ? "已停止轉錄，逐字稿已可下載。" : "已停止轉錄，未辨識到發言。");
 			capture.after?.();
 		}
+		let capture: Capture;
 		try {
 			change("starting");
 			const stream = startAsr(
@@ -100,15 +105,23 @@ export function useTranscription(identity: AsrIdentity, tracks: MeetingInput[], 
 					ready() {
 						change("active");
 					},
+					partial(text, segment) {
+						show({ id: phraseId, text, ...segment });
+					},
 					final(text, segment) {
-						file.lines.push({ id: crypto.randomUUID(), text, ...segment });
-						update(file.lines.slice(-50));
+						const phrase = { id: phraseId, text, ...segment };
+						phraseId = crypto.randomUUID();
+						show(undefined);
+						capture.file = { ...capture.file, lines: [...capture.file.lines, phrase] };
+						update(capture.file);
 					},
 					done: () => complete(false),
 					error: () => complete(true)
 				}
 			);
-			current.current = { stream, file };
+			capture = { stream, file: { started: Date.now(), lines: [], interrupted: false } };
+			current.current = capture;
+			update(capture.file);
 		} catch {
 			change("idle");
 			notify("無法啟動轉錄，請確認連線後再試。");
@@ -124,5 +137,13 @@ export function useTranscription(identity: AsrIdentity, tracks: MeetingInput[], 
 		change("stopping");
 		capture.stream.finish();
 	}
-	return { status, recent, start, stop };
+	async function copy(file: Transcript) {
+		try {
+			await navigator.clipboard.writeText(transcriptText(file));
+			notify("已複製逐字稿全文，僅包含已定稿的發言。");
+		} catch {
+			notify("無法存取剪貼簿，請選取文字手動複製。");
+		}
+	}
+	return { status, live, partial, start, stop, copy };
 }
