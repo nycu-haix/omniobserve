@@ -134,6 +134,56 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(e["startFrame"], (8, 32))
                 self.assertLessEqual(e["startFrame"], e["endFrame"])
 
+    async def test_simultaneous_sources_keep_raw_samples_and_original_clock(self):
+        left, right = Worker(), Worker()
+        self.connect.return_value.__aenter__.side_effect = [left, right]
+        one, two = b"\x00\x20" * 1024, b"\x00\xe0" * 1024
+        a, b = b"\x01\x00" + one, b"\x64\x00" + two
+        silence = bytes(2)
+        code, events = await self.run_stream([silence, a, a + b, b + a, b, silence], separate=True)
+        self.assertEqual(code, 1000)
+        self.assertTrue(events[0]["separate"])
+        self.assertEqual(events[-1]["type"], "done")
+        finals = {e["slot"]: (e["startFrame"], e["endFrame"]) for e in events if e["type"] == "final"}
+        self.assertEqual(finals, {1: (1, 3), 100: (2, 4)})
+        self.assertEqual({e["slot"] for e in events if e["type"] == "partial"}, {1, 100})
+        self.assertEqual(left.pcm, bytes(2048) + one * 3 + bytes(4096))
+        self.assertEqual(right.pcm, bytes(4096) + two * 3 + bytes(2048))
+        self.post.assert_not_awaited()
+
+    async def test_invalid_source_packets_fail_closed_and_dictation_cannot_multiplex(self):
+        record = b"\x01\x00" + bytes(2048)
+        for payload in (b"", bytes(2048), bytes(2050), b"\x65\0" + bytes(2048), record * 2, record * 101):
+            self.assertEqual((await self.run_stream([payload], separate=True))[0], 1008)
+        self.assertEqual((await self.run_stream(separate="true"))[0], 1008)
+        self.room.lab = SimpleNamespace(epoch="now")
+        self.assertEqual(await self.run_stream(mode="dictation", epoch="now", separate=True), (1008, []))
+        self.assertEqual((await self.run_stream([bytes(2), record], separate=True))[0], 1000)
+        self.connect.assert_not_called()
+
+    async def test_interjection_splits_turns_even_when_it_starts_before_pause(self):
+        a = b"\x01\0" + b"\0\x20" * 1024
+        b = b"\x02\0" + b"\0\x10" * 1024
+        for overlap in (0, 1, 2, 5):
+            with self.subTest(overlap=overlap):
+                self.connect.return_value.__aenter__.side_effect = [Worker(), Worker(), Worker()]
+                frames = [a] * 6 + [a + b] * overlap + [b] * 4 + [a] * 6
+                code, events = await self.run_stream(frames, separate=True)
+                self.assertEqual(code, 1000)
+                spans = sorted((e["startFrame"], e["endFrame"], e["slot"]) for e in events
+                               if e["type"] == "final")
+                self.assertEqual(spans, [(0, 5 + overlap, 1), (6, 9 + overlap, 2),
+                                         (10 + overlap, 15 + overlap, 1)])
+
+    async def test_long_overlap_does_not_split_at_a_breath(self):
+        self.connect.return_value.__aenter__.side_effect = [Worker(), Worker()]
+        a = b"\x01\0" + b"\0\x20" * 1024
+        b = b"\x02\0" + b"\0\x10" * 1024
+        code, events = await self.run_stream([a + b] * 6 + [b] * 4 + [a + b] * 6, separate=True)
+        self.assertEqual(code, 1000)
+        self.assertEqual(sorted((e["slot"], e["startFrame"], e["endFrame"]) for e in events
+                                if e["type"] == "final"), [(1, 0, 15), (2, 0, 15)])
+
     async def test_unavailable_transcription_never_announced(self):
         self.room.host = self.peer.id
         with patch.object(meet_asr, "CAPACITY", asyncio.Semaphore(0)):
@@ -153,11 +203,11 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.peer.socket.send_json.call_args.args[0]["transcribing"])
         self.connect.assert_not_called()
 
-    async def start_capture(self):
+    async def start_capture(self, **options):
         self.room.host = self.peer.id
         guest = Peer(AsyncMock(), "guest", status="in")
         self.room.peers[guest.id] = guest
-        socket, pending = self.channel(mode="transcription")
+        socket, pending = self.channel(mode="transcription", **options)
         ready = asyncio.Event()
 
         def received(event):
@@ -293,6 +343,25 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(task, 1)
         socket.close.assert_awaited_once_with(code=1008)
         self.assertFalse(self.peer.streams)
+
+    async def test_transfer_cancels_parallel_workers_and_releases_all_decode_slots(self):
+        workers = [Worker(), Worker()]
+        self.connect.return_value.__aenter__.side_effect = workers
+        limit = asyncio.Semaphore(2)
+        with patch.object(meet_asr, "DECODERS", limit):
+            task, socket, pending, guest = await self.start_capture(separate=True)
+            voice = b"\x00\x20" * 1024
+            pending.put_nowait(dict(type="websocket.receive", bytes=b"\1\0" + voice + b"\2\0" + voice))
+            async with asyncio.timeout(1):
+                while not all(w.pcm for w in workers):
+                    await asyncio.sleep(0)
+            self.assertTrue(limit.locked())
+            await self.room.action(self.peer, dict(type="transfer", id=guest.id))
+            await asyncio.wait_for(task, 1)
+            socket.close.assert_awaited_once_with(code=1008)
+            self.assertFalse(any(c.args[0]["type"] in ("final", "done") for c in socket.send_json.call_args_list))
+            async with asyncio.timeout(1), limit, limit:
+                self.assertTrue(limit.locked())
 
     async def test_host_leaves_during_decode(self):
         task, socket, pending, guest = await self.start_capture()

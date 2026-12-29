@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { startAsr, type AsrIdentity, type MeetingInput } from "./asr";
-import { transcriptText, type Phrase, type Transcript } from "./transcript";
+import { addPhrases, livePhrases, transcriptText, type Phrase, type Transcript } from "./transcript";
 
-export function useCaptions({ room, id }: AsrIdentity, tracks: MeetingInput[], notify: (text: string) => void, enabled: boolean, disable: () => void, record: boolean) {
+export function useCaptions({ room, id, labels }: AsrIdentity, tracks: MeetingInput[], notify: (text: string) => void, enabled: boolean, disable: () => void, record: boolean) {
 	const [lines, commit] = useState<Phrase[]>([]);
-	const [partial, show] = useState<Phrase>();
+	const [partial, show] = useState<Phrase[]>([]);
 	const [notes, append] = useState<Phrase[]>([]);
 	if (!record && notes.length) append([]);
 	const stream = useRef<ReturnType<typeof startAsr> | null>(null);
@@ -15,7 +15,6 @@ export function useCaptions({ room, id }: AsrIdentity, tracks: MeetingInput[], n
 	useEffect(() => {
 		if (!enabled) return;
 		let disposed = false;
-		let phraseId = crypto.randomUUID();
 		function fail() {
 			if (disposed) return;
 			notify("無法連線至字幕服務，請稍後再開啟字幕。");
@@ -23,20 +22,14 @@ export function useCaptions({ room, id }: AsrIdentity, tracks: MeetingInput[], n
 		}
 		try {
 			stream.current = startAsr(
-				{ room, id },
+				{ room, id, labels },
 				{ mode: "captions" },
 				{
 					ready() {},
-					partial(text, segment) {
-						show({ id: phraseId, text, ...segment });
-					},
-					final(text, segment) {
-						const phrase = { id: phraseId, text, ...segment };
-						phraseId = crypto.randomUUID();
-						show(undefined);
-						commit(list => [...list, phrase]);
-						if (recording.current) append(list => [...list.slice(-199), phrase]);
-					},
+					...livePhrases(show, phrase => {
+						commit(list => addPhrases(list, phrase));
+						if (recording.current) append(list => addPhrases(list, phrase).slice(-200));
+					}),
 					done: fail,
 					error: fail
 				}
@@ -48,10 +41,10 @@ export function useCaptions({ room, id }: AsrIdentity, tracks: MeetingInput[], n
 			disposed = true;
 			stream.current?.abort();
 			stream.current = null;
-			show(undefined);
+			show([]);
 			commit([]);
 		};
-	}, [enabled, room, id, notify, disable]);
+	}, [enabled, room, id, labels, notify, disable]);
 	useEffect(() => {
 		stream.current?.tracks(tracks);
 	}, [tracks, enabled]);
@@ -67,7 +60,7 @@ export function useTranscription(identity: AsrIdentity, tracks: MeetingInput[], 
 	const current = useRef<Capture | null>(null);
 	const [status, change] = useState<"idle" | "starting" | "active" | "stopping">("idle");
 	const [live, update] = useState<Transcript>();
-	const [partial, show] = useState<Phrase>();
+	const [partial, show] = useState<Phrase[]>([]);
 	useLayoutEffect(() => {
 		if (status === "active") current.current?.stream.tracks(tracks);
 	}, [tracks, status]);
@@ -82,14 +75,13 @@ export function useTranscription(identity: AsrIdentity, tracks: MeetingInput[], 
 	);
 	function start() {
 		if (current.current) return;
-		let phraseId = crypto.randomUUID();
 		function complete(interrupted: boolean) {
 			if (current.current !== capture) return;
 			const { file } = capture;
 			current.current = null;
 			change("idle");
 			update(undefined);
-			show(undefined);
+			show([]);
 			if (file.lines.length) save({ ...file, interrupted });
 			if (interrupted) notify(file.lines.length ? "轉錄中斷，已保留完成的段落。" : "無法轉錄，請稍後再試。");
 			else notify(file.lines.length ? "已停止轉錄，逐字稿已可下載。" : "已停止轉錄，未辨識到發言。");
@@ -105,16 +97,10 @@ export function useTranscription(identity: AsrIdentity, tracks: MeetingInput[], 
 					ready() {
 						change("active");
 					},
-					partial(text, segment) {
-						show({ id: phraseId, text, ...segment });
-					},
-					final(text, segment) {
-						const phrase = { id: phraseId, text, ...segment };
-						phraseId = crypto.randomUUID();
-						show(undefined);
-						capture.file = { ...capture.file, lines: [...capture.file.lines, phrase] };
+					...livePhrases(show, phrase => {
+						capture.file = { ...capture.file, lines: addPhrases(capture.file.lines, phrase) };
 						update(capture.file);
-					},
+					}),
 					done: () => complete(false),
 					error: () => complete(true)
 				}

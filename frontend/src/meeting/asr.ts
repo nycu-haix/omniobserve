@@ -1,9 +1,9 @@
 import pcmUrl from "./pcm.worklet.js?url";
 
-import { SpeakerHistory, type Phrase, type Speaker } from "./transcript";
+import { maxTracks, type SpeakerLabels, SpeakerTracks } from "./speakerTracks";
+import type { Segment, Speaker } from "./transcript";
 export type MeetingInput = { track: MediaStreamTrack; speaker: Speaker };
-type Segment = Pick<Phrase, "at" | "speaker">;
-export type AsrIdentity = { room: string; id: string };
+export type AsrIdentity = { room: string; id: string; labels?: SpeakerLabels };
 type Request = { mode: "captions" | "transcription" } | { mode: "dictation"; epoch: string };
 type Events = {
 	ready: () => void;
@@ -13,17 +13,15 @@ type Events = {
 	error: () => void;
 };
 
-export function startAsr({ room, id }: AsrIdentity, request: Request, events: Events) {
+export function startAsr({ room, id, labels }: AsrIdentity, request: Request, events: Events) {
 	const key = sessionStorage.getItem("meet-key:" + room);
 	if (!key) throw new Error("Missing meeting access");
 	const base = import.meta.env.VITE_WS_BASE_URL || location.origin.replace(/^http/, "ws");
 	const ctx = new AudioContext({ sampleRate: 16000 });
-	const inputs = new Map<MediaStreamTrack, { node: MediaStreamAudioSourceNode; slot: number }>();
-	const history = new SpeakerHistory();
-	// Never reassign a slot to another participant while PCM is in flight.
-	// Beyond the named inputs, mix into a final, unlabelled input.
-	const speakers: Speaker[] = [];
-	const slots = request.mode === "dictation" ? 1 : 32;
+	const inputs = new Map<MediaStreamTrack, { node: MediaStreamAudioSourceNode; slot: number; id?: string }>();
+	const speakers = new SpeakerTracks(labels);
+	const separate = request.mode !== "dictation";
+	const slots = separate ? maxTracks : 1;
 	let socket: WebSocket, pcm: AudioWorkletNode | undefined;
 	let closed = false,
 		finishing = false,
@@ -54,7 +52,7 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 	}
 	function flush() {
 		if (!ready || closed) return;
-		if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > 96000) return fail();
+		if (socket.readyState !== WebSocket.OPEN || (!drained && socket.bufferedAmount > 96000 * Math.max(inputs.size, 1))) return fail();
 		for (const frame of pending) socket.send(frame);
 		pending.length = 0;
 		if (drained) socket.send(JSON.stringify({ type: "stop" }));
@@ -63,7 +61,7 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 		if (closed || finishing) return;
 		try {
 			for (const [track, source] of inputs)
-				if (!next.some(t => ("track" in t ? t.track : t) === track)) {
+				if (!next.some(t => ("track" in t ? t.track === track && t.speaker.id === source.id : t === track))) {
 					source.node.disconnect();
 					inputs.delete(track);
 				}
@@ -71,13 +69,9 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 				const { track, speaker } = "track" in input ? input : { track: input, speaker: undefined };
 				if (!inputs.has(track) && track.readyState === "live") {
 					const source = ctx.createMediaStreamSource(new MediaStream([track]));
-					let slot = slots - 1;
-					if (speaker) {
-						const existing = speakers.findIndex(p => p.id === speaker.id);
-						if (existing >= 0) slot = existing;
-						else if (speakers.length < slots - 1) slot = speakers.push(speaker) - 1;
-					}
-					inputs.set(track, { node: source, slot });
+					if (separate !== !!speaker) throw new Error("Missing speech source");
+					const slot = speaker ? speakers.input(speaker) : 0;
+					inputs.set(track, { node: source, slot, id: speaker?.id });
 					if (pcm) source.connect(pcm, 0, slot);
 				}
 			}
@@ -100,7 +94,7 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 	async function open() {
 		socket = new WebSocket(base.replace(/\/$/, "") + "/ws/meet/" + encodeURIComponent(room) + "/asr");
 		socket.onopen = () => {
-			if (!closed) socket.send(JSON.stringify({ key, id, ...request }));
+			if (!closed) socket.send(JSON.stringify({ key, id, ...request, separate }));
 		};
 		socket.onclose = socket.onerror = fail;
 		socket.onmessage = e => {
@@ -108,14 +102,15 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 			try {
 				const msg = JSON.parse(e.data);
 				if (msg.type === "ready") {
+					if (separate && msg.separate !== true) return fail();
 					ready = true;
 					flush();
 					if (pcm && !finishing && !closed) {
 						clearTimeout(timeout);
 						events.ready();
 					}
-				} else if (msg.type === "partial") events.partial?.(msg.text, history.lookup(msg.startFrame, msg.endFrame));
-				else if (msg.type === "final") events.final(msg.text, history.lookup(msg.startFrame, msg.endFrame));
+				} else if (msg.type === "partial") events.partial?.(msg.text, separate ? speakers.segment(msg.slot, msg.startFrame) : { at: Date.now() });
+				else if (msg.type === "final") events.final(msg.text, separate ? speakers.segment(msg.slot, msg.startFrame) : { at: Date.now() });
 				else if (msg.type === "done" && finishing) {
 					abort();
 					events.done();
@@ -126,7 +121,7 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 		};
 		await Promise.all([ctx.resume(), ctx.audioWorklet.addModule(pcmUrl)]);
 		if (closed || finishing) return;
-		pcm = new AudioWorkletNode(ctx, "meet-pcm", { numberOfInputs: slots, channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1] });
+		pcm = new AudioWorkletNode(ctx, "meet-pcm", { processorOptions: { separate }, numberOfInputs: slots, channelCount: 1, channelCountMode: "explicit", outputChannelCount: [1] });
 		pcm.onprocessorerror = fail;
 		pcm.port.onmessage = ({ data }) => {
 			if (closed || drained) return;
@@ -135,18 +130,8 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 				disconnect();
 			} else if (pending.length >= 46) return fail();
 			else {
-				history.add(
-					Date.now(),
-					data.active.map((i: number) => speakers[i])
-				);
-				// Anonymous source numbers let the decoder end a sentence when the
-				// speaker changes. Silence, overlap and dictation stay plain PCM.
-				if (data.active.length === 1 && speakers[data.active[0]]) {
-					const packet = new Uint8Array(data.frame.byteLength + 2);
-					packet.set(new Uint8Array(data.frame));
-					packet[data.frame.byteLength] = data.active[0] + 1;
-					pending.push(packet.buffer);
-				} else pending.push(data.frame);
+				if (separate) speakers.tick(Date.now());
+				pending.push(data);
 			}
 			flush();
 		};

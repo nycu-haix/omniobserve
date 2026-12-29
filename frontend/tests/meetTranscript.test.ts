@@ -1,29 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { SpeakerHistory, transcriptText } from "../src/meeting/transcript.ts";
+import { SpeakerLabels, SpeakerTracks } from "../src/meeting/speakerTracks.ts";
+import { addPhrases, transcriptText } from "../src/meeting/transcript.ts";
 
 const a = { id: "a", name: "主持人" },
 	b = { id: "b", name: "與會者" };
-test("match delayed recognition to the voice at capture time, not the current speaker", () => {
-	const history = new SpeakerHistory();
-	history.add(1000, [a]);
-	history.add(1064, []);
-	history.add(1128, [a]);
-	history.add(1192, [b]);
-	assert.deepEqual(history.lookup(0, 2), { at: 1000, speaker: a });
-	assert.deepEqual(history.lookup(3, 3), { at: 1192, speaker: b });
-	assert.deepEqual(history.lookup(0, 3), { at: 1000 });
-});
-test("overlapping speech, anonymous inputs and evicted frames stay unattributed", () => {
-	const history = new SpeakerHistory();
-	history.add(1000, [a, b]);
-	history.add(1064, [undefined]);
-	assert.deepEqual(history.lookup(0, 0), { at: 1000 });
-	assert.deepEqual(history.lookup(1, 1), { at: 1064 });
-	for (let i = 0; i < 1024; i++) history.add(1400 + i * 64, [b]);
-	assert(!("speaker" in history.lookup(0, 0)));
-	assert.deepEqual(history.lookup(1025, 1025), { at: 1400 + 1023 * 64, speaker: b });
-});
 test("each transcript exports only its own speech and explicitly marks interrupted files", () => {
 	const text = transcriptText({
 		interrupted: true,
@@ -39,18 +20,51 @@ test("each transcript exports only its own speech and explicitly marks interrupt
 	assert.doesNotMatch(transcriptText({ interrupted: false, started: 3000, lines: [] }), /轉錄中斷|早安|大家好/);
 });
 
-test("allow a short WebRTC overlap at the edge of a clear turn, never a competing or anonymous voice in its body", () => {
-	const identify = (frames: (typeof a | undefined)[][]) => {
-		const history = new SpeakerHistory();
-		frames.forEach((speakers, i) => history.add(i * 64, speakers));
-		return history.lookup(0, frames.length - 1).speaker;
-	};
-	const clear = Array.from({ length: 20 }, () => [b]);
-	assert.equal(identify([...clear, [b, a]]), b);
-	assert.equal(identify([[b, a], [b, a], ...clear]), b);
-	assert.equal(identify([...clear, [a, b], [a, b], [a, b]]), undefined);
-	assert.equal(identify([...clear, [a, b], ...clear]), undefined);
-	assert.equal(identify([...clear, [a]]), undefined);
-	assert.equal(identify([...clear, [undefined, b]]), undefined);
-	assert.equal(identify([[a, b], [b], [b]]), undefined);
+test("results are bound to the original participant across track replacement and delayed responses", () => {
+	const tracks = new SpeakerTracks();
+	assert.equal(tracks.input(a), 0);
+	tracks.tick(1024);
+	assert.equal(tracks.input(b), 1);
+	assert.equal(tracks.input({ ...a }), 0);
+	assert.deepEqual(tracks.segment(2, 0), { at: 1024, frame: 0, speaker: b });
+	assert.deepEqual(tracks.segment(1, 0), { at: 1024, frame: 0, speaker: a });
+	for (let i = 1; i <= 1024; i++) tracks.tick(1024 + 64 * i);
+	assert.deepEqual(tracks.segment(1, 0), { at: 1024, frame: 0, speaker: a });
+	assert.throws(() => tracks.segment(3, 0));
+	assert.throws(() => tracks.segment(1, 2048));
+});
+
+test("different participants with identical display names remain distinct on exports", () => {
+	const tracks = new SpeakerTracks();
+	tracks.input(a);
+	tracks.input({ ...b, name: a.name });
+	tracks.tick(1000);
+	const lines = [1, 2].map(i => ({ ...tracks.segment(i, 0), id: String(i), text: "同時發言" }));
+	assert.notEqual(lines[0].speaker.name, lines[1].speaker.name);
+	assert.match(transcriptText({ started: 1000, lines, interrupted: false }), /主持人（2）/);
+});
+
+test("caption restarts retain duplicate names even when the original participant has left", () => {
+	const labels = new SpeakerLabels();
+	const first = new SpeakerTracks(labels);
+	first.input(a);
+	const other = { ...b, name: a.name };
+	first.input(other);
+	first.tick(1000);
+	const restarted = new SpeakerTracks(labels);
+	assert.equal(restarted.input(other), 0);
+	restarted.tick(2000);
+	assert.equal(restarted.segment(1, 0).speaker.name, first.segment(2, 0).speaker.name);
+	assert.notEqual(restarted.segment(1, 0).speaker.name, first.segment(1, 0).speaker.name);
+});
+
+test("successive speech frames delivered within the same millisecond keep capture order", () => {
+	const tracks = new SpeakerTracks();
+	tracks.input(a);
+	tracks.input(b);
+	tracks.tick(1000);
+	tracks.tick(1000);
+	const earlier = { ...tracks.segment(2, 0), id: "1", text: "可以嗎" };
+	const later = { ...tracks.segment(1, 1), id: "2", text: "好" };
+	assert.deepEqual(addPhrases([later], earlier), [earlier, later]);
 });

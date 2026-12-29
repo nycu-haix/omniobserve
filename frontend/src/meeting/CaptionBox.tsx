@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import "./captions.css";
 import { Avatar, Icon, SymbolIcon } from "./Elements";
-import { clock, transcriptText, type Phrase, type Transcript } from "./transcript";
+import { addPhrases, clock, transcriptText, type Phrase, type Transcript } from "./transcript";
 import { findPhrases, stepMatch, type Highlights } from "./transcriptSearch";
 
 type SpokenProps = {
@@ -43,7 +43,7 @@ const Spoken = memo(function Spoken({ item, self, style, draft, highlights, matc
 
 type PhrasesProps = {
 	lines: Phrase[];
-	partial?: Phrase;
+	partial?: Phrase[];
 	self: string;
 	style?: CSSProperties;
 	results?: ReturnType<typeof findPhrases>;
@@ -75,7 +75,7 @@ export function Phrases({ lines, partial, self, style, results, match, archive }
 		scroll.current?.querySelector('mark[aria-current="true"]')?.scrollIntoView({ block: "center" });
 	}, [term, match, found]);
 
-	const rows = partial ? [...lines, partial] : lines;
+	const rows = useMemo(() => (partial?.length ? addPhrases(lines, ...partial) : lines), [lines, partial]);
 	return (
 		<div className="spoken-history">
 			<div
@@ -91,7 +91,7 @@ export function Phrases({ lines, partial, self, style, results, match, archive }
 			>
 				<div>
 					{rows.map(item => (
-						<Spoken key={item.id} item={item} self={self} style={style} draft={item === partial} highlights={results?.hits.get(item.id)} match={match} />
+						<Spoken key={item.id} item={item} self={self} style={style} draft={!!partial?.includes(item)} highlights={results?.hits.get(item.id)} match={match} />
 					))}
 				</div>
 			</div>
@@ -105,7 +105,7 @@ export function Phrases({ lines, partial, self, style, results, match, archive }
 	);
 }
 
-export function CaptionBox({ lines, partial, style, self, settings }: { lines: Phrase[]; partial?: Phrase; style: CSSProperties; self: string; settings: () => void }) {
+export function CaptionBox({ lines, partial, style, self, settings }: { lines: Phrase[]; partial?: Phrase[]; style: CSSProperties; self: string; settings: () => void }) {
 	return (
 		<section className="caption" aria-label="即時字幕">
 			<div className="caption-head">
@@ -157,7 +157,7 @@ type ReaderProps = {
 	file: Transcript;
 	index: number;
 	live: boolean;
-	partial?: Phrase;
+	partial?: Phrase[];
 	copy: (file: Transcript) => void;
 };
 
@@ -218,7 +218,7 @@ export function TranscriptReader({ self, file, index, live, partial, copy }: Rea
 					</Icon>
 				</div>
 			)}
-			{!file.lines.length && !partial && <span className="awaiting-speech">等候發言中…</span>}
+			{!file.lines.length && !partial?.length && <span className="awaiting-speech">等候發言中…</span>}
 			<Phrases self={self} lines={file.lines} partial={partial} results={results} match={match} archive={!live} />
 		</>
 	);

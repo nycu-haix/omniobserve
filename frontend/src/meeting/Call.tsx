@@ -9,6 +9,7 @@ import { layouts, titles } from "./labels";
 import { Panels, type Panel } from "./Panels";
 import { PresentControls } from "./PresentControls";
 import type { Session } from "./session";
+import { SpeakerLabels } from "./speakerTracks";
 import { Stage } from "./Stage";
 import type { Transcript } from "./transcript";
 import { useConference } from "./useConference";
@@ -97,7 +98,8 @@ export function Call({
 	const trigger = useRef<HTMLElement | null>(null);
 	const focus = useRef<HTMLElement | null>(null);
 	const held = useRef(false);
-	const asr = { room: s.code, id: state.id };
+	const [labels] = useState(() => new SpeakerLabels());
+	const asr = { room: s.code, id: state.id, labels };
 	const inputs = c.remote.flatMap(({ id, track }) => {
 		const speaker = state.people.find(p => p.id !== state.id && p.mic && p.endpoint === id);
 		return track.kind === "audio" && speaker ? [{ track, speaker }] : [];

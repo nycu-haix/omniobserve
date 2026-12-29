@@ -1,43 +1,6 @@
 export type Speaker = { id: string; name: string };
-export type Phrase = { id: string; at: number; text: string; speaker?: Speaker };
+export type Phrase = { id: string; at: number; frame?: number; text: string; speaker?: Speaker };
 export type Transcript = { started: number; lines: Phrase[]; interrupted: boolean };
-
-// One mixed decoder per stream. Match its utterance range against local input
-// activity, never against the active tile at the time the server replies.
-export class SpeakerHistory {
-	private frames: { index: number; at: number; speakers: (Speaker | undefined)[] }[] = [];
-	private next = 0;
-	add(at: number, speakers: (Speaker | undefined)[]) {
-		const index = this.next++;
-		// 64 ms per frame. Cover the decoder window, backlog and final decode.
-		this.frames[index % 1024] = { index, at, speakers };
-	}
-	lookup(start: number, end: number) {
-		const first = this.frames[start % 1024];
-		if (!first || first.index !== start || end < start || end >= this.next) return { at: Date.now() };
-		let speaker: Speaker | undefined;
-		let clear = 0;
-		const edges: Speaker[][] = [];
-		for (let i = start; i <= end; i++) {
-			const sources = this.frames[i % 1024].speakers;
-			if (!sources.length) continue;
-			const [source, other] = sources;
-			if (!source) return { at: first.at };
-			if (sources.length > 1) {
-				// Opus playout jitter can overlap the local mic at a turn boundary.
-				// Allow at most 128 ms, never unknown voices or mid-turn overlap.
-				if (sources.length !== 2 || !other || edges.length === 2 || (i - start >= 2 && end - i >= 2)) return { at: first.at };
-				edges.push([source, other]);
-				continue;
-			}
-			if (speaker && speaker.id !== source.id) return { at: first.at };
-			speaker = source;
-			clear++;
-		}
-		if (clear < 4 * edges.length || edges.some(pair => !pair.some(p => p.id === speaker?.id))) return { at: first.at };
-		return { at: first.at, speaker };
-	}
-}
 
 const time = new Intl.DateTimeFormat("zh-TW", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
 export function clock(at: number) {
@@ -52,4 +15,33 @@ export function transcriptText(file: Transcript) {
 		"",
 		...file.lines.map(l => "[" + clock(l.at) + "] " + (l.speaker?.name.replace(/[\r\n]/g, " ") || "會議音訊") + "　" + l.text)
 	].join("\n");
+}
+
+// Different audio tracks may finish decoding in reverse order. Use the same
+// order for on-screen drafts, finalized text, search, downloads and notes.
+export function addPhrases(lines: Phrase[], ...next: Phrase[]) {
+	if (!next.length) return lines;
+	return [...lines, ...next].sort((a, b) => a.at - b.at || (a.frame ?? 0) - (b.frame ?? 0) || (a.speaker?.id ?? "").localeCompare(b.speaker?.id ?? ""));
+}
+
+export type Segment = Pick<Phrase, "at" | "frame" | "speaker">;
+
+export function livePhrases(show: (drafts: Phrase[]) => void, commit: (line: Phrase) => void) {
+	const drafts = new Map<string | undefined, Phrase>();
+	function phrase(text: string, segment: Segment) {
+		const id = drafts.get(segment.speaker?.id)?.id ?? crypto.randomUUID();
+		return { id, text, ...segment };
+	}
+	return {
+		partial(text: string, segment: Segment) {
+			drafts.set(segment.speaker?.id, phrase(text, segment));
+			show([...drafts.values()]);
+		},
+		final(text: string, segment: Segment) {
+			const line = phrase(text, segment);
+			drafts.delete(segment.speaker?.id);
+			show([...drafts.values()]);
+			commit(line);
+		}
+	};
 }
