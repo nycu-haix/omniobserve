@@ -38,3 +38,19 @@ test("each transcript exports only its own speech and explicitly marks interrupt
 	assert.match(text, /會議音訊\u3000大家好/);
 	assert.doesNotMatch(transcriptText({ interrupted: false, started: 3000, lines: [] }), /轉錄中斷|早安|大家好/);
 });
+
+test("allow a short WebRTC overlap at the edge of a clear turn, never a competing or anonymous voice in its body", () => {
+	const identify = (frames: (typeof a | undefined)[][]) => {
+		const history = new SpeakerHistory();
+		frames.forEach((speakers, i) => history.add(i * 64, speakers));
+		return history.lookup(0, frames.length - 1).speaker;
+	};
+	const clear = Array.from({ length: 20 }, () => [b]);
+	assert.equal(identify([...clear, [b, a]]), b);
+	assert.equal(identify([[b, a], [b, a], ...clear]), b);
+	assert.equal(identify([...clear, [a, b], [a, b], [a, b]]), undefined);
+	assert.equal(identify([...clear, [a, b], ...clear]), undefined);
+	assert.equal(identify([...clear, [a]]), undefined);
+	assert.equal(identify([...clear, [undefined, b]]), undefined);
+	assert.equal(identify([[a, b], [b], [b]]), undefined);
+});
