@@ -164,16 +164,47 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
     async def test_interjection_splits_turns_even_when_it_starts_before_pause(self):
         a = b"\x01\0" + b"\0\x20" * 1024
         b = b"\x02\0" + b"\0\x10" * 1024
+        c = b"\x03\0" + b"\0\x08" * 1024
         for overlap in (0, 1, 2, 5):
-            with self.subTest(overlap=overlap):
-                self.connect.return_value.__aenter__.side_effect = [Worker(), Worker(), Worker()]
-                frames = [a] * 6 + [a + b] * overlap + [b] * 4 + [a] * 6
+            for background, gap in ((b"", 0), (c, 0), (c, 1)):
+                with self.subTest(overlap=overlap, third=bool(background), gap=gap):
+                    self.connect.return_value.__aenter__.side_effect = [Worker() for _ in range(4)]
+                    frames = [a] * 6 + [a + b] * overlap + [b] * 4 + [b""] * gap + [a] * 6
+                    code, events = await self.run_stream([f + background for f in frames], separate=True)
+                    self.assertEqual(code, 1000)
+                    spans = sorted((e["slot"], e["startFrame"], e["endFrame"]) for e in events
+                                   if e["type"] == "final")
+                    expected = [(1, 0, 5 + overlap), (1, len(frames) - 6, len(frames) - 1), (2, 6, 9 + overlap)]
+                    if background:
+                        expected.append((3, 0, len(frames) - 1))
+                    self.assertEqual(spans, expected)
+
+    async def test_returning_interjection_is_new_after_an_endpoint(self):
+        self.connect.return_value.__aenter__.side_effect = [Worker() for _ in range(5)]
+        a = b"\x01\0" + b"\0\x20" * 1024
+        b = b"\x02\0" + b"\0\x10" * 1024
+        c = b"\x03\0" + b"\0\x08" * 1024
+        frames = [a + b + c] * 6 + [a + c] * 12 + [a + b + c] + [b + c] * 4 + [a + c] * 6
+        code, events = await self.run_stream(frames, separate=True)
+        self.assertEqual(code, 1000)
+        self.assertEqual(sorted((e["slot"], e["startFrame"], e["endFrame"]) for e in events
+                                if e["type"] == "final"), [(1, 0, 18), (1, 23, 28), (2, 0, 5), (2, 18, 22), (3, 0, 28)])
+
+    async def test_repeated_handoffs_with_a_continuous_third_speaker(self):
+        a = b"\x01\0" + b"\0\x20" * 1024
+        b = b"\x02\0" + b"\0\x10" * 1024
+        c = b"\x03\0" + b"\0\x08" * 1024
+        for early in (0, 1):
+            with self.subTest(early=early):
+                self.connect.return_value.__aenter__.side_effect = [Worker() for _ in range(6)]
+                frames = ([a + c] * 6 + [a + b + c] * early + [b + c] * 4) * 2 + [a + c] * 6
                 code, events = await self.run_stream(frames, separate=True)
                 self.assertEqual(code, 1000)
-                spans = sorted((e["startFrame"], e["endFrame"], e["slot"]) for e in events
+                spans = sorted((e["slot"], e["startFrame"], e["endFrame"]) for e in events
                                if e["type"] == "final")
-                self.assertEqual(spans, [(0, 5 + overlap, 1), (6, 9 + overlap, 2),
-                                         (10 + overlap, 15 + overlap, 1)])
+                n = 10 + early
+                self.assertEqual(spans, [(1, 0, n - 5), (1, n, 2 * n - 5), (1, 2 * n, 2 * n + 5),
+                                         (2, 6, n - 1), (2, n + 6, 2 * n - 1), (3, 0, 2 * n + 5)])
 
     async def test_long_overlap_does_not_split_at_a_breath(self):
         self.connect.return_value.__aenter__.side_effect = [Worker(), Worker()]
@@ -183,6 +214,32 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(code, 1000)
         self.assertEqual(sorted((e["slot"], e["startFrame"], e["endFrame"]) for e in events
                                 if e["type"] == "final"), [(1, 0, 15), (2, 0, 15)])
+
+    async def test_intermittent_third_voice_does_not_fragment_sustained_overlap(self):
+        self.connect.return_value.__aenter__.side_effect = [Worker() for _ in range(6)]
+        a = b"\x01\0" + b"\0\x20" * 1024
+        b = b"\x02\0" + b"\0\x10" * 1024
+        c = b"\x03\0" + b"\0\x08" * 1024
+        # B is speaking throughout. A takes a breath while C's level
+        # flickers across the voice threshold in the middle of a phrase.
+        frames = [a + b + c] * 5 + [a + b, b + c, b, b + c, b] + [a + b + c] * 5
+        code, events = await self.run_stream(frames, separate=True)
+        self.assertEqual(code, 1000)
+        self.assertEqual(sorted((e["slot"], e["startFrame"], e["endFrame"]) for e in events
+                                if e["type"] == "final"), [(1, 0, 14), (2, 0, 14), (3, 0, 14)])
+
+    async def test_brief_dropout_just_before_a_breath_is_still_sustained_overlap(self):
+        a, b, c, d = [bytes([n, 0]) + b"\0\x20" * 1024 for n in range(1, 5)]
+        for gap, breath in ((1, 0), (2, 0), (2, 1)):
+            with self.subTest(gap=gap, breath=breath):
+                self.connect.return_value.__aenter__.side_effect = [Worker() for _ in range(6)]
+                frames = [a + b + c + d] * 20 + [b + c + d] * breath + [a + b + d] * gap
+                frames += [b + c + d] * 4 + [a + b + c + d] * 6
+                code, events = await self.run_stream(frames, separate=True)
+                self.assertEqual(code, 1000)
+                spans = sorted((e["slot"], e["startFrame"], e["endFrame"]) for e in events
+                               if e["type"] == "final")
+                self.assertEqual(spans, [(slot, 0, len(frames) - 1) for slot in range(1, 5)])
 
     async def test_unavailable_transcription_never_announced(self):
         self.room.host = self.peer.id
@@ -261,6 +318,28 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         async with meet_asr.REFINEMENT:
             self.assertEqual(await meet_asr.transcribe_batch(pcm), "")
         self.post.assert_awaited_once()
+
+    async def test_overlapping_host_tracks_can_both_finish_the_second_pass(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+        self.enterContext(patch.object(meet_asr, "REFINEMENT", asyncio.Semaphore(1)))
+
+        async def post(url, **kwargs):
+            entered.set()
+            await release.wait()
+            return httpx.Response(200, json={"text": "完整發言"}, request=httpx.Request("POST", url))
+
+        self.post.side_effect = post
+        self.connect.return_value.__aenter__.side_effect = [Worker(), Worker()]
+        task, socket, pending, _ = await self.start_capture(separate=True)
+        voice = b"\x00\x20" * 1024
+        pending.put_nowait(dict(type="websocket.receive", bytes=b"\1\0" + voice + b"\2\0" + voice))
+        pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+        await asyncio.wait_for(entered.wait(), 1)
+        self.post.assert_awaited_once()
+        release.set()
+        await asyncio.wait_for(task, 1)
+        finals = [call.args[0] for call in socket.send_json.call_args_list if call.args[0]["type"] == "final"]
+        self.assertEqual({e["slot"]: e["text"] for e in finals}, {1: "完整發言", 2: "完整發言"})
 
     def test_context_must_match_before_replacing_a_short_reply(self):
         prefix = "你有聽到聲音嗎"
