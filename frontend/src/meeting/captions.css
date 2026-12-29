@@ -346,3 +346,112 @@
 		margin-left: 0;
 	}
 }
+
+.om-meet {
+	& .spoken small {
+		margin-left: 8px;
+		color: #a8c7fa;
+		font-size: 12px;
+	}
+	& .spoken mark {
+		color: #fff;
+		background: #725928;
+		border-radius: 3px;
+	}
+	& .spoken mark[aria-current="true"] {
+		color: #241a00;
+		background: #ffdf99;
+	}
+	& .transcript-reader {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		min-height: 276px;
+		padding: 4px;
+		text-align: left;
+	}
+	& .transcript-heading,
+	& .transcript-actions,
+	& .phrase-search,
+	& .phrase-results {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+	& .transcript-heading {
+		justify-content: space-between;
+	}
+	& .transcript-heading select {
+		border-radius: 20px;
+		background: #333537;
+		color-scheme: dark;
+		min-width: 0;
+		height: 40px;
+		padding: 0 8px;
+		text-overflow: ellipsis;
+	}
+	& .transcript-heading .primary {
+		flex: none;
+		margin: 0;
+		padding: 0 14px;
+	}
+	& .transcript-reader > p,
+	& .awaiting-speech {
+		font-size: 13px;
+		color: #c4c7c5;
+	}
+	& .transcript-reader .spoken-history {
+		margin: 12px 0 0;
+	}
+	& .transcript-reader .spoken-log {
+		max-height: none;
+		outline-offset: -3px;
+	}
+	& .transcript-reader .spoken-log > div {
+		justify-content: start;
+	}
+	& .awaiting-speech {
+		text-align: center;
+		padding-top: 20px;
+	}
+	& .phrase-search {
+		flex: 1;
+		min-width: 0;
+		height: 40px;
+		padding: 0 12px;
+		color-scheme: dark;
+		background: #333537;
+		border-radius: 24px;
+	}
+	& .phrase-search:focus-within {
+		outline: 2px solid #a8c7fa;
+	}
+	& .panel .phrase-search input[type="search"] {
+		min-width: 0;
+		outline: none;
+		background: transparent;
+		padding: 0;
+		color: #e3e3e3;
+	}
+	& .phrase-search input::placeholder {
+		color: #c4c7c5;
+	}
+	& .phrase-results {
+		justify-content: flex-end;
+		color: #c4c7c5;
+	}
+	& .phrase-results output {
+		font-variant-numeric: tabular-nums;
+		margin-right: 6px;
+	}
+	& .transcript-reader .ctl {
+		width: 40px;
+		height: 40px;
+	}
+	& .transcript-reader .ctl[title]:hover:after {
+		right: 0;
+	}
+	& .transcript-reader .ctl .material-symbols-outlined {
+		font-size: 20px;
+	}
+}

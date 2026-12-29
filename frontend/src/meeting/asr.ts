@@ -139,7 +139,14 @@ export function startAsr({ room, id }: AsrIdentity, request: Request, events: Ev
 					Date.now(),
 					data.active.map((i: number) => speakers[i])
 				);
-				pending.push(data.frame);
+				// Anonymous source numbers let the decoder end a sentence when the
+				// speaker changes. Silence, overlap and dictation stay plain PCM.
+				if (data.active.length === 1 && speakers[data.active[0]]) {
+					const packet = new Uint8Array(data.frame.byteLength + 2);
+					packet.set(new Uint8Array(data.frame));
+					packet[data.frame.byteLength] = data.active[0] + 1;
+					pending.push(packet.buffer);
+				} else pending.push(data.frame);
 			}
 			flush();
 		};

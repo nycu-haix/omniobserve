@@ -3,9 +3,11 @@ import type { CSSProperties } from "react";
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { CaptionBox } from "./CaptionBox";
 import { useCaptions, useTranscription } from "./captions";
+import { ConnectionQuality } from "./ConnectionQuality";
 import { Blur, DevicesRow, Icon, Modal, SymbolIcon, Toggle, Warning } from "./Elements";
 import { layouts, titles } from "./labels";
 import { Panels, type Panel } from "./Panels";
+import { PresentControls } from "./PresentControls";
 import type { Session } from "./session";
 import { Stage } from "./Stage";
 import type { Transcript } from "./transcript";
@@ -38,11 +40,12 @@ export function Call({
 	save: (file: Transcript) => void;
 	s: Session;
 	d: Devices;
-	settings: () => void;
+	settings: (page?: "audio" | "video" | "general") => void;
 	copy: () => void;
 	notify: (msg: string) => void;
 }) {
-	const c = useConference(s, d);
+	const [pin, setPin] = useState("");
+	const c = useConference(s, d, notify, pin);
 	const { state, send, player } = s;
 	const self = state.people.find(p => p.id === state.id)!;
 	const host = state.id === state.host;
@@ -82,7 +85,6 @@ export function Call({
 	const [limit, count] = useState(9);
 	const [hideMuted, hide] = useState(false);
 	const [hideSelf, setHidden] = useState(false);
-	const [pin, setPin] = useState("");
 	const [read, mark] = useState(0);
 	const [more, extend] = useState(false);
 	const [clock, tick] = useState(new Date());
@@ -91,6 +93,7 @@ export function Call({
 	const mic = !privateInput && (host || permissions.mic),
 		cam = host || permissions.camera,
 		share = host || permissions.share;
+	const canShare = share && !!c.endpoint && !c.error && (!d.picking || sharing);
 	const trigger = useRef<HTMLElement | null>(null);
 	const focus = useRef<HTMLElement | null>(null);
 	const held = useRef(false);
@@ -160,8 +163,8 @@ export function Call({
 		open(null);
 		if (action === "tools" || action === "transcription") side(action);
 		if (action === "layout" || action === "keys" || action === "start" || action === "stop") dialog(action);
-		if (action === "settings") settings();
-		if (action === "share" && share) void d.share();
+		if (action === "settings") settings(tray === "audio" ? "audio" : "video");
+		if (action === "share" && canShare) void d.share();
 		if (action === "full" && !document.fullscreenEnabled) {
 			notify("瀏覽器不支援全螢幕");
 			return;
@@ -246,7 +249,20 @@ export function Call({
 				.find(el => el.offsetWidth)
 				?.focus();
 	}, [tray]);
-	const panelProps = { s, transfer: (id: string) => finish(() => send("transfer", { id }), true), panel, close: () => side(null), pin, setPin, copy, tools, capture, files };
+	const panelProps = {
+		s,
+		sharing,
+		canShare,
+		transfer: (id: string) => finish(() => send("transfer", { id }), true),
+		panel,
+		close: () => side(null),
+		pin,
+		setPin,
+		copy,
+		tools,
+		capture,
+		files
+	};
 	return (
 		<main className="call">
 			<header>
@@ -305,6 +321,7 @@ export function Call({
 					{state.people.some(p => p.hand > 0) && <Hand size={17} />}
 				</button>
 			</header>
+			{sharing && !c.error && <PresentControls d={d} settings={() => settings("video")} notify={notify} published={!!c.presentation} />}
 			<div className="body">
 				<div className="presentation">
 					<Stage {...{ s, c, d, layout, pin, setPin, hideSelf, hide: () => setHidden(true), hideMuted, limit, notify }} />
@@ -347,9 +364,9 @@ export function Call({
 					<button onClick={() => send("admit", { id: pending.id })}>允許</button>
 				</div>
 			)}
-			{(c.error || !c.endpoint || sharing) && (
+			{(c.error || !c.endpoint) && (
 				<div className="banner" role="status">
-					{c.error ? <button onClick={c.retry}>無法連上影音服務 · 重試</button> : !c.endpoint ? "正在連接影音…" : <button onClick={() => d.stop("screen")}>你正在分享螢幕畫面 · 停止分享</button>}
+					{c.error ? <button onClick={c.retry}>無法連上影音服務 · 重試</button> : "正在連接影音…"}
 				</div>
 			)}
 			{shown && shown !== "more" && (
@@ -410,7 +427,7 @@ export function Call({
 							<Toggle d={d} kind={kind} disabled={kind === "audio" ? !mic : !cam} />
 						</div>
 					))}
-					<Icon label={sharing ? "停止分享" : "分享螢幕畫面"} active={sharing} disabled={!share} onClick={() => tools("share")}>
+					<Icon label={sharing ? "停止分享" : "分享螢幕畫面"} active={sharing} disabled={!canShare} onClick={() => tools("share")}>
 						{sharing ? <SymbolIcon name="cancel_presentation" /> : <SymbolIcon name="present_to_all" />}
 					</Icon>
 					<Icon cls="wide" label="傳送回應" disabled={!permissions.reactions} active={tray === "reactions"} onClick={() => menu("reactions")}>
@@ -482,6 +499,15 @@ export function Call({
 								背景和特效
 							</button>
 							<hr />
+							<button
+								onClick={() => {
+									open(null);
+									dialog("network");
+								}}
+							>
+								<SymbolIcon name="network_check" />
+								連線品質
+							</button>
 							<button onClick={() => tools("keys")}>
 								<Keyboard />
 								鍵盤快速鍵
@@ -514,6 +540,7 @@ export function Call({
 					)}
 				</div>
 			</footer>
+			{modal === "network" && <ConnectionQuality stats={c.stats} close={() => dialog("")} settings={() => settings("video")} />}
 			{modal === "layout" && (
 				<Modal title="調整檢視畫面" close={() => dialog("")}>
 					<p>系統會記住你選取的版面配置，以供日後的會議使用</p>
@@ -561,7 +588,7 @@ export function Call({
 				<Modal title={modal === "start" ? "要開始語音轉錄嗎？" : "要停止語音轉錄嗎？"} close={() => dialog("")}>
 					<p>
 						{modal === "start"
-							? "請先取得所有人的同意。OmniObserve 伺服器會辨識會議發言，所有人都會看到「擷取中」。逐字稿只留在你的分頁，重整前請下載。"
+							? "請先取得所有人的同意。OmniObserve 伺服器會辨識發言並自動加上標點，所有人都會看到「擷取中」。逐字稿只留在你的分頁，重整前請下載。"
 							: "停止後即可下載這份逐字稿。再次開始轉錄會建立新檔案。"}
 					</p>
 					<div className="row">

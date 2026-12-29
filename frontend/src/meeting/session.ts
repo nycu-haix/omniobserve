@@ -9,6 +9,7 @@ export interface Person {
 	mic: boolean;
 	camera: boolean;
 	sharing: boolean;
+	presentation: string;
 	hand: number;
 }
 export type Flags = "chat" | "share" | "reactions" | "open" | "mic" | "camera";

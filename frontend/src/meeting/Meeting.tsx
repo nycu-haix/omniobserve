@@ -1,12 +1,11 @@
-import { Volume2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Brand } from "./Brand";
 import { Call } from "./Call";
 import { Downloads } from "./CaptionBox";
-import { CaptionSettings } from "./CaptionStyle";
-import { Blur, DevicesRow, Lobby, Modal, SymbolIcon } from "./Elements";
+import { Lobby, Modal, SymbolIcon } from "./Elements";
 import "./meeting.css";
 import { setup, useSession } from "./session";
+import { Settings, type SettingsPage } from "./Settings";
 import "./setup.css";
 import type { Transcript } from "./transcript";
 import { useCaptionStyle } from "./useCaptionStyle";
@@ -44,7 +43,7 @@ export default function Meeting() {
 	const status = s.state.status;
 	const [showConfig, expand] = useState(false);
 	const [resetEpoch, confirmReset] = useState<string>();
-	const [settings, configure] = useState<"devices" | "captions" | false>(false);
+	const [settings, configure] = useState<SettingsPage | false>(false);
 	const preferences = useCaptionStyle();
 	const [reader, setReader] = useState("");
 	const enabled = !!reader && reader === s.state.id && status === "in";
@@ -79,7 +78,7 @@ export default function Meeting() {
 			.then(() => notify("已複製會議連結"))
 			.catch(() => notify("無法複製，請手動複製網址列中的連結"));
 	}
-	const props = { s, d, settings: () => configure("devices"), copy, notify };
+	const props = { s, d, settings: (page: SettingsPage = "video") => configure(page), copy, notify };
 	const text = { ended: "這場通話已結束", invalid: "你無法加入這場視訊通話", denied: "你的加入要求遭到拒絕", removed: "你已從通話中移除", offline: "連線中斷，正在重新連線…", left: "你已退出會議" };
 	return (
 		<div className="om-meet meet-root">
@@ -212,49 +211,18 @@ export default function Meeting() {
 					</a>
 				</main>
 			)}
-			{settings === "devices" && (
-				<Modal title="設定" close={() => configure(false)}>
-					<div className="row">
-						<h3>音訊和視訊</h3>
-						<button className="speaker-test" onClick={sounds.test}>
-							<Volume2 size={18} />
-							測試喇叭
-						</button>
-					</div>
-					{notice && <p role="alert">{notice}</p>}
-					<DevicesRow d={d} />
-					<div className="row">
-						背景模糊
-						<Blur d={d} />
-					</div>
-					<hr />
-					<label className="row">
-						通知音效
-						<input type="checkbox" role="switch" checked={sounds.enabled} onChange={e => sounds.toggle(e.target.checked)} />
-					</label>
-					<label className="row">
-						收到表情符號回應時播放音效
-						<input type="checkbox" role="switch" disabled={!sounds.enabled} checked={sounds.enabled && sounds.reactions} onChange={e => sounds.toggleReactions(e.target.checked)} />
-					</label>
-					<hr />
-					<button className="action" onClick={() => configure("captions")}>
-						<SymbolIcon name="closed_caption" />
-						字幕
-					</button>
-				</Modal>
-			)}
-			{settings === "captions" && (
-				<Modal title="字幕" close={() => configure(false)}>
-					{status === "in" && (
-						<label className="row">
-							開啟後，有人發言時就會顯示字幕
-							<input type="checkbox" role="switch" checked={enabled} onChange={e => setReader(e.target.checked ? s.state.id : "")} />
-						</label>
-					)}
-					<p>中文（繁體） · 會議語音由 OmniObserve 伺服器辨識。即時字幕只有你看得到。</p>
-					{notice && <p role="alert">{notice}</p>}
-					<CaptionSettings preferences={preferences} />
-				</Modal>
+			{settings && (
+				<Settings
+					page={settings}
+					navigate={configure}
+					close={() => configure(false)}
+					d={d}
+					sounds={sounds}
+					preferences={preferences}
+					notice={notice}
+					captions={status === "in" ? enabled : undefined}
+					setCaptions={on => setReader(on ? s.state.id : "")}
+				/>
 			)}
 			{notice && !settings && (
 				<div className="toast" role="status">

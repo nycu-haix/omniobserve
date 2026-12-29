@@ -1,0 +1,165 @@
+.om-meet .modal:has(.meet-settings) {
+	width: min(820px, 94vw);
+	color-scheme: dark;
+	overflow: hidden;
+	& > section {
+		padding: 0 0 20px;
+	}
+	& header {
+		padding: 0 16px 0 28px;
+		min-height: 76px;
+		font-size: 22px;
+	}
+}
+.om-meet .meet-settings {
+	display: grid;
+	grid-template-columns: 210px minmax(0, 1fr);
+	height: min(452px, calc(90dvh - 96px));
+	& nav {
+		padding-right: 16px;
+		overflow-y: auto;
+		border-right: 1px solid #444746;
+	}
+	& nav button {
+		display: flex;
+		align-items: center;
+		gap: 18px;
+		width: 100%;
+		min-height: 48px;
+		padding: 0 28px;
+		font-weight: 500;
+		border-radius: 0 28px 28px 0;
+	}
+	& nav button:hover {
+		background: #e3e3e314;
+	}
+	& nav button:focus-visible {
+		outline-offset: -3px;
+	}
+	& nav button[aria-pressed="true"] {
+		color: #c2e7ff;
+		background: #004a77;
+	}
+	& nav button[aria-pressed="true"] .material-symbols-outlined {
+		font-variation-settings: "FILL" 1;
+	}
+	& .settings-page {
+		padding: 0 32px 8px;
+		overflow-y: auto;
+	}
+	& .settings-page .row {
+		font-size: 15px;
+	}
+	& .settings-page p {
+		font-size: 13px;
+		line-height: 20px;
+	}
+	& .settings-page p[role="alert"] {
+		color: #ffe28c;
+	}
+	& .level {
+		position: static;
+	}
+	& .settings-page .device,
+	& .quality-choice select {
+		border-radius: 8px;
+		border: 1px solid #8e918f;
+		height: 44px;
+		padding: 0 12px;
+		background: #1e1f20;
+		font-size: 14px;
+	}
+	& .quality-choice select {
+		width: 48%;
+		min-width: 155px;
+	}
+	& .settings-page .device:hover,
+	& .quality-choice select:hover {
+		border-color: #e3e3e3;
+	}
+	& .device svg:first-child {
+		display: none;
+	}
+	& .device option {
+		color: #e3e3e3;
+		background: #1e1f20;
+	}
+	& .camera-settings {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 37%;
+		gap: 24px;
+		align-items: center;
+	}
+	& .camera-sample {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		position: relative;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		background: #131314;
+		border-radius: 12px;
+		color: #c4c7c5;
+		font-size: 12px;
+		gap: 6px;
+	}
+	& .camera-sample video {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+	}
+	& .camera-sample small {
+		font-size: 11px;
+		position: absolute;
+		bottom: 6px;
+		right: 6px;
+		color: white;
+		background: #000a;
+		padding: 0 8px;
+		border-radius: 6px;
+	}
+	& .settings-page hr {
+		margin: 12px 0;
+	}
+}
+@media (max-width: 760px) {
+	.om-meet .meet-settings {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+		& nav {
+			display: flex;
+			padding: 0 16px 10px;
+			border-right: none;
+		}
+		& nav button {
+			border-radius: 24px;
+			justify-content: center;
+			gap: 8px;
+			padding: 0;
+		}
+		& .settings-page {
+			padding: 0 20px 8px;
+		}
+	}
+}
+@media (max-width: 500px) {
+	.om-meet .meet-settings {
+		height: calc(90dvh - 96px);
+		& nav .material-symbols-outlined {
+			display: none;
+		}
+		& .camera-settings {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 6px;
+		}
+		& .camera-sample {
+			grid-row: 1;
+			width: 60%;
+			justify-self: center;
+		}
+		& .quality-choice select {
+			flex: 1;
+		}
+	}
+}

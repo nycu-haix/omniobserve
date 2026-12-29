@@ -5,6 +5,7 @@ class MeetPcm extends AudioWorkletProcessor {
 	offset = 0;
 	peaks = [];
 	energy = [];
+	levels = [];
 
 	constructor() {
 		super();
@@ -16,7 +17,13 @@ class MeetPcm extends AudioWorkletProcessor {
 
 	flush() {
 		const active = [];
-		for (let i = 0; i < this.peaks.length; i++) if (this.peaks[i] >= 0.012 && this.energy[i] >= 0.0012 ** 2 * this.buffer.length) active.push(i);
+		for (let i = 0; i < this.peaks.length; i++) {
+			if (!this.peaks[i]) continue;
+			const mean = this.energy[i] / this.buffer.length;
+			const soft = this.peaks[i] >= 0.003 && mean >= 0.0005 ** 2 && Math.max(...this.levels[i]) >= 2.4 * Math.min(...this.levels[i]);
+			if ((this.peaks[i] >= 0.012 && mean >= 0.0012 ** 2) || soft) active.push(i);
+			this.levels[i].fill(0);
+		}
 		const frame = new Int16Array(this.buffer.length);
 		for (let i = 0; i < this.offset; i++) frame[i] = Math.max(-1, Math.min(1, this.buffer[i])) * 32767;
 		this.port.postMessage({ frame: frame.buffer, active }, [frame.buffer]);
@@ -33,6 +40,7 @@ class MeetPcm extends AudioWorkletProcessor {
 			for (let j = 0; j < inputs.length; j++) {
 				const input = inputs[j][0];
 				if (!input) continue;
+				const levels = (this.levels[j] ??= new Float32Array(8));
 				let peak = this.peaks[j] || 0,
 					energy = this.energy[j] || 0;
 				for (let i = 0; i < n; i++) {
@@ -40,6 +48,7 @@ class MeetPcm extends AudioWorkletProcessor {
 					this.buffer[this.offset + i] += sample;
 					peak = Math.max(peak, Math.abs(sample));
 					energy += sample * sample;
+					levels[(this.offset + i) >> 7] += sample * sample;
 				}
 				this.peaks[j] = peak;
 				this.energy[j] = energy;

@@ -5,6 +5,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import httpx
 from starlette.websockets import WebSocket, WebSocketState
 
 from app.routes.meet import Peer, Room, meeting_asr, rooms
@@ -14,6 +15,7 @@ from app.services import meet_asr
 class Worker:
     def __init__(self):
         self.eof = asyncio.Event()
+        self.pcm = bytearray()
         self.messages = iter([
             dict(type="config", useAudioWorklet=True, mode="full"),
             dict(lines=[dict(speaker=1, text="今天")], buffer_transcription="早上"),
@@ -29,6 +31,7 @@ class Worker:
         return json.dumps(msg)
 
     async def send(self, frame):
+        self.pcm.extend(frame)
         if not frame:
             self.eof.set()
 
@@ -40,6 +43,9 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.room.peers[self.peer.id] = self.peer
         self.enterContext(patch.dict(rooms, {"test": self.room}))
         self.enterContext(patch.object(meet_asr, "WORKER", "ws://worker/asr"))
+        self.enterContext(patch.object(meet_asr, "FINAL_WORKER", "http://batch/transcriptions"))
+        self.post = self.enterContext(patch.object(httpx.AsyncClient, "post"))
+        self.post.return_value = httpx.Response(503, request=httpx.Request("POST", meet_asr.FINAL_WORKER))
         self.connect = self.enterContext(patch.object(meet_asr, "connect"))
         self.worker = Worker()
         self.connect.return_value.__aenter__.return_value = self.worker
@@ -83,6 +89,7 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.worker.eof.is_set())
         self.assertEqual([event["type"] for event in events], ["ready", "final", "done"])
         self.assertEqual(events[-2], {"type": "final", "text": "今天下午"})
+        self.post.assert_not_awaited()
 
     async def test_silence_flushes_caption_once(self):
         code, events = await self.run_stream([b"\x00\x20" * 1024] + [bytes(2048)] * 22)
@@ -90,6 +97,29 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e["type"] for e in events], ["ready", "partial", "partial", "final", "done"])
         self.assertEqual(events[-2]["text"], "今天下午")
         self.connect.assert_called_once()
+        self.post.assert_not_awaited()
+
+    def test_soft_speech_opens_gate_but_steady_background_does_not(self):
+        quiet = b"\x80\x00" * 1024
+        self.assertFalse(meet_asr.speech(quiet))
+        self.assertTrue(meet_asr.speech(quiet[:1024] + bytes(1024)))
+
+    async def test_immediate_handoff_splits_turns_without_losing_pcm_or_sending_slot_ids(self):
+        first, second = Worker(), Worker()
+        self.connect.return_value.__aenter__.side_effect = [first, second]
+        a, b = b"\x00\x20" * 1024, b"\x00\x10" * 1024
+        code, events = await self.run_stream([a + b"\x01\x00"] * 10 + [b + b"\x1f\x00"] * 8)
+        self.assertEqual(code, 1000)
+        spans = [(e["startFrame"], e["endFrame"]) for e in events if e["type"] == "final"]
+        self.assertEqual(spans, [(0, 9), (10, 17)])
+        self.assertEqual((first.pcm, second.pcm), (a * 10, b * 8))
+
+    async def test_short_reply_does_not_steal_first_frames_of_following_speaker(self):
+        self.connect.return_value.__aenter__.side_effect = [Worker(), Worker()]
+        frame = b"\x00\x20" * 1024
+        code, events = await self.run_stream([frame + b"\x01\x00"] * 2 + [frame + b"\x02\x00"] * 8)
+        self.assertEqual(code, 1000)
+        self.assertEqual([(e["startFrame"], e["endFrame"]) for e in events if e["type"] == "final"], [(0, 1), (2, 9)])
 
     async def test_utterances_use_original_inclusive_voice_frame_numbers(self):
         self.connect.return_value.__aenter__.side_effect = [Worker(), Worker()]
@@ -142,6 +172,8 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         return task, socket, pending, guest
 
     async def test_host_capture_announces_only_status_and_allows_independent_captions(self):
+        self.post.return_value = httpx.Response(
+            200, json={"text": "今日会议<|2.53|>"}, request=httpx.Request("POST", meet_asr.FINAL_WORKER))
         late = Peer(AsyncMock(), "late", status="waiting")
         self.room.peers[late.id] = late
         task, socket, pending, guest = await self.start_capture()
@@ -161,12 +193,60 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
         await asyncio.wait_for(task, 1)
         events = [call.args[0] for call in socket.send_json.call_args_list]
-        self.assertEqual(events[-2], dict(type="final", text="今天下午", startFrame=1, endFrame=1))
+        self.post.assert_awaited_once()
+        self.assertEqual(events[-3]["text"], "今天下午")
+        self.assertEqual(events[-2], dict(type="final", text="今日會議", startFrame=1, endFrame=1))
         self.assertEqual(events[-1]["type"], "done")
         for person in (self.peer, guest, late):
             self.assertFalse(person.socket.send_json.call_args.args[0]["transcribing"])
             self.assertNotIn("今天", str(person.socket.send_json.call_args_list))
+            self.assertNotIn("今日", str(person.socket.send_json.call_args_list))
         self.assertFalse(self.peer.streams)
+
+    async def test_batch_timeout_or_busy_keeps_streaming_result(self):
+        self.post.side_effect = httpx.ReadTimeout("deadline")
+        pcm = b"\x00\x20" * 1024
+        self.assertEqual(await meet_asr.transcribe_batch(pcm), "")
+        async with meet_asr.REFINEMENT:
+            self.assertEqual(await meet_asr.transcribe_batch(pcm), "")
+        self.post.assert_awaited_once()
+
+    def test_context_must_match_before_replacing_a_short_reply(self):
+        prefix = "你有聽到聲音嗎"
+        self.assertEqual(meet_asr.choose_transcript("可以", "。", ""), "可以")
+        self.assertEqual(meet_asr.choose_transcript("可以", prefix + "？", prefix), "可以")
+        for output in ("", prefix, "聽到聲音嗎還沒", prefix + "重" * 40):
+            self.assertEqual(meet_asr.choose_transcript("目前還沒有", output, prefix), "目前還沒有")
+        self.assertEqual(meet_asr.choose_transcript("how", prefix + " 還沒", prefix), "還沒")
+
+    async def test_punctuation_cannot_rewrite_words_numbers_or_switch_language(self):
+        text = "會議下午兩點開始大家記得出席"
+        with patch.object(meet_asr, "PUNCTUATION_URL", "http://internal/api/chat"):
+            for candidate in ("會議下午三點開始，大家記得出席。", "meeting", {"error": True}, None, "會議下午兩點開始，大家記得出席。"):
+                self.post.return_value = httpx.Response(
+                    200, json={"message": {"content": candidate}}, request=httpx.Request("POST", meet_asr.PUNCTUATION_URL))
+                expected = candidate if isinstance(candidate, str) and "兩點" in candidate else text
+                self.assertEqual(await meet_asr.punctuate(text), expected)
+            self.post.side_effect = httpx.ReadTimeout("deadline")
+            self.assertEqual(await meet_asr.punctuate(text), text)
+
+    async def test_transfer_cancels_pending_batch_without_publishing_a_final(self):
+        started = asyncio.Event()
+
+        async def slow_batch(*args, **kwargs):
+            started.set()
+            await asyncio.Event().wait()
+
+        self.post.side_effect = slow_batch
+        task, socket, pending, guest = await self.start_capture()
+        pending.put_nowait(dict(type="websocket.receive", bytes=b"\x00\x20" * 1024))
+        pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+        await asyncio.wait_for(started.wait(), 1)
+        await self.room.action(self.peer, dict(type="transfer", id=guest.id))
+        await asyncio.wait_for(task, 1)
+        socket.close.assert_awaited_once_with(code=1008)
+        self.assertFalse(meet_asr.REFINEMENT.locked())
+        self.assertFalse(any(c.args[0]["type"] in ("final", "done") for c in socket.send_json.call_args_list))
 
     async def test_transfer_revokes_even_an_idle_transcription(self):
         task, socket, pending, guest = await self.start_capture()
@@ -220,6 +300,8 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
     async def test_silent_or_invalid_audio_never_reaches_worker(self):
         self.assertEqual((await self.run_stream([bytes(2048)]))[0], 1000)
         self.assertEqual((await self.run_stream([bytes(2049)]))[0], 1008)
+        for slot in (0, 32, 256):
+            self.assertEqual((await self.run_stream([bytes(2048) + slot.to_bytes(2, "little")]))[0], 1008)
         self.connect.assert_not_called()
 
     async def test_cancel_during_finalization_releases_private_slot_for_retry(self):

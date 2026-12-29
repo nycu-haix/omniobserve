@@ -16,12 +16,25 @@ export class SpeakerHistory {
 		const first = this.frames[start % 1024];
 		if (!first || first.index !== start || end < start || end >= this.next) return { at: Date.now() };
 		let speaker: Speaker | undefined;
+		let clear = 0;
+		const edges: Speaker[][] = [];
 		for (let i = start; i <= end; i++) {
-			for (const source of this.frames[i % 1024].speakers) {
-				if (!source || (speaker && speaker.id !== source.id)) return { at: first.at };
-				speaker = source;
+			const sources = this.frames[i % 1024].speakers;
+			if (!sources.length) continue;
+			const [source, other] = sources;
+			if (!source) return { at: first.at };
+			if (sources.length > 1) {
+				// Opus playout jitter can overlap the local mic at a turn boundary.
+				// Allow at most 128 ms, never unknown voices or mid-turn overlap.
+				if (sources.length !== 2 || !other || edges.length === 2 || (i - start >= 2 && end - i >= 2)) return { at: first.at };
+				edges.push([source, other]);
+				continue;
 			}
+			if (speaker && speaker.id !== source.id) return { at: first.at };
+			speaker = source;
+			clear++;
 		}
+		if (clear < 4 * edges.length || edges.some(pair => !pair.some(p => p.id === speaker?.id))) return { at: first.at };
 		return { at: first.at, speaker };
 	}
 }
