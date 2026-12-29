@@ -44,6 +44,7 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.dict(rooms, {"test": self.room}))
         self.enterContext(patch.object(meet_asr, "WORKER", "ws://worker/asr"))
         self.enterContext(patch.object(meet_asr, "FINAL_WORKER", "http://batch/transcriptions"))
+        self.enterContext(patch.object(meet_asr, "PUNCTUATION_URL", ""))
         self.post = self.enterContext(patch.object(httpx.AsyncClient, "post"))
         self.post.return_value = httpx.Response(503, request=httpx.Request("POST", meet_asr.FINAL_WORKER))
         self.connect = self.enterContext(patch.object(meet_asr, "connect"))
@@ -229,6 +230,42 @@ class MeetingSpeech(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await meet_asr.punctuate(text), expected)
             self.post.side_effect = httpx.ReadTimeout("deadline")
             self.assertEqual(await meet_asr.punctuate(text), text)
+
+    async def test_cold_model_load_uses_no_text_and_never_holds_up_final_or_stop(self):
+        loading, cancelled = asyncio.Event(), asyncio.Event()
+        text = "會議下午兩點開始"
+
+        async def post(url, **kwargs):
+            if url == meet_asr.FINAL_WORKER:
+                return httpx.Response(200, json={"text": text}, request=httpx.Request("POST", url))
+            if kwargs["json"]["messages"]:
+                raise httpx.ReadTimeout("cold start")
+            loading.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+
+        self.post.side_effect = post
+        with patch.object(meet_asr, "PUNCTUATION_URL", "http://internal/api/chat"):
+            frame = b"\x00\x20" * 1024
+            task, socket, pending, _ = await self.start_capture()
+            pending.put_nowait(dict(type="websocket.receive", bytes=frame))
+            pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+            await asyncio.wait_for(task, 1)
+            self.assertTrue(loading.is_set() and cancelled.is_set())
+            socket.close.assert_awaited_once_with(code=1000)
+            self.assertEqual(socket.send_json.call_args_list[-2].args[0]["text"], text)
+            self.assertFalse(meet_asr.PUNCTUATION.locked())
+
+    async def test_only_active_host_speech_preloads_punctuation(self):
+        with patch.object(meet_asr, "PUNCTUATION_URL", "http://internal/api/chat"):
+            await self.run_stream([b"\x00\x20" * 1024], mode="captions")
+            task, _, pending, _ = await self.start_capture()
+            pending.put_nowait(dict(type="websocket.receive", bytes=bytes(2048)))
+            pending.put_nowait(dict(type="websocket.receive", text='{"type":"stop"}'))
+            await asyncio.wait_for(task, 1)
+            self.post.assert_not_awaited()
 
     async def test_transfer_cancels_pending_batch_without_publishing_a_final(self):
         started = asyncio.Event()
