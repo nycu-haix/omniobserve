@@ -19,6 +19,7 @@ from websockets.exceptions import WebSocketException
 WORKER = os.getenv("MEET_ASR_URL", "")
 FINAL_WORKER = os.getenv("MEET_ASR_FINAL_URL", "")
 PUNCTUATION_URL = os.getenv("MEET_PUNCTUATION_URL", "")
+PUNCTUATION_MODEL = "qwen3:8b"
 PUNCTUATION = asyncio.Semaphore(1)
 # The batch GPU also handles uploads. Skip refinement if it is already in use here.
 REFINEMENT = asyncio.Semaphore(1)
@@ -81,6 +82,20 @@ def choose_transcript(draft, revised, prefix):
     return candidate if minimum <= len(candidate) <= max(12, len(draft) * 2) else draft
 
 
+async def preload_punctuation():
+    # A cold Ollama load takes longer than the per-utterance deadline. Load
+    # without any meeting content while the first speech is being recognized.
+    if PUNCTUATION.locked():
+        return
+    try:
+        async with PUNCTUATION, asyncio.timeout(10), httpx.AsyncClient(trust_env=False, timeout=10) as client:
+            await client.post(PUNCTUATION_URL, json={
+                "model": PUNCTUATION_MODEL, "messages": [], "stream": False,
+            })
+    except (httpx.HTTPError, TimeoutError):
+        pass
+
+
 async def punctuate(text):
     # This endpoint is on the internal GPU network. Never fall back to the
     # research pipeline or an external chat provider. Only allow punctuation.
@@ -90,7 +105,7 @@ async def punctuate(text):
     try:
         async with PUNCTUATION, asyncio.timeout(1.2), httpx.AsyncClient(trust_env=False) as client:
             response = await client.post(PUNCTUATION_URL, json={
-                "model": "qwen3:8b", "think": False, "stream": False,
+                "model": PUNCTUATION_MODEL, "think": False, "stream": False,
                 "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
                 "options": {"temperature": 0, "num_predict": len(text) * 2},
             })
@@ -155,13 +170,15 @@ async def results(worker, emit):
             await emit("partial", text)
 
 
-async def recognize(queue, emit, check, transcribing):
+async def recognize(queue, emit, check, transcribing, session):
     # Preserve PCM frame numbers across utterances so the client can attribute
     # delayed text to the original speaker. A turn boundary never drops a frame.
     lead = deque(maxlen=7)
     context = b""
     prefix = ""
     index = -1
+    preload = None
+    next_preload = 0
     item = await queue.get()
     while item is not None:
         frame, speaker = item
@@ -171,6 +188,11 @@ async def recognize(queue, emit, check, transcribing):
             item = await queue.get()
             continue
         start = end = index
+        if transcribing and PUNCTUATION_URL and time.monotonic() >= next_preload:
+            # Ollama's default idle expiry is five minutes. Recheck on speech
+            # only, never on silence, captions or private dictation.
+            preload = session.create_task(preload_punctuation())
+            next_preload = time.monotonic() + 240
         if lead:
             context, prefix = b"", ""
 
@@ -237,6 +259,8 @@ async def recognize(queue, emit, check, transcribing):
         if transcribing and queue.qsize() < 32:
             draft = await punctuate(draft)
         await annotate("final", draft)
+    if preload:
+        preload.cancel()
 
 
 async def watch_revocation(revoked):
@@ -266,7 +290,7 @@ async def stream(socket, check, mode, capture=None):
                 async with asyncio.TaskGroup() as group:
                     guard = group.create_task(watch_revocation(revoked)) if revoked is not None else None
                     receiver = group.create_task(receive_audio(socket, queue, check))
-                    await recognize(queue, emit, check, mode == "transcription")
+                    await recognize(queue, emit, check, mode == "transcription", group)
                     receiver.cancel()
                     if guard:
                         guard.cancel()
