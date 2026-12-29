@@ -342,6 +342,9 @@ async def meeting_asr(socket: WebSocket, room_id: str):
         hello = await asyncio.wait_for(receive(socket), timeout=10)
         room = rooms.get(room_id)
         pid, mode = hello.get("id"), hello.get("mode")
+        separate = hello.get("separate", False)
+        if not isinstance(separate, bool) or (separate and mode == "dictation"):
+            raise ValueError()
         if not room or not isinstance(pid, str) or mode not in ("captions", "dictation", "transcription"):
             raise ValueError()
         peer = room.peers.get(pid)
@@ -365,7 +368,7 @@ async def meeting_asr(socket: WebSocket, room_id: str):
         peer.streams[mode] = socket
         try:
             capture = room.transcribe(revoked, check) if revoked is not None else None
-            status = await meet_asr.stream(socket, check, mode, capture)
+            status = await meet_asr.stream(socket, check, mode, capture, separate=separate)
         finally:
             # The worker close handshake may finish after a new hold has started.
             if peer.streams.get(mode) is socket:

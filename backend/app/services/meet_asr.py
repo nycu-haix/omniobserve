@@ -24,6 +24,12 @@ PUNCTUATION = asyncio.Semaphore(1)
 # The batch GPU also handles uploads. Skip refinement if it is already in use here.
 REFINEMENT = asyncio.Semaphore(1)
 CAPACITY = asyncio.Semaphore(12)
+# A single meeting socket can now have several simultaneous speakers.
+# Bound active GPU streams independently of WebSocket admission.
+DECODERS = asyncio.Semaphore(12)
+SILENCE = bytes(2048)
+TRACK_BYTES = 2050
+MAX_TRACKS = 100
 TRADITIONAL = OpenCC("s2tw")
 BYTES_PER_SECOND = 16000 * 2  # mono signed 16-bit PCM
 
@@ -119,7 +125,23 @@ async def punctuate(text):
     return text
 
 
-async def receive_audio(socket, queue, check):
+def split_tracks(packet):
+    # One tick contains zero or more complete (slot, PCM) records. No names
+    # or room identifiers are ever needed by a speech worker.
+    if packet == b"\x00\x00":
+        return {}
+    if not packet or len(packet) % TRACK_BYTES or len(packet) > MAX_TRACKS * TRACK_BYTES:
+        raise ValueError()
+    tracks = {}
+    for offset in range(0, len(packet), TRACK_BYTES):
+        slot = int.from_bytes(packet[offset:offset + 2], "little")
+        if not 1 <= slot <= MAX_TRACKS or slot in tracks:
+            raise ValueError()
+        tracks[slot] = packet[offset + 2:offset + TRACK_BYTES]
+    return tracks
+
+
+async def receive_audio(socket, queue, check, separate):
     # Bound backlog during a final decode and reject faster-than-live uploads.
     allowance = 3 * BYTES_PER_SECOND
     last = time.monotonic()
@@ -137,20 +159,25 @@ async def receive_audio(socket, queue, check):
             if (await socket.receive())["type"] == "websocket.disconnect":
                 raise WebSocketDisconnect()
             raise ValueError()
-        # New clients can append an anonymous, stream-local slot (1–31)
-        # for a single active voice. It is never sent to the GPU or persisted.
+        # All sources in one tick advance the same 64 ms clock.
+        now = time.monotonic()
+        allowance = min(3 * BYTES_PER_SECOND, allowance + (now - last) * BYTES_PER_SECOND) - 2048
+        last = now
+        if allowance < 0:
+            raise ValueError()
+        if separate:
+            queue.put_nowait(split_tracks(frame))
+            continue
+        # Legacy mixed clients append a single anonymous source number.
         slot = 0
         if len(frame) == 2050:
             slot = int.from_bytes(frame[2048:], "little")
             if not 1 <= slot <= 31:
                 raise ValueError()
             frame = frame[:2048]
-        now = time.monotonic()
-        allowance = min(3 * BYTES_PER_SECOND, allowance + (now - last) * BYTES_PER_SECOND) - len(frame)
-        last = now
-        if allowance < 0 or len(frame) != 2048:
+        if len(frame) != 2048:
             raise ValueError()
-        queue.put_nowait((frame, slot))
+        queue.put_nowait((frame, slot, speech(frame), frozenset()))
 
 
 async def results(worker, emit):
@@ -170,20 +197,20 @@ async def results(worker, emit):
             await emit("partial", text)
 
 
-async def recognize(queue, emit, check, transcribing, session):
+async def recognize(queue, emit, check, transcribing, session, *, track=None, offset=0, limit=None):
     # Preserve PCM frame numbers across utterances so the client can attribute
     # delayed text to the original speaker. A turn boundary never drops a frame.
-    lead = deque(maxlen=7)
+    lead = deque([SILENCE] * min(offset, 7), maxlen=7)
     context = b""
     prefix = ""
-    index = -1
+    index = offset - 1
     preload = None
     next_preload = 0
     item = await queue.get()
     while item is not None:
-        frame, speaker = item
+        frame, speaker, voiced, before_pause = item
         index += 1
-        if not speech(frame):
+        if not voiced:
             lead.append(frame)
             item = await queue.get()
             continue
@@ -197,9 +224,9 @@ async def recognize(queue, emit, check, transcribing, session):
             context, prefix = b"", ""
 
         async def annotate(kind, text):
-            await emit(kind, text, startFrame=start, endFrame=end)
+            await emit(kind, text, startFrame=start, endFrame=end, **({"slot": track} if track else {}))
 
-        async with connect(WORKER, proxy=None, open_timeout=6, close_timeout=1) as worker:
+        async with limit or nullcontext(), DECODERS, connect(WORKER, proxy=None, open_timeout=6, close_timeout=1) as worker:
             config = json.loads(await asyncio.wait_for(worker.recv(), timeout=5))
             if not config.get("useAudioWorklet") or config.get("mode") != "full":
                 raise OSError()
@@ -210,22 +237,31 @@ async def recognize(queue, emit, check, transcribing, session):
                 lead.clear()
                 await worker.send(chunks[0])
                 quiet = 0
+                during_pause = set()
                 while (item := await queue.get()) is not None:
                     check()
-                    frame, slot = item
+                    frame, slot, voiced, active = item
                     # Prefer pauses to a hard cut through a word. Bound a
                     # continuous utterance to 20 s even on a noisy microphone.
                     length = index - start + 1
                     if length >= 313 or (length >= 157 and quiet >= 3) or quiet >= 11:
                         break
-                    if speech(frame):
+                    if voiced:
+                        # Split A-B-A even if B started before A paused. A
+                        # speaker active on both sides of the pause is just
+                        # ongoing overlap, not a new turn at every breath.
+                        if quiet >= 2 and during_pause - (before_pause & active):
+                            break
                         if speaker and slot and speaker != slot:
                             break
                         speaker = speaker or slot
                         end = index + 1
                         quiet = 0
+                        before_pause = active
+                        during_pause.clear()
                     else:
                         quiet += 1
+                        during_pause.update(active)
                     index += 1
                     if quiet <= 10:
                         chunks.append(frame)
@@ -263,13 +299,35 @@ async def recognize(queue, emit, check, transcribing, session):
         preload.cancel()
 
 
+async def recognize_tracks(queue, emit, check, transcribing):
+    # Start a decoder loop lazily for each microphone. Missing inputs are
+    # silent on this tick, never filled with a different participant's audio.
+    channels = {}
+    limit = asyncio.Semaphore(4)
+    index = 0
+    async with asyncio.TaskGroup() as group:
+        while (tick := await queue.get()) is not None:
+            check()
+            for slot in tick:
+                if slot not in channels:
+                    channel = channels[slot] = asyncio.Queue(maxsize=240)
+                    group.create_task(recognize(channel, emit, check, transcribing, group,
+                                                track=slot, offset=index, limit=limit))
+            active = {slot for slot, frame in tick.items() if speech(frame)}
+            for slot, channel in channels.items():
+                channel.put_nowait((tick.get(slot, SILENCE), slot, slot in active, active))
+            index += 1
+        for channel in channels.values():
+            channel.put_nowait(None)
+
+
 async def watch_revocation(revoked):
     # Terminate even if the client is idle or the worker is still decoding.
     await revoked.wait()
     raise ValueError()
 
 
-async def stream(socket, check, mode, capture=None):
+async def stream(socket, check, mode, capture=None, *, separate=False):
     async def emit(kind, text="", **span):
         if kind == "partial" and mode == "dictation":
             return
@@ -285,12 +343,15 @@ async def stream(socket, check, mode, capture=None):
     async with CAPACITY:
         try:
             async with capture or nullcontext() as revoked:
-                await emit("ready")
+                await emit("ready", **({"separate": True} if separate else {}))
                 queue = asyncio.Queue(maxsize=240)
                 async with asyncio.TaskGroup() as group:
                     guard = group.create_task(watch_revocation(revoked)) if revoked is not None else None
-                    receiver = group.create_task(receive_audio(socket, queue, check))
-                    await recognize(queue, emit, check, mode == "transcription", group)
+                    receiver = group.create_task(receive_audio(socket, queue, check, separate))
+                    if separate:
+                        await recognize_tracks(queue, emit, check, mode == "transcription")
+                    else:
+                        await recognize(queue, emit, check, mode == "transcription", group)
                     receiver.cancel()
                     if guard:
                         guard.cancel()
